@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.64',
+      date: '28/11/2026',
+      title: 'Nex-Ai CLINIC (.MULTI > Nutrição & .STOCK) — Estoque Integrado da Nutrição, Categorização de Produtos e Menu Lateral no Controle de Sobras',
+      description: 'Evolução estrutural de UX e gestão de insumos na Nutrição: 1) Controle de Sobras com Menu Lateral: consolidação das 6 sub-abas (Painel, Sobras, Entradas, Aproveitamento, Previsão e Produtos) dentro da única aba "Sobras" com menu lateral esquerdo, liberando espaço no cabeçalho; 2) Estoque Integrado da Nutrição (Fonte Única .STOCK): nova aba "Estoque" em .MULTI > Nutrição operando sobre a mesma base do módulo Estoque/Farmácia (Produtos, Solicitações com atendimento/baixa, Entrada de Notas Fiscais integrada ao Financeiro, Movimentações e Lotes/Validade); 3) Auditoria e Categorização do Catálogo: recategorização de 82 produtos existentes e criação de 10 novos itens específicos da Nutrição (totalizando 92 produtos na categoria Nutrição).',
+      changes: [
+        { type: 'UX Menu Lateral (Sobras)', text: 'Abas do Controle de Sobras unificadas em menu lateral esquerdo, deixando apenas Marmitas, Pacientes, Sobras e Estoque no topo.' },
+        { type: 'Estoque da Nutrição', text: 'Nova aba Estoque com Produtos, Solicitações, Notas Fiscais, Movimentações e Lotes integrados ao .STOCK.' },
+        { type: 'Catálogo Nutrição (92 itens)', text: 'Recategorização de produtos similares e cadastro dos itens faltantes da lista (açúcar, adoçante, coadores, copos, esponjas, garrafas, leite, luva vinil, café, prato, saco tarja).' }
+      ]
+    },
+    {
       version: 'v5.0.63',
       date: '28/11/2026',
       title: 'Nex-Ai CLINIC — Publicação de Manutenção e Sincronização de Produção',

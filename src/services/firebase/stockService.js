@@ -3,6 +3,99 @@ import { USE_MOCK, mockFirestore } from './mockDb';
 
 import initialProducts from '../../data/initialProducts.json';
 
+const NUTRITION_ITEM_NAMES_TO_RECATEGORIZE = new Set([
+  'COPO DESCARTÁVEL 200ML PACOTE C/100 UNIDADES',
+  'ESPONJA',
+  'LUVA VINIL P',
+  'BOBINA PICOTADA 25X35 ROLO C/500 SACOS',
+  'SACO PLÁSTICO 25X35',
+  'SACO PLÁSTICO 30X40 PACOTE C/ 1',
+  'BOBINA PICOTADA 20X30 ROLO C/500 SACOS',
+  'BOBINA PICOTADA 24X33,5 ROLA C/ 500 SACOS',
+  'SACO PLASTICO 40X60CM',
+  'PLASTICO FILME PVC',
+  'LUVA TERMICA COZINHA',
+  'CAFETEIRA INDUSTRIAL 10 LITROS UNIDADE BENS PERMANENTES - BENS PERMANENTES',
+  'DISPENSER DE COPO'
+]);
+
+const REQUIRED_NUTRITION_PRODUCTS = initialProducts.filter(p => String(p.id || '').startsWith('prod-nutri-'));
+
+const syncNutritionCatalogIfNeeded = async (db, existing) => {
+  try {
+    if (typeof window !== 'undefined' && localStorage.getItem('nexai_nutrition_catalog_v1_synced') === 'true') {
+      return existing;
+    }
+
+    const { collection, doc, writeBatch } = await import('firebase/firestore');
+    const itemsCol = collection(db, 'inventory_items');
+    const existingNames = new Set(existing.map(i => String(i.name || '').trim().toUpperCase()));
+    const toUpdate = [];
+    const toCreate = [];
+
+    existing.forEach((item) => {
+      const upperName = String(item.name || '').trim().toUpperCase();
+      const shouldBeNutrition =
+        item.category === 'Nutrição & Alimentação (SND)' ||
+        NUTRITION_ITEM_NAMES_TO_RECATEGORIZE.has(upperName);
+
+      if (shouldBeNutrition && item.category !== 'Nutrição') {
+        toUpdate.push(item);
+      }
+    });
+
+    REQUIRED_NUTRITION_PRODUCTS.forEach((reqItem) => {
+      const upperName = String(reqItem.name || '').trim().toUpperCase();
+      if (!existingNames.has(upperName)) {
+        toCreate.push(reqItem);
+      }
+    });
+
+    if (toUpdate.length === 0 && toCreate.length === 0) {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('nexai_nutrition_catalog_v1_synced', 'true');
+      }
+      return existing;
+    }
+
+    const operations = [
+      ...toUpdate.map(item => ({ type: 'update', id: item.id, data: { category: 'Nutrição', subgroup: item.subgroup || 'SND - COZINHA' } })),
+      ...toCreate.map(item => ({ type: 'create', data: { ...item, createdAt: new Date().toISOString() } }))
+    ];
+
+    const chunkSize = 400;
+    for (let i = 0; i < operations.length; i += chunkSize) {
+      const chunk = operations.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      chunk.forEach(op => {
+        if (op.type === 'update') {
+          batch.update(doc(db, 'inventory_items', op.id), op.data);
+        } else {
+          batch.set(doc(itemsCol), op.data);
+        }
+      });
+      await batch.commit();
+    }
+
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('nexai_nutrition_catalog_v1_synced', 'true');
+    }
+
+    // Atualiza lista em memória imediatamente
+    const updatedMap = new Map(toUpdate.map(u => [u.id, u]));
+    const result = existing.map(item =>
+      updatedMap.has(item.id)
+        ? { ...item, category: 'Nutrição', subgroup: item.subgroup || 'SND - COZINHA' }
+        : item
+    );
+    toCreate.forEach(c => result.push({ ...c, createdAt: new Date().toISOString() }));
+    return result;
+  } catch (err) {
+    console.warn('Sync automático de catálogo de Nutrição ignorado/adiado:', err);
+    return existing;
+  }
+};
+
 export const getInventoryItems = async () => {
     if (USE_MOCK) return mockFirestore.getInventoryItems();
     try {
@@ -12,7 +105,7 @@ export const getInventoryItems = async () => {
       const existing = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
       if (existing.length < 10 && Array.isArray(initialProducts) && initialProducts.length > 0) {
-        console.log("Seeding 1221 products to Firestore...");
+        console.log("Seeding 1231 products to Firestore...");
         try {
           const chunkSize = 400;
           const itemsCol = collection(db, 'inventory_items');
@@ -33,7 +126,11 @@ export const getInventoryItems = async () => {
         }
       }
 
-      return existing.length > 0 ? existing : initialProducts;
+      if (existing.length > 0) {
+        return await syncNutritionCatalogIfNeeded(db, existing);
+      }
+
+      return initialProducts;
     } catch (e) {
       console.error("Erro ao carregar inventory_items do Firestore:", e);
       return initialProducts;

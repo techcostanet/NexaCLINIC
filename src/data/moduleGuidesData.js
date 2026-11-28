@@ -3364,7 +3364,7 @@ export const MODULE_GUIDES = {
       {
         title: 'Como Registrar Não Conformidades com Fotos por Item no Tablet e Disparar Alerta por E-mail',
         steps: [
-          'No formulário de Vistoria de Resíduos ou Checklist de EPI, selecione o Setor auditado (incluindo Lavatório, Recepção 2, Consultórios, Osmose ou Manutenção).',
+          'No formulário de Vistoria de Resíduos ou Checklist de EPI, selecione o Setor auditado (incluindo Lavatório, Recepção 2 ou Consultórios).',
           'Ao identificar desvios sanitários ou irregularidades de EPI, marque o item reprovado como "Não Conforme" (ou selecione os itens de desvio).',
           'O item marcado abrirá imediatamente sua própria seção de Evidência Fotográfica: clique no ícone da Câmera para disparar a lente do tablet ou no Anexo para escolher uma foto da galeria.',
           'Cada item marcado como não conforme deve possuir sua respectiva foto. O sistema bloqueia o salvamento e alerta se algum item reprovado estiver pendente de foto.',
@@ -3417,7 +3417,7 @@ export const MODULE_GUIDES = {
       },
       {
         pergunta: 'Quais novos setores foram incorporados ao módulo SESMT?',
-        resposta: 'Foram incluídos os setores Lavatório, Recepção 2, Consultórios, Osmose e Manutenção em todos os checklists diários (Resíduos e EPI), no Gerenciador de Equipamentos de Incêndio (Extintores e Hidrantes), na aba de Histórico e na Central de Relatórios Regulamentares.'
+        resposta: 'Foram incluídos os setores Lavatório, Recepção 2 e Consultórios em todos os checklists diários (Resíduos e EPI), no Gerenciador de Equipamentos de Incêndio (Extintores e Hidrantes), na aba de Histórico e na Central de Relatórios Regulamentares.'
       }
     ]
   },
@@ -3698,6 +3698,17 @@ export const MODULE_GUIDES = {
           'Clique no botão "+ Atendimento".',
           'Selecione o paciente, informe a data, tipo de sessão (Acolhimento, Consulta, Apoio Familiar), humor e observações clínicas.',
           'Clique em "Salvar" para registrar a evolução no prontuário multidisciplinar.'
+        ]
+      },
+      {
+        title: 'Como Controlar o Estoque da Nutrição, Notas e Solicitações',
+        steps: [
+          'No módulo ".MULTI", clique na aba "Nutrição" e selecione a sub-aba "Estoque".',
+          'Todos os produtos categorizados como "Nutrição" (açúcar, adoçante, café, leite, copos, coadores, garrafas, esponjas, luvas vinil, etc.) aparecem aqui e permanecem sincronizados com a base única do módulo .STOCK.',
+          'Em "Produtos", registre entradas/saídas rápidas, cadastre novos itens de Nutrição ou edite saldos e mínimos.',
+          'Em "Solicitações", clique em "Solicitar" para requisitar produtos para a Copa/Cozinha ou clique em "Atender" para dar baixa automática no estoque.',
+          'Em "Notas", lance notas fiscais de entrada (com lote e validade) abastecendo automaticamente o estoque e integrando com o Financeiro.',
+          'Para o Controle de Sobras, acesse a aba "Sobras" e navegue pelo menu lateral esquerdo (Painel, Sobras, Entradas, Aproveitamento, Previsão e Produtos).'
         ]
       },
       {

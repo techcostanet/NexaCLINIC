@@ -1,3 +1,15 @@
+## [v5.0.64] - 28 de Novembro, 2026
+### Nex-Ai CLINIC (.MULTI > Nutrição & .STOCK) — Estoque Integrado da Nutrição, Categorização de Produtos e Menu Lateral no Controle de Sobras
+- **Reorganização UX com Menu Lateral (`MultiNutritionTab.jsx`):**
+  - Cabeçalho da aba `Nutrição` simplificado para 4 pilares: `Marmitas`, `Pacientes`, `Sobras` e `Estoque`.
+  - Todas as rotinas do **Controle de Sobras** (`Painel`, `Sobras`, `Entradas`, `Aproveitamento`, `Previsão` e `Produtos`) foram unificadas dentro da aba `Sobras` com **menu lateral esquerdo**.
+- **Estoque da Nutrição Integrado ao `.STOCK` (`NutritionStockTab.jsx`):**
+  - Nova aba `Estoque` operando diretamente sobre a base única (`inventory_items`, `stock_transactions`, `material_requisitions`, `purchase_invoices` e `product_batches`), garantindo visibilidade simultânea na Nutrição e no Estoque/Farmácia sem duplicidade.
+  - Funcionalidades completas: gestão de `Produtos`, `Solicitações` (criação e atendimento com baixa automática), entrada de `Notas` fiscais (com integração ao Financeiro), histórico de `Movimentações` e controle de `Lotes` e validade.
+- **Auditoria e Categorização do Catálogo (`initialProducts.json` & `stockService.js`):**
+  - Padronização da categoria `Nutrição` para os 82 produtos existentes (incluindo itens similares que estavam em Descartáveis, Limpeza, EPI e MatMed como copo 200ml, esponja, luva vinil P, bobinas/sacos plásticos, filme PVC, luva térmica cozinha e cafeteira 10L).
+  - Cadastro de 10 novos produtos da lista oficial da Nutrição (`AÇÚCAR CRISTAL 5KG`, `ADOÇANTE LÍQUIDO 100ML`, `SUPORTE PARA COADOR`, `COADOR COM CABO PARA CAFETEIRA 10 LITROS`, `ESPONJA DE LIMPEZA DUPLA FACE`, `ESPONJA DE LIMPEZA FIBRAÇO`, `GARRAFA TÉRMICA 1 LITRO INOX`, `GARRAFA TÉRMICA COMUM 1,8L`, `LEITE INTEGRAL UHT 1L (CAIXA)`, `SACO TARJA PARA ALIMENTOS`), com sincronização automática e idempotente no Firestore.
+
 ## [v5.0.63] - 28 de Novembro, 2026
 ### Nex-Ai CLINIC — Publicação de Manutenção e Sincronização de Produção
 - **Build & Deploy de Produção:**

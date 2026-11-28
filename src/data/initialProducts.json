@@ -3294,7 +3294,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "EPI - EPI",
-    "category": "EPI",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -3798,7 +3798,7 @@
     "unit": "ROLO",
     "barcode": "676803341027",
     "subgroup": "MATERIAL MED. HOSP. - MAT/MED",
-    "category": "Insumo Clínico / MatMed",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4194,7 +4194,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "DESCARTAVÉIS - DESCARTAVÉIS",
-    "category": "Descartáveis",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4206,7 +4206,7 @@
     "unit": "PACOTE 1KG",
     "barcode": "",
     "subgroup": "DESCARTAVÉIS - DESCARTAVÉIS",
-    "category": "Descartáveis",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4266,7 +4266,7 @@
     "unit": "CAIXA",
     "barcode": "030656249107",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4290,7 +4290,7 @@
     "unit": "UNIDADE",
     "barcode": "497599556450",
     "subgroup": "DESCARTAVÉIS - DESCARTAVÉIS",
-    "category": "Descartáveis",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4302,7 +4302,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4314,7 +4314,7 @@
     "unit": "UNIDADE",
     "barcode": "008916579942",
     "subgroup": "MATERIAL LIMPEZA - MATERIAIS LIMPEZA",
-    "category": "Material de Limpeza",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4338,7 +4338,7 @@
     "unit": "UNIDADE",
     "barcode": "296641759432",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4350,7 +4350,7 @@
     "unit": "CAIXA",
     "barcode": "",
     "subgroup": "MATERIAL LIMPEZA - MATERIAIS LIMPEZA",
-    "category": "Material de Limpeza",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4374,7 +4374,7 @@
     "unit": "UNIDADE",
     "barcode": "989541897955",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4398,7 +4398,7 @@
     "unit": "FRASCO 100ML",
     "barcode": "909212182897",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4410,7 +4410,7 @@
     "unit": "UNIDADE",
     "barcode": "211483232436",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4422,7 +4422,7 @@
     "unit": "UNIDADE",
     "barcode": "173328632869",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4434,7 +4434,7 @@
     "unit": "KG",
     "barcode": "",
     "subgroup": "DESCARTAVÉIS - DESCARTAVÉIS",
-    "category": "Descartáveis",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4530,7 +4530,7 @@
     "unit": "UNIDADE",
     "barcode": "056179099105",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4542,7 +4542,7 @@
     "unit": "UNIDADE",
     "barcode": "901800336998",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4554,7 +4554,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4566,7 +4566,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4578,7 +4578,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4590,7 +4590,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4602,7 +4602,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4722,7 +4722,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4734,7 +4734,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4746,7 +4746,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4806,7 +4806,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "DESCARTAVÉIS - DESCARTAVÉIS",
-    "category": "Descartáveis",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4818,7 +4818,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "DESCARTAVÉIS - DESCARTAVÉIS",
-    "category": "Descartáveis",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -4962,7 +4962,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "DESCARTAVÉIS - DESCARTAVÉIS",
-    "category": "Descartáveis",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6126,7 +6126,7 @@
     "unit": "UNIDADE",
     "barcode": "036463764541",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6186,7 +6186,7 @@
     "unit": "KG",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6198,7 +6198,7 @@
     "unit": "KG",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6210,7 +6210,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6222,7 +6222,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6234,7 +6234,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6246,7 +6246,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6258,7 +6258,7 @@
     "unit": "KG",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6294,7 +6294,7 @@
     "unit": "UNIDADE",
     "barcode": "253362877352",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6306,7 +6306,7 @@
     "unit": "UNIDADE",
     "barcode": "143087079131",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6318,7 +6318,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6330,7 +6330,7 @@
     "unit": "UNIDADE",
     "barcode": "664577991161",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6342,7 +6342,7 @@
     "unit": "UNIDADE",
     "barcode": "921314023002",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6354,7 +6354,7 @@
     "unit": "UNIDADE",
     "barcode": "558201345245",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6522,7 +6522,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6534,7 +6534,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6558,7 +6558,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6570,7 +6570,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6582,7 +6582,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6594,7 +6594,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6714,7 +6714,7 @@
     "unit": "UNIDADE",
     "barcode": "868806392297",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6798,7 +6798,7 @@
     "unit": "UNIDADE",
     "barcode": "097655927307",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -6810,7 +6810,7 @@
     "unit": "CAIXA",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -7350,7 +7350,7 @@
     "unit": "UNIDADE",
     "barcode": "318424545684",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -7362,7 +7362,7 @@
     "unit": "UNIDADE",
     "barcode": "732367044395",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -7374,7 +7374,7 @@
     "unit": "UNIDADE",
     "barcode": "387192947330",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -7386,7 +7386,7 @@
     "unit": "UNIDADE",
     "barcode": "506695778285",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -7398,7 +7398,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -7410,7 +7410,7 @@
     "unit": "UNIDADE",
     "barcode": "837387747725",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -7470,7 +7470,7 @@
     "unit": "UNIDADE",
     "barcode": "667011535243",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -7506,7 +7506,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "MATERIAL MED. HOSP. - MAT/MED",
-    "category": "Insumo Clínico / MatMed",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -9498,7 +9498,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -11454,7 +11454,7 @@
     "unit": "LITRO",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -11646,7 +11646,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -11994,7 +11994,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12006,7 +12006,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12342,7 +12342,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "MATERIAL LIMPEZA - MATERIAIS LIMPEZA",
-    "category": "Material de Limpeza",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12474,7 +12474,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12486,7 +12486,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12498,7 +12498,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12546,7 +12546,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12558,7 +12558,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12762,7 +12762,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12834,7 +12834,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12870,7 +12870,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -12882,7 +12882,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -13398,7 +13398,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -14238,7 +14238,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -14250,7 +14250,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -14262,7 +14262,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -14274,7 +14274,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -14286,7 +14286,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -14502,7 +14502,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -14586,7 +14586,7 @@
     "unit": "UNIDADE",
     "barcode": "",
     "subgroup": "SND - COZINHA",
-    "category": "Nutrição & Alimentação (SND)",
+    "category": "Nutrição",
     "currentStock": 0,
     "minStock": 0,
     "price": 10
@@ -14650,5 +14650,125 @@
     "currentStock": 0,
     "minStock": 0,
     "price": 10
+  },
+  {
+    "id": "prod-nutri-1",
+    "code": "NUT-001",
+    "name": "AÇÚCAR CRISTAL 5KG",
+    "unit": "PACOTE",
+    "barcode": "",
+    "subgroup": "SND - COZINHA",
+    "category": "Nutrição",
+    "currentStock": 0,
+    "minStock": 5,
+    "price": 22
+  },
+  {
+    "id": "prod-nutri-2",
+    "code": "NUT-002",
+    "name": "ADOÇANTE LÍQUIDO 100ML",
+    "unit": "FRASCO",
+    "barcode": "",
+    "subgroup": "SND - COZINHA",
+    "category": "Nutrição",
+    "currentStock": 0,
+    "minStock": 4,
+    "price": 8.5
+  },
+  {
+    "id": "prod-nutri-3",
+    "code": "NUT-003",
+    "name": "SUPORTE PARA COADOR",
+    "unit": "UNIDADE",
+    "barcode": "",
+    "subgroup": "SND - COZINHA",
+    "category": "Nutrição",
+    "currentStock": 0,
+    "minStock": 2,
+    "price": 25
+  },
+  {
+    "id": "prod-nutri-4",
+    "code": "NUT-004",
+    "name": "COADOR COM CABO PARA CAFETEIRA 10 LITROS",
+    "unit": "UNIDADE",
+    "barcode": "",
+    "subgroup": "SND - COZINHA",
+    "category": "Nutrição",
+    "currentStock": 0,
+    "minStock": 4,
+    "price": 18
+  },
+  {
+    "id": "prod-nutri-5",
+    "code": "NUT-005",
+    "name": "ESPONJA DE LIMPEZA DUPLA FACE",
+    "unit": "UNIDADE",
+    "barcode": "",
+    "subgroup": "SND - COZINHA",
+    "category": "Nutrição",
+    "currentStock": 0,
+    "minStock": 10,
+    "price": 2.5
+  },
+  {
+    "id": "prod-nutri-6",
+    "code": "NUT-006",
+    "name": "ESPONJA DE LIMPEZA FIBRAÇO",
+    "unit": "UNIDADE",
+    "barcode": "",
+    "subgroup": "SND - COZINHA",
+    "category": "Nutrição",
+    "currentStock": 0,
+    "minStock": 10,
+    "price": 4.5
+  },
+  {
+    "id": "prod-nutri-7",
+    "code": "NUT-007",
+    "name": "GARRAFA TÉRMICA 1 LITRO INOX",
+    "unit": "UNIDADE",
+    "barcode": "",
+    "subgroup": "SND - COZINHA",
+    "category": "Nutrição",
+    "currentStock": 0,
+    "minStock": 2,
+    "price": 85
+  },
+  {
+    "id": "prod-nutri-8",
+    "code": "NUT-008",
+    "name": "GARRAFA TÉRMICA COMUM 1,8L",
+    "unit": "UNIDADE",
+    "barcode": "",
+    "subgroup": "SND - COZINHA",
+    "category": "Nutrição",
+    "currentStock": 0,
+    "minStock": 3,
+    "price": 65
+  },
+  {
+    "id": "prod-nutri-9",
+    "code": "NUT-009",
+    "name": "LEITE INTEGRAL UHT 1L (CAIXA)",
+    "unit": "CAIXA",
+    "barcode": "",
+    "subgroup": "SND - COZINHA",
+    "category": "Nutrição",
+    "currentStock": 0,
+    "minStock": 30,
+    "price": 5.5
+  },
+  {
+    "id": "prod-nutri-10",
+    "code": "NUT-010",
+    "name": "SACO TARJA PARA ALIMENTOS",
+    "unit": "PACOTE",
+    "barcode": "",
+    "subgroup": "SND - COZINHA",
+    "category": "Nutrição",
+    "currentStock": 0,
+    "minStock": 5,
+    "price": 15
   }
 ]

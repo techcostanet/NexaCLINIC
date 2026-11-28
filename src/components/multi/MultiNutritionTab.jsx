@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Apple, Plus, Search, Save, X, Activity, User, Check, RefreshCw, Edit2,
-  LayoutDashboard, Trash2, PackagePlus, TrendingUp, Sparkles, Package, Users, Utensils
+  LayoutDashboard, Trash2, PackagePlus, TrendingUp, Sparkles, Package, Users, Utensils, Boxes
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import { getNutritionRecords, saveNutritionRecord } from '../../services/firebase/multiService';
@@ -12,6 +12,7 @@ import FoodEntriesTab from './food/FoodEntriesTab';
 import FoodAproveitamentoTab from './food/FoodAproveitamentoTab';
 import FoodPredictionTab from './food/FoodPredictionTab';
 import FoodProductsTab from './food/FoodProductsTab';
+import NutritionStockTab from './food/NutritionStockTab';
 
 const normalizeSearch = (str) => {
   if (!str) return '';
@@ -23,18 +24,24 @@ const normalizeSearch = (str) => {
 };
 
 export default function MultiNutritionTab({ unitId = 'betim', currentUser = null }) {
-  // Sub-abas de Nutrição (Padrão rigoroso de 1 palavra)
-  const [subTab, setSubTab] = useState('painel'); // 'painel' | 'marmitas' | 'sobras' | 'entradas' | 'aproveitamento' | 'previsao' | 'produtos' | 'pacientes'
+  // Sub-abas principais de Nutrição (Padrão rigoroso de 1 palavra)
+  const [subTab, setSubTab] = useState('marmitas'); // 'marmitas' | 'pacientes' | 'sobras' | 'estoque'
+  const [sobrasSubTab, setSobrasSubTab] = useState('painel'); // 'painel' | 'sobras' | 'entradas' | 'aproveitamento' | 'previsao' | 'produtos'
 
   const subAbas = [
+    { id: 'marmitas', rotulo: 'Marmitas', icone: Utensils },
+    { id: 'pacientes', rotulo: 'Pacientes', icone: Users },
+    { id: 'sobras', rotulo: 'Sobras', icone: Trash2 },
+    { id: 'estoque', rotulo: 'Estoque', icone: Boxes },
+  ];
+
+  const sobrasMenu = [
     { id: 'painel', rotulo: 'Painel', icone: LayoutDashboard },
     { id: 'sobras', rotulo: 'Sobras', icone: Trash2 },
     { id: 'entradas', rotulo: 'Entradas', icone: PackagePlus },
     { id: 'aproveitamento', rotulo: 'Aproveitamento', icone: TrendingUp },
     { id: 'previsao', rotulo: 'Previsão', icone: Sparkles },
     { id: 'produtos', rotulo: 'Produtos', icone: Package },
-    { id: 'marmitas', rotulo: 'Marmitas', icone: Utensils },
-    { id: 'pacientes', rotulo: 'Pacientes', icone: Users },
   ];
 
   const [records, setRecords] = useState([]);
@@ -312,28 +319,91 @@ export default function MultiNutritionTab({ unitId = 'betim', currentUser = null
         })}
       </div>
 
-      {/* 1. PAINEL DE SOBRAS & DESPERDÍCIO */}
-      {subTab === 'painel' && <FoodDashboard />}
-
-      {/* 2. REGISTRO DE SOBRAS */}
-      {subTab === 'sobras' && <FoodWasteTab currentUser={currentUser} />}
-
-      {/* 3. ENTRADAS DE ALIMENTOS */}
-      {subTab === 'entradas' && <FoodEntriesTab currentUser={currentUser} />}
-
-      {/* 4. APROVEITAMENTO & CONSUMO REAL */}
-      {subTab === 'aproveitamento' && <FoodAproveitamentoTab />}
-
-      {/* 5. PREVISÃO PREDITIVA COM IA */}
-      {subTab === 'previsao' && <FoodPredictionTab />}
-
-      {/* 6. CATÁLOGO DE PRODUTOS */}
-      {subTab === 'produtos' && <FoodProductsTab currentUser={currentUser} />}
-
-      {/* 7. CONTROLE DE MARMITAS DE FUNCIONÁRIOS */}
+      {/* 1. CONTROLE DE MARMITAS DE FUNCIONÁRIOS */}
       {subTab === 'marmitas' && <FoodMealsTab />}
 
-      {/* 8. PACIENTES / AVALIAÇÃO CLÍNICA RENAL */}
+      {/* 2. ESTOQUE DA NUTRIÇÃO (INTEGRADO AO .STOCK) */}
+      {subTab === 'estoque' && <NutritionStockTab unitId={unitId} currentUser={currentUser} />}
+
+      {/* 3. CONTROLE DE SOBRAS UNIFICADO COM MENU LATERAL */}
+      {subTab === 'sobras' && (
+        <div style={{
+          display: 'flex',
+          gap: '1.25rem',
+          alignItems: 'flex-start',
+          flexWrap: 'wrap'
+        }}>
+          {/* Menu Lateral do Controle de Sobras */}
+          <aside style={{
+            width: '195px',
+            flex: '0 0 195px',
+            backgroundColor: 'var(--bg-card, #ffffff)',
+            border: '1px solid var(--border-color, #e2e8f0)',
+            borderRadius: '12px',
+            padding: '0.65rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.3rem',
+            position: 'sticky',
+            top: '1rem'
+          }}>
+            <div style={{
+              fontSize: '0.7rem',
+              fontWeight: 800,
+              textTransform: 'uppercase',
+              letterSpacing: '0.05em',
+              color: '#64748b',
+              padding: '0.35rem 0.6rem 0.5rem',
+              borderBottom: '1px solid #f1f5f9',
+              marginBottom: '0.2rem'
+            }}>
+              Sobras
+            </div>
+            {sobrasMenu.map((item) => {
+              const Icon = item.icone;
+              const isSelected = sobrasSubTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSobrasSubTab(item.id)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.6rem',
+                    width: '100%',
+                    padding: '0.6rem 0.75rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: '0.84rem',
+                    fontWeight: isSelected ? 700 : 500,
+                    textAlign: 'left',
+                    backgroundColor: isSelected ? '#ecfdf5' : 'transparent',
+                    color: isSelected ? '#059669' : 'var(--text-secondary, #475569)',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <Icon size={16} />
+                  <span>{item.rotulo}</span>
+                </button>
+              );
+            })}
+          </aside>
+
+          {/* Conteúdo da Sub-rotina Selecionada */}
+          <div style={{ flex: '1 1 560px', minWidth: 0 }}>
+            {sobrasSubTab === 'painel' && <FoodDashboard />}
+            {sobrasSubTab === 'sobras' && <FoodWasteTab currentUser={currentUser} />}
+            {sobrasSubTab === 'entradas' && <FoodEntriesTab currentUser={currentUser} />}
+            {sobrasSubTab === 'aproveitamento' && <FoodAproveitamentoTab />}
+            {sobrasSubTab === 'previsao' && <FoodPredictionTab />}
+            {sobrasSubTab === 'produtos' && <FoodProductsTab currentUser={currentUser} />}
+          </div>
+        </div>
+      )}
+
+      {/* 4. PACIENTES / AVALIAÇÃO CLÍNICA RENAL */}
       {subTab === 'pacientes' && (
         <>
           {/* BARRA DE AÇÕES */}
