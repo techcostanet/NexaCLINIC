@@ -6,6 +6,18 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.62',
+      date: '28/11/2026',
+      title: 'Nex-Ai CLINIC (.MULTI & .HR) — Portal da Empresa com Logomarca, Cadastro de Terceirizados, Aceite com Assinatura Digital e Relatórios Filtrados no RH',
+      description: 'Evolução completa do portal de benefícios e gestão de refeições: 1) Portal da Empresa Modular: renomeado para Portal da Empresa (/#/portal), exibindo automaticamente a logomarca e o nome configurados no .CONFIG e estruturado em módulos com o módulo Refeição ativo; 2) Terceirizados: cadastro rápido pelo próprio portal (CPF, Nome Completo e Empresa) e nova sub-aba "Terceirizados" no RH (.HR > Marmitas) com a mesma dinâmica de liberação de pacotes, ativação/inativação e reset de senha; 3) Aceite Digital na Tela do Celular: pacotes liberados pelo RH agora ficam aguardando conferência e assinatura manuscrita (Canvas Touch/Mouse) pelo usuário no celular antes do consumo; 4) Gerenciamento e Relatórios com Filtros no RH: filtros combináveis por Vínculo, Aceite, Status, Competência e Busca, visualização da assinatura digital, Termo com assinatura carimbada e impressão de Relatório Gerencial filtrado.',
+      changes: [
+        { type: 'Portal da Empresa', text: 'Novo nome, logomarca dinâmica do módulo Config e estrutura modular iniciando com o módulo Refeição.' },
+        { type: 'Terceirizados (Portal & RH)', text: 'Cadastro direto no Portal por CPF e Nome e nova aba Terceirizados no RH com liberação de pacotes.' },
+        { type: 'Assinatura Digital Mobile', text: 'Conferência de pacotes liberados pelo RH com assinatura na tela do celular para confirmar o aceite.' },
+        { type: 'Relatórios & Filtros RH', text: 'Filtros por vínculo, aceite, status e período, visualização de assinatura e impressão de relatórios.' }
+      ]
+    },
+    {
       version: 'v5.0.61',
       date: '27/11/2026',
       title: 'Nex-Ai CLINIC (.SESMT) — Inclusão dos Setores Osmose e Manutenção',

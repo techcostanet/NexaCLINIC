@@ -1,3 +1,18 @@
+## [v5.0.62] - 28 de Novembro, 2026
+### Nex-Ai CLINIC (.MULTI & .HR) — Portal da Empresa com Logomarca, Terceirizados, Aceite com Assinatura Digital e Relatórios Filtrados
+- **Portal da Empresa Modular (`EmployeeMealPortal.jsx`, `App.jsx` & `FoodMealsTab.jsx`):**
+  - Renomeado o antigo portal de marmitas para **Portal da Empresa** (`/#/portal`, mantendo compatibilidade com `/#/marmitas`), carregando automaticamente a **logomarca** e o **nome da empresa** definidos no módulo `.CONFIG`.
+  - Estruturado com tela inicial de **Módulos** para expansão futura, disponibilizando inicialmente o módulo **`Refeição`**.
+- **Suporte Completo a Terceirizados (`mealService.js`, `firestore.rules`, `EmployeeMealPortal.jsx` & `MealDeductionsTab.jsx`):**
+  - Nova aba/opção **Terceirizado** no Portal da Empresa para auto-cadastro com **CPF** e **Nome Completo** (e empresa/função opcional) na coleção `meal_outsourced`.
+  - Nova sub-aba **`Terceirizados`** em `.HR > Marmitas` para gerenciar os prestadores cadastrados, ativar/inativar, resetar senha, cadastrar manualmente ou liberar pacotes com a mesma dinâmica dos funcionários.
+- **Conferência e Aceite com Assinatura Digital na Tela (`EmployeeMealPortal.jsx` & `mealService.js`):**
+  - Pacotes liberados pelo RH nascem com status de aceite `pendente`. Ao acessar pelo celular, o colaborador ou terceirizado confere os valores/quantidade e assina com o dedo na tela (Canvas Touch/Mouse) para confirmar o aceite e desbloquear o saldo.
+  - Suporte a recusa/registro de divergência caso haja erro na liberação.
+- **Gerenciamento Avançado e Relatórios com Filtros no RH (`MealDeductionsTab.jsx`):**
+  - Filtros combináveis por **Vínculo** (`Funcionários` / `Terceirizados`), **Aceite** (`Aceito` / `Pendente` / `Recusado`), **Status do Pacote**, **Competência** (ou todos os meses) e **Busca por texto**.
+  - Visualização da assinatura digital no painel do RH, inclusão automática da assinatura no **Termo de Autorização** impresso e novo botão **`Relatório`** para impressão gerencial em A4 respeitando todos os filtros aplicados.
+
 ## [v5.0.61] - 27 de Novembro, 2026
 ### Nex-Ai CLINIC (.SESMT) — Cadastro dos Novos Setores Osmose e Manutenção
 - **Novos Setores no Módulo SESMT (`sesmtConstants.js`, `SesmtDashboard.jsx`, `SesmtEquipmentManager.jsx` & `SesmtReportsModal.jsx`):**

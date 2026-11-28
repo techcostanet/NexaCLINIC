@@ -61,7 +61,7 @@ export default function FoodMealsTab() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedWhatsapp, setCopiedWhatsapp] = useState(false);
 
-  const publicMealUrl = `${window.location.origin}/#/marmitas`;
+  const publicMealUrl = `${window.location.origin}/#/portal`;
   const todayStr = getTodayDateStr();
   const tomorrowStr = getTomorrowDateStr();
 
@@ -561,7 +561,7 @@ export default function FoodMealsTab() {
 
             <div style={styles.modalBody}>
               <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: '#64748b' }}>
-                Compartilhe este link ou QR Code com os colaboradores da clínica para solicitar as marmitas:
+                Compartilhe este link ou QR Code com colaboradores e terceirizados para acessar o Portal da Empresa (Módulo Refeição):
               </p>
 
               {qrCodeUrl && (

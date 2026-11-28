@@ -330,8 +330,8 @@ export const MODULE_GUIDES = {
         desc: 'Botão Sincronizar na barra superior e auto-seed inteligente que carrega e atualiza todos os 16 treinamentos no banco de dados automaticamente.'
       },
       {
-        title: 'Pacotes de Vale Refeição & Desconto em Folha',
-        desc: 'Aba dedicada "Marmitas" no RH para liberação de pacotes de vale refeição (15, 22 ou 26 refeições) com valor unitário configurável (padrão R$ 2,00), emissão automática do Termo de Autorização de Desconto em Folha para assinatura do colaborador (exigência contábil), acompanhamento de saldo consumido, reset de senha do portal e exportação CSV para fechamento de folha.'
+        title: 'Pacotes de Vale Refeição, Terceirizados & Aceite Digital',
+        desc: 'Aba dedicada "Marmitas" no RH com sub-abas Pacotes, Fechamento e Terceirizados. Liberação de pacotes (15, 22 ou 26 refeições) para funcionários e prestadores terceirizados, conferência e assinatura digital com o dedo na tela pelo Portal da Empresa (/portal), filtros combináveis (vínculo, aceite, status e busca), emissão do Termo já com assinatura digital e impressão de relatórios gerenciais.'
       },
       {
         title: 'Apresentações PowerPoint (PPTX) & Suporte a Vídeo YouTube',
@@ -475,14 +475,14 @@ export const MODULE_GUIDES = {
         ]
       },
       {
-        title: 'Como Liberar Pacotes de Vale Refeição e Fechar o Desconto em Folha',
+        title: 'Como Liberar Pacotes, Gerenciar Terceirizados e Conferir Aceites',
         steps: [
           'No módulo ".HR", clique na aba "Marmitas".',
-          'Clique em "Configuração" sempre que precisar ajustar o valor unitário da refeição (padrão R$ 2,00) ou a exigência de pacote.',
-          'Para vender/liberar um pacote ao colaborador, clique em "Liberar", selecione o funcionário, escolha o pacote de 15, 22 ou 26 refeições, informe a competência e confirme.',
-          'Imprima o Termo de Autorização de Desconto em Folha gerado automaticamente (ou reimprima pelo botão "Termo" na lista) para que o colaborador assine para a contabilidade.',
-          'O saldo é liberado imediatamente no Portal do Colaborador (/marmitas) para que ele solicite o almoço diariamente.',
-          'Na sub-aba "Fechamento", acompanhe os descontos consolidados do mês, visualize detalhes por colaborador, resete senhas se necessário e clique em "Exportar" para baixar a planilha CSV da folha.'
+          'Na sub-aba "Terceirizados", visualize os prestadores cadastrados pelo Portal da Empresa (CPF + Nome) ou cadastre manualmente pelo botão "Novo".',
+          'Para liberar um pacote, clique em "Liberar", escolha o Vínculo (Funcionário ou Terceirizado), selecione o titular, escolha o pacote (15, 22 ou 26 refeições) e confirme.',
+          'O usuário acessa o Portal da Empresa (/portal) pelo celular, confere os dados do pacote liberado e assina na tela para confirmar o aceite digital.',
+          'Após assinado, o saldo é desbloqueado para pedidos diários no módulo Refeição e a assinatura fica disponível no RH (botão "Aceito" e no "Termo" impresso).',
+          'Utilize os filtros de Vínculo, Aceite, Status, Competência e Busca e clique em "Relatório" para imprimir o consolidado filtrado.'
         ]
       }
     ],

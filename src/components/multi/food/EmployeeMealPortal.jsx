@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Utensils,
   Sun,
@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   LogOut,
   User,
+  UserPlus,
   Calendar,
   Lock,
   Eye,
@@ -15,6 +16,7 @@ import {
   FileText,
   DollarSign,
   ArrowRight,
+  ArrowLeft,
   XCircle,
   HelpCircle,
   Smartphone,
@@ -22,19 +24,27 @@ import {
   PlusSquare,
   ChevronRight,
   Download,
-  Ticket
+  Ticket,
+  PenTool,
+  Building2,
+  LayoutGrid,
+  Eraser
 } from 'lucide-react';
 import {
   getMealSettings,
   employeeMealLogin,
+  registerOutsourcedWorker,
   createMealOrder,
   cancelMealOrder,
   getEmployeeOrders,
   getEmployeeMealPackages,
+  acceptMealPackage,
+  rejectMealPackage,
   isTimeCutoffPassed,
   getTodayDateStr,
   getTomorrowDateStr
 } from '../../../services/firebase/mealService';
+import { getTenantSettings } from '../../../services/firebase/systemService';
 import { formatCurrency, formatDateBR } from '../../../services/firebase/foodWasteService';
 
 export default function EmployeeMealPortal({ onExitPortal }) {
@@ -47,12 +57,21 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     }
   });
 
-  // Login form state
+  // Dados da Empresa (Logomarca e Nome do .CONFIG)
+  const [tenantSettings, setTenantSettings] = useState({ name: '', logo: '' });
+
+  // Login / Cadastro de Terceirizado state
+  const [authMode, setAuthMode] = useState('login'); // 'login' | 'register_outsourced'
   const [cpf, setCpf] = useState('');
   const [password, setPassword] = useState('');
+  const [outsourcedName, setOutsourcedName] = useState('');
+  const [outsourcedCompany, setOutsourcedCompany] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
+
+  // Navegação modular do Portal da Empresa ('home' | 'refeicao')
+  const [activeModule, setActiveModule] = useState('home');
 
   // Portal dashboard state
   const [settings, setSettings] = useState(null);
@@ -61,6 +80,13 @@ export default function EmployeeMealPortal({ onExitPortal }) {
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [actionLoading, setActionLoading] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState(null);
+
+  // Modal de Conferência e Assinatura Digital no Celular
+  const [signingPackage, setSigningPackage] = useState(null);
+  const [hasSigned, setHasSigned] = useState(false);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [signSubmitting, setSignSubmitting] = useState(false);
+  const canvasRef = useRef(null);
 
   // Seleção de data do pedido: 'hoje' | 'amanha' (inicia em 'amanha' para reserva antecipada)
   const [targetTab, setTargetTab] = useState('amanha');
@@ -73,6 +99,20 @@ export default function EmployeeMealPortal({ onExitPortal }) {
   const [showInstallBanner, setShowInstallBanner] = useState(true);
 
   useEffect(() => {
+    document.title = 'Portal da Empresa';
+
+    // Carrega logomarca e nome da empresa do módulo .CONFIG
+    getTenantSettings()
+      .then((ts) => {
+        if (ts) {
+          setTenantSettings({
+            name: ts.name || '',
+            logo: ts.logo || ''
+          });
+        }
+      })
+      .catch(() => {});
+
     // Detecta modo Standalone (já instalado como App)
     const isStandaloneMode = window.matchMedia('(display-mode: standalone)').matches ||
       window.navigator.standalone === true;
@@ -140,6 +180,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
       }
 
       setSession(res.employee);
+      setActiveModule('home');
       try {
         localStorage.setItem('nexai_meal_session', JSON.stringify(res.employee));
       } catch (_) {}
@@ -150,9 +191,48 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     }
   };
 
+  const handleRegisterOutsourced = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoginLoading(true);
+
+    try {
+      const worker = await registerOutsourcedWorker({
+        cpf,
+        name: outsourcedName,
+        company: outsourcedCompany || 'Terceirizado'
+      });
+
+      const userSession = {
+        id: worker.id,
+        name: worker.name,
+        cpf: worker.cpf,
+        sector: worker.sector || 'Terceirizado',
+        role: 'Terceirizado',
+        unitId: worker.unitId || 'all',
+        isOutsourced: true
+      };
+
+      setSession(userSession);
+      setActiveModule('home');
+      setFeedbackMsg({
+        type: 'success',
+        text: `Cadastro realizado com sucesso! Nos próximos acessos, sua senha inicial são os 4 primeiros dígitos do CPF.`
+      });
+      try {
+        localStorage.setItem('nexai_meal_session', JSON.stringify(userSession));
+      } catch (_) {}
+    } catch (err) {
+      setLoginError(err.message || 'Erro ao realizar cadastro de terceirizado.');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
   const handleLogout = () => {
     setSession(null);
     setPassword('');
+    setActiveModule('home');
     try {
       localStorage.removeItem('nexai_meal_session');
     } catch (_) {}
@@ -198,10 +278,120 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     currentMonthOrders.reduce((sum, o) => sum + (Number(o.discountValue) || 0), 0) +
     currentMonthPackages.reduce((sum, p) => sum + (Number(p.totalValue) || 0), 0);
 
-  const activePackages = packages.filter(p => p.status === 'ativo' && (Number(p.remainingMeals) || 0) > 0);
+  const pendingAcceptancePackages = packages.filter(
+    p => p.status === 'ativo' && p.acceptanceStatus === 'pendente'
+  );
+  const activePackages = packages.filter(
+    p => p.status === 'ativo' && (Number(p.remainingMeals) || 0) > 0 && (!p.acceptanceStatus || p.acceptanceStatus === 'aceito')
+  );
   const remainingMeals = activePackages.reduce((sum, p) => sum + (Number(p.remainingMeals) || 0), 0);
   const requirePackage = settings ? settings.requirePackage !== false : true;
   const blockedByNoPackage = requirePackage && remainingMeals <= 0;
+
+  // Helpers da Assinatura Digital na Tela (Touch & Mouse)
+  const getCanvasPoint = (e, canvas) => {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: ((clientX - rect.left) / rect.width) * canvas.width,
+      y: ((clientY - rect.top) / rect.height) * canvas.height
+    };
+  };
+
+  const startDrawing = (e) => {
+    if (e.cancelable) e.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const pt = getCanvasPoint(e, canvas);
+    ctx.beginPath();
+    ctx.moveTo(pt.x, pt.y);
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#0f172a';
+    setIsDrawing(true);
+    setHasSigned(true);
+  };
+
+  const draw = (e) => {
+    if (!isDrawing) return;
+    if (e.cancelable) e.preventDefault();
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const pt = getCanvasPoint(e, canvas);
+    ctx.lineTo(pt.x, pt.y);
+    ctx.stroke();
+  };
+
+  const stopDrawing = () => {
+    if (!isDrawing) return;
+    setIsDrawing(false);
+  };
+
+  const clearSignature = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setHasSigned(false);
+  };
+
+  const openSignModal = (pkg) => {
+    setSigningPackage(pkg);
+    setHasSigned(false);
+    setTimeout(() => {
+      clearSignature();
+    }, 50);
+  };
+
+  const handleConfirmAcceptance = async () => {
+    if (!signingPackage || !canvasRef.current) return;
+    if (!hasSigned) {
+      setFeedbackMsg({ type: 'error', text: 'Por favor, assine no quadro branco antes de confirmar o aceite.' });
+      return;
+    }
+
+    setSignSubmitting(true);
+    try {
+      const signatureDataUrl = canvasRef.current.toDataURL('image/png');
+      await acceptMealPackage(signingPackage.id, signatureDataUrl);
+      setSigningPackage(null);
+      setHasSigned(false);
+      setFeedbackMsg({
+        type: 'success',
+        text: `Aceite e assinatura confirmados para o pacote de ${signingPackage.quantity} refeições!`
+      });
+      await loadData();
+    } catch (err) {
+      setFeedbackMsg({ type: 'error', text: err.message || 'Erro ao confirmar assinatura.' });
+    } finally {
+      setSignSubmitting(false);
+    }
+  };
+
+  const handleRejectPackage = async () => {
+    if (!signingPackage) return;
+    const reason = window.prompt('Informe o motivo da divergência (ex: quantidade errada):', 'Divergência nos dados do pacote');
+    if (reason === null) return;
+
+    setSignSubmitting(true);
+    try {
+      await rejectMealPackage(signingPackage.id, reason);
+      setSigningPackage(null);
+      setFeedbackMsg({
+        type: 'info',
+        text: 'Divergência registrada. Procure o RH para corrigir a liberação do pacote.'
+      });
+      await loadData();
+    } catch (err) {
+      setFeedbackMsg({ type: 'error', text: err.message || 'Erro ao registrar divergência.' });
+    } finally {
+      setSignSubmitting(false);
+    }
+  };
 
   // Validação de horário de corte
   const allowSameDay = settings?.allowSameDay === true;
@@ -265,82 +455,232 @@ export default function EmployeeMealPortal({ onExitPortal }) {
 
         <div style={styles.loginCard}>
           <div style={styles.brandHeader}>
-            <div style={styles.brandIcon}>
-              <Utensils size={32} color="#fff" />
-            </div>
-            <h1 style={styles.brandTitle}>NexAi <span style={{ color: '#0ea5e9' }}>MARMITAS</span></h1>
-            <p style={styles.brandSubtitle}>Solicitação e Reserva de Almoço</p>
-          </div>
-
-          <form onSubmit={handleLogin} style={styles.form}>
-            {loginError && (
-              <div style={styles.alertError}>
-                <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-                <span>{loginError}</span>
+            {tenantSettings.logo ? (
+              <div style={{ marginBottom: '12px', display: 'flex', justifyContent: 'center' }}>
+                <img
+                  src={tenantSettings.logo}
+                  alt={tenantSettings.name || 'Logomarca da Empresa'}
+                  style={{ maxHeight: '68px', maxWidth: '200px', objectFit: 'contain', borderRadius: '8px' }}
+                />
+              </div>
+            ) : (
+              <div style={styles.brandIcon}>
+                <Building2 size={30} color="#fff" />
               </div>
             )}
+            <h1 style={styles.brandTitle}>Portal da <span style={{ color: '#0ea5e9' }}>Empresa</span></h1>
+            <p style={styles.brandSubtitle}>
+              {tenantSettings.name ? tenantSettings.name : 'Acesso para Colaboradores e Terceirizados'}
+            </p>
+          </div>
 
-            <div style={styles.formGroup}>
-              <label style={styles.label}>CPF</label>
-              <div style={styles.inputWrapper}>
-                <User size={18} style={styles.inputIcon} />
-                <input
-                  type="text"
-                  value={cpf}
-                  onChange={handleCpfChange}
-                  placeholder="000.000.000-00"
-                  required
-                  autoFocus
-                  inputMode="numeric"
-                  style={styles.input}
-                />
-              </div>
-            </div>
-
-            <div style={styles.formGroup}>
-              <label style={styles.label}>Senha</label>
-              <div style={styles.inputWrapper}>
-                <Lock size={18} style={styles.inputIcon} />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="4 primeiros dígitos do CPF"
-                  required
-                  style={{ ...styles.input, paddingRight: '42px' }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  style={styles.showPassBtn}
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-              <span style={styles.helpText}>
-                <HelpCircle size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
-                Senha padrão: primeiros 4 dígitos do seu CPF. Para resetar, contate o RH.
-              </span>
-            </div>
-
+          {/* SELETOR: ENTRAR vs CADASTRO DE TERCEIRIZADO */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '6px',
+            backgroundColor: '#f1f5f9',
+            padding: '4px',
+            borderRadius: '10px',
+            marginBottom: '1.25rem'
+          }}>
             <button
-              type="submit"
-              disabled={loginLoading}
-              style={{ ...styles.submitBtn, opacity: loginLoading ? 0.7 : 1 }}
+              type="button"
+              onClick={() => { setAuthMode('login'); setLoginError(''); }}
+              style={{
+                padding: '8px 10px',
+                borderRadius: '8px',
+                border: 'none',
+                fontWeight: 700,
+                fontSize: '0.82rem',
+                cursor: 'pointer',
+                backgroundColor: authMode === 'login' ? '#ffffff' : 'transparent',
+                color: authMode === 'login' ? '#0284c7' : '#64748b',
+                boxShadow: authMode === 'login' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
+              }}
             >
-              {loginLoading ? (
-                <>
-                  <RefreshCw size={18} className="animate-spin" style={{ marginRight: '8px' }} />
-                  Entrando...
-                </>
-              ) : (
-                <>
-                  Entrar
-                  <ArrowRight size={18} style={{ marginLeft: '8px' }} />
-                </>
-              )}
+              Entrar
             </button>
-          </form>
+            <button
+              type="button"
+              onClick={() => { setAuthMode('register_outsourced'); setLoginError(''); }}
+              style={{
+                padding: '8px 10px',
+                borderRadius: '8px',
+                border: 'none',
+                fontWeight: 700,
+                fontSize: '0.82rem',
+                cursor: 'pointer',
+                backgroundColor: authMode === 'register_outsourced' ? '#ffffff' : 'transparent',
+                color: authMode === 'register_outsourced' ? '#059669' : '#64748b',
+                boxShadow: authMode === 'register_outsourced' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
+              }}
+            >
+              Terceirizado
+            </button>
+          </div>
+
+          {authMode === 'login' ? (
+            <form onSubmit={handleLogin} style={styles.form}>
+              {loginError && (
+                <div style={styles.alertError}>
+                  <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+                  <span>{loginError}</span>
+                </div>
+              )}
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>CPF</label>
+                <div style={styles.inputWrapper}>
+                  <User size={18} style={styles.inputIcon} />
+                  <input
+                    type="text"
+                    value={cpf}
+                    onChange={handleCpfChange}
+                    placeholder="000.000.000-00"
+                    required
+                    autoFocus
+                    inputMode="numeric"
+                    style={styles.input}
+                  />
+                </div>
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Senha</label>
+                <div style={styles.inputWrapper}>
+                  <Lock size={18} style={styles.inputIcon} />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="4 primeiros dígitos do CPF"
+                    required
+                    style={{ ...styles.input, paddingRight: '42px' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    style={styles.showPassBtn}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+                <span style={styles.helpText}>
+                  <HelpCircle size={13} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
+                  Senha padrão: primeiros 4 dígitos do seu CPF. Para resetar, contate o RH.
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loginLoading}
+                style={{ ...styles.submitBtn, opacity: loginLoading ? 0.7 : 1 }}
+              >
+                {loginLoading ? (
+                  <>
+                    <RefreshCw size={18} className="animate-spin" style={{ marginRight: '8px' }} />
+                    Entrando...
+                  </>
+                ) : (
+                  <>
+                    Entrar
+                    <ArrowRight size={18} style={{ marginLeft: '8px' }} />
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleRegisterOutsourced} style={styles.form}>
+              {loginError && (
+                <div style={styles.alertError}>
+                  <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+                  <span>{loginError}</span>
+                </div>
+              )}
+
+              <div style={{
+                backgroundColor: '#f0fdf4',
+                border: '1px solid #bbf7d0',
+                borderRadius: '10px',
+                padding: '10px 12px',
+                fontSize: '0.8rem',
+                color: '#166534'
+              }}>
+                Cadastro rápido para prestadores e terceirizados da clínica. Após cadastrar, o RH liberará seu pacote de refeições.
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>CPF</label>
+                <div style={styles.inputWrapper}>
+                  <User size={18} style={styles.inputIcon} />
+                  <input
+                    type="text"
+                    value={cpf}
+                    onChange={handleCpfChange}
+                    placeholder="000.000.000-00"
+                    required
+                    inputMode="numeric"
+                    style={styles.input}
+                  />
+                </div>
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Nome</label>
+                <div style={styles.inputWrapper}>
+                  <UserPlus size={18} style={styles.inputIcon} />
+                  <input
+                    type="text"
+                    value={outsourcedName}
+                    onChange={(e) => { setOutsourcedName(e.target.value); setLoginError(''); }}
+                    placeholder="Nome completo"
+                    required
+                    style={styles.input}
+                  />
+                </div>
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Empresa</label>
+                <div style={styles.inputWrapper}>
+                  <Building2 size={18} style={styles.inputIcon} />
+                  <input
+                    type="text"
+                    value={outsourcedCompany}
+                    onChange={(e) => setOutsourcedCompany(e.target.value)}
+                    placeholder="Empresa ou função (opcional)"
+                    style={styles.input}
+                  />
+                </div>
+                <span style={styles.helpText}>
+                  Sua senha inicial será automaticamente os 4 primeiros dígitos do seu CPF.
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loginLoading}
+                style={{
+                  ...styles.submitBtn,
+                  background: 'linear-gradient(135deg, #059669 0%, #047857 100%)',
+                  opacity: loginLoading ? 0.7 : 1
+                }}
+              >
+                {loginLoading ? (
+                  <>
+                    <RefreshCw size={18} className="animate-spin" style={{ marginRight: '8px' }} />
+                    Cadastrando...
+                  </>
+                ) : (
+                  <>
+                    Cadastrar e Entrar
+                    <ArrowRight size={18} style={{ marginLeft: '8px' }} />
+                  </>
+                )}
+              </button>
+            </form>
+          )}
 
           {onExitPortal && (
             <button onClick={onExitPortal} style={styles.exitBtn}>
@@ -410,17 +750,31 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         </div>
       )}
 
-      {/* HEADER DA APLICAÇÃO */}
+      {/* HEADER DO PORTAL DA EMPRESA */}
       <header style={styles.header}>
         <div style={styles.headerContent}>
           <div style={styles.headerLeft}>
-            <div style={styles.smallBrandIcon}>
-              <Utensils size={20} color="#fff" />
-            </div>
+            {tenantSettings.logo ? (
+              <img
+                src={tenantSettings.logo}
+                alt="Logo"
+                style={{ height: '38px', maxWidth: '90px', objectFit: 'contain', borderRadius: '8px' }}
+              />
+            ) : (
+              <div style={styles.smallBrandIcon}>
+                <Building2 size={20} color="#fff" />
+              </div>
+            )}
             <div>
-              <h2 style={styles.headerTitle}>NexAi Marmitas</h2>
+              <h2 style={styles.headerTitle}>Portal da Empresa</h2>
               <div style={styles.headerUser}>
-                <strong>{session.name}</strong> • <span>{session.sector}</span>
+                <strong>{session.name}</strong> •{' '}
+                <span style={{
+                  color: session.isOutsourced ? '#059669' : '#0284c7',
+                  fontWeight: 600
+                }}>
+                  {session.isOutsourced ? 'Terceirizado' : session.sector}
+                </span>
               </div>
             </div>
           </div>
@@ -449,6 +803,202 @@ export default function EmployeeMealPortal({ onExitPortal }) {
             <button onClick={() => setFeedbackMsg(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.1rem' }}>×</button>
           </div>
         )}
+
+        {/* BANNER DE PACOTES AGUARDANDO CONFERÊNCIA E ASSINATURA DIGITAL */}
+        {pendingAcceptancePackages.length > 0 && (
+          <section style={{
+            backgroundColor: '#fffbeb',
+            border: '2px solid #f59e0b',
+            borderRadius: '14px',
+            padding: '14px 16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+            boxShadow: '0 4px 12px rgba(245, 158, 11, 0.15)'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{
+                width: '38px',
+                height: '38px',
+                borderRadius: '10px',
+                backgroundColor: '#fef3c7',
+                color: '#d97706',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <PenTool size={20} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', color: '#b45309' }}>
+                  Aceite Pendente ({pendingAcceptancePackages.length})
+                </div>
+                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a' }}>
+                  O RH liberou um pacote de refeições para você conferir e assinar
+                </div>
+              </div>
+            </div>
+
+            {pendingAcceptancePackages.map((pkg) => (
+              <div key={pkg.id} style={{
+                backgroundColor: '#ffffff',
+                border: '1px solid #fde68a',
+                borderRadius: '10px',
+                padding: '12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                flexWrap: 'wrap'
+              }}>
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0f172a' }}>
+                    Pacote de {pkg.quantity} Refeições
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: '#475569' }}>
+                    Valor: <strong>{formatCurrency(pkg.totalValue)}</strong> ({formatCurrency(pkg.unitPrice)}/ref) • Comp. {pkg.referenceMonth}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openSignModal(pkg)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '10px 16px',
+                    borderRadius: '10px',
+                    border: 'none',
+                    backgroundColor: '#d97706',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <PenTool size={15} />
+                  <span>Conferir e Assinar</span>
+                </button>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* VISÃO HUB DE MÓDULOS DO PORTAL DA EMPRESA */}
+        {activeModule === 'home' && (
+          <section style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <LayoutGrid size={18} color="#0284c7" />
+                Módulos Disponíveis
+              </h3>
+              {tenantSettings.name && (
+                <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
+                  {tenantSettings.name}
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px' }}>
+              <button
+                type="button"
+                onClick={() => setActiveModule('refeicao')}
+                style={{
+                  backgroundColor: '#ffffff',
+                  border: '1.5px solid #cbd5e1',
+                  borderRadius: '16px',
+                  padding: '18px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '14px',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  boxShadow: '0 4px 10px rgba(15, 23, 42, 0.04)'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                  <div style={{
+                    width: '52px',
+                    height: '52px',
+                    borderRadius: '14px',
+                    background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                    color: '#ffffff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    <Utensils size={26} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
+                      Refeição
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '2px' }}>
+                      Solicitar almoço, conferir pacotes e assinar aceite
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap' }}>
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        backgroundColor: remainingMeals > 0 ? '#dcfce7' : '#f1f5f9',
+                        color: remainingMeals > 0 ? '#166534' : '#64748b'
+                      }}>
+                        Saldo: {remainingMeals} ref.
+                      </span>
+                      {pendingAcceptancePackages.length > 0 && (
+                        <span style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          backgroundColor: '#fef3c7',
+                          color: '#b45309'
+                        }}>
+                          {pendingAcceptancePackages.length} aceite pendente
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={22} color="#94a3b8" />
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* MÓDULO REFEIÇÃO */}
+        {activeModule === 'refeicao' && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <button
+                type="button"
+                onClick={() => setActiveModule('home')}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#ffffff',
+                  color: '#334155',
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <ArrowLeft size={15} />
+                <span>Módulos</span>
+              </button>
+              <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0284c7' }}>
+                Módulo Refeição
+              </span>
+            </div>
 
         {/* CARD DE SALDO DO PACOTE DE VALE REFEIÇÃO */}
         <section style={{
@@ -836,7 +1386,150 @@ export default function EmployeeMealPortal({ onExitPortal }) {
             </div>
           )}
         </section>
+          </>
+        )}
       </main>
+
+      {/* MODAL DE CONFERÊNCIA E ASSINATURA DIGITAL NA TELA DO CELULAR */}
+      {signingPackage && (
+        <div style={styles.modalOverlay}>
+          <div style={{ ...styles.modalCard, maxWidth: '460px' }}>
+            <div style={styles.modalHeader}>
+              <h3 style={styles.modalTitle}>Conferência e Aceite</h3>
+              <button onClick={() => setSigningPackage(null)} style={styles.modalCloseBtn}>×</button>
+            </div>
+            <div style={styles.modalBody}>
+              <div style={{
+                backgroundColor: '#f0f9ff',
+                border: '1px solid #bae6fd',
+                borderRadius: '10px',
+                padding: '12px',
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '8px',
+                fontSize: '0.82rem'
+              }}>
+                <div>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Titular</span>
+                  <strong style={{ color: '#0f172a' }}>{signingPackage.employeeName}</strong>
+                </div>
+                <div>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>CPF</span>
+                  <strong style={{ color: '#0f172a' }}>{signingPackage.employeeCpf || session.cpf}</strong>
+                </div>
+                <div>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Pacote Liberado</span>
+                  <strong style={{ color: '#0284c7', fontSize: '0.95rem' }}>{signingPackage.quantity} Refeições</strong>
+                </div>
+                <div>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Competência</span>
+                  <strong style={{ color: '#0f172a' }}>{signingPackage.referenceMonth}</strong>
+                </div>
+                <div>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Valor Unitário</span>
+                  <strong style={{ color: '#0f172a' }}>{formatCurrency(signingPackage.unitPrice)}</strong>
+                </div>
+                <div>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase' }}>Total a Pagar/Descontar</span>
+                  <strong style={{ color: '#dc2626', fontSize: '0.95rem' }}>{formatCurrency(signingPackage.totalValue)}</strong>
+                </div>
+              </div>
+
+              <p style={{ margin: 0, fontSize: '0.78rem', color: '#475569', lineHeight: 1.4 }}>
+                Confiro os dados acima referentes ao pacote de refeições liberado pelo RH e assino abaixo como aceite digital.
+              </p>
+
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a' }}>
+                    Assine com o dedo na área abaixo:
+                  </label>
+                  <button
+                    type="button"
+                    onClick={clearSignature}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '4px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: '#ffffff',
+                      color: '#475569',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Eraser size={13} />
+                    Limpar
+                  </button>
+                </div>
+
+                <div style={{
+                  border: '2px dashed #94a3b8',
+                  borderRadius: '12px',
+                  backgroundColor: '#ffffff',
+                  overflow: 'hidden',
+                  touchAction: 'none'
+                }}>
+                  <canvas
+                    ref={canvasRef}
+                    width={380}
+                    height={160}
+                    onMouseDown={startDrawing}
+                    onMouseMove={draw}
+                    onMouseUp={stopDrawing}
+                    onMouseLeave={stopDrawing}
+                    onTouchStart={startDrawing}
+                    onTouchMove={draw}
+                    onTouchEnd={stopDrawing}
+                    style={{
+                      width: '100%',
+                      height: '150px',
+                      display: 'block',
+                      cursor: 'crosshair',
+                      touchAction: 'none'
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+            <div style={{ ...styles.modalFooter, justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleRejectPackage}
+                disabled={signSubmitting}
+                style={{
+                  padding: '9px 14px',
+                  borderRadius: '8px',
+                  border: '1px solid #fca5a5',
+                  backgroundColor: '#ffffff',
+                  color: '#dc2626',
+                  fontWeight: 700,
+                  fontSize: '0.85rem',
+                  cursor: 'pointer'
+                }}
+              >
+                Recusar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmAcceptance}
+                disabled={signSubmitting || !hasSigned}
+                style={{
+                  ...styles.btnPrimary,
+                  backgroundColor: (!hasSigned || signSubmitting) ? '#94a3b8' : '#059669',
+                  cursor: (!hasSigned || signSubmitting) ? 'not-allowed' : 'pointer',
+                  flex: 1
+                }}
+              >
+                {signSubmitting ? 'Salvando...' : 'Confirmar Aceite'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL DE INSTRUÇÃO PARA IPHONE */}
       {showIosInstallModal && (

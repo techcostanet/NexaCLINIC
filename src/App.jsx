@@ -53,8 +53,10 @@ export default function App() {
   const certificateId = urlParams.get('certificado') || urlParams.get('cert') || 
     (pathname.startsWith('/certificado/') ? pathname.split('/')[2] : null);
   const socialAnamneseParam = urlParams.get('anamnese_social') || urlParams.get('social_form');
-  const isMealPortal = pathname === '/marmita' || pathname === '/marmitas' || pathname.startsWith('/marmita') || 
-    hash.includes('marmita') || hash.includes('refeicao') || urlParams.has('marmita') || urlParams.has('refeicao');
+  const isMealPortal = pathname === '/portal' || pathname.startsWith('/portal/') ||
+    pathname === '/marmita' || pathname === '/marmitas' || pathname.startsWith('/marmita') || 
+    hash.includes('portal') || hash.includes('marmita') || hash.includes('refeicao') ||
+    urlParams.has('portal') || urlParams.has('marmita') || urlParams.has('refeicao');
 
   // Detecção flexível e universal do Painel da TV (suporta /tv, /tv/betim, hash #tv ou query ?painel_tv=1)
   const isTvPath = pathname === '/tv' || pathname.startsWith('/tv/') || pathname.includes('painel_tv') || pathname.includes('painel-tv') || pathname.includes('chamada_tv');

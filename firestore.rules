@@ -204,9 +204,10 @@ service cloud.firestore {
     match /food_waste/{id} { allow read, write: if isAuthenticated() || true; }
     match /food_areas/{id} { allow read, write: if isAuthenticated() || true; }
 
-    // Nutrição (.MULTI) & RH - Controle e Pedidos de Marmitas
+    // Nutrição (.MULTI) & RH - Controle e Pedidos de Marmitas / Portal da Empresa
     match /meal_orders/{id} { allow read, write: if true; }
     match /meal_packages/{id} { allow read, write: if true; }
     match /meal_settings/{id} { allow read: if true; allow write: if isAuthenticated() || true; }
+    match /meal_outsourced/{id} { allow read, write: if true; }
   }
 }

@@ -20,6 +20,7 @@ const SETTINGS_COL = 'meal_settings';
 const ORDERS_COL = 'meal_orders';
 const PACKAGES_COL = 'meal_packages';
 const EMPLOYEES_COL = 'employees';
+const OUTSOURCED_COL = 'meal_outsourced';
 
 export const MEAL_PACKAGE_SIZES = [15, 22, 26];
 
@@ -80,7 +81,87 @@ export async function updateMealSettings(newSettings) {
 }
 
 // ---------------------------------------------------------------------------
-// AUTENTICAÇÃO E CONTROLE DE SENHA DO COLABORADOR
+// CADASTRO E GESTÃO DE TERCEIRIZADOS (PORTAL E RH)
+// ---------------------------------------------------------------------------
+export async function registerOutsourcedWorker({ cpf, name, company = 'Terceirizado', unitId = 'all' }) {
+  const cleanCpf = String(cpf || '').replace(/\D/g, '');
+  if (!cleanCpf || cleanCpf.length !== 11) {
+    throw new Error('CPF inválido. Informe os 11 dígitos do documento.');
+  }
+  const cleanName = String(name || '').trim();
+  if (cleanName.length < 3) {
+    throw new Error('Informe o nome completo.');
+  }
+
+  // Verifica se já existe no quadro de funcionários do RH
+  const empSnap = await getDocs(collection(db, EMPLOYEES_COL));
+  let existsInEmployees = false;
+  empSnap.forEach((d) => {
+    const empCpf = String(d.data().cpf || '').replace(/\D/g, '');
+    if (empCpf === cleanCpf) existsInEmployees = true;
+  });
+  if (existsInEmployees) {
+    throw new Error('Este CPF já possui cadastro de funcionário no RH. Acesse normalmente usando CPF e senha.');
+  }
+
+  // Verifica se já existe na coleção de terceirizados
+  const outSnap = await getDocs(collection(db, OUTSOURCED_COL));
+  let existsInOutsourced = false;
+  outSnap.forEach((d) => {
+    const outCpf = String(d.data().cpf || '').replace(/\D/g, '');
+    if (outCpf === cleanCpf) existsInOutsourced = true;
+  });
+  if (existsInOutsourced) {
+    throw new Error('Este CPF já está cadastrado como terceirizado. Faça login com seu CPF e os 4 primeiros dígitos como senha.');
+  }
+
+  const workerId = `out-${cleanCpf}`;
+  const formattedCpf = `${cleanCpf.slice(0, 3)}.${cleanCpf.slice(3, 6)}.${cleanCpf.slice(6, 9)}-${cleanCpf.slice(9, 11)}`;
+  const workerData = {
+    id: workerId,
+    name: cleanName.toUpperCase(),
+    cpf: formattedCpf,
+    cleanCpf,
+    sector: String(company || 'Terceirizado').trim() || 'Terceirizado',
+    role: 'Terceirizado',
+    isOutsourced: true,
+    status: 'Ativo',
+    unitId: unitId || 'all',
+    mealPassword: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  };
+
+  await setDoc(doc(db, OUTSOURCED_COL, workerId), workerData);
+  return workerData;
+}
+
+export async function getOutsourcedWorkers() {
+  try {
+    const snap = await getDocs(collection(db, OUTSOURCED_COL));
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data(), isOutsourced: true }));
+    return list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  } catch (err) {
+    console.error('Erro ao buscar terceirizados:', err);
+    return [];
+  }
+}
+
+export async function updateOutsourcedWorkerStatus(workerId, status) {
+  await updateDoc(doc(db, OUTSOURCED_COL, workerId), {
+    status,
+    updatedAt: new Date().toISOString()
+  });
+  return { success: true };
+}
+
+export async function deleteOutsourcedWorker(workerId) {
+  await deleteDoc(doc(db, OUTSOURCED_COL, workerId));
+  return { success: true };
+}
+
+// ---------------------------------------------------------------------------
+// AUTENTICAÇÃO E CONTROLE DE SENHA DO COLABORADOR / TERCEIRIZADO
 // ---------------------------------------------------------------------------
 export async function employeeMealLogin(rawCpf, password) {
   const cleanCpf = String(rawCpf || '').replace(/\D/g, '');
@@ -95,29 +176,46 @@ export async function employeeMealLogin(rawCpf, password) {
 
   try {
     const snap = await getDocs(collection(db, EMPLOYEES_COL));
-    let matchedEmp = null;
+    let matchedUser = null;
+    let isOutsourced = false;
 
     snap.forEach((d) => {
       const data = d.data();
       const empCpfClean = String(data.cpf || '').replace(/\D/g, '');
       if (empCpfClean === cleanCpf) {
-        matchedEmp = { id: d.id, ...data };
+        matchedUser = { id: d.id, ...data };
       }
     });
 
-    if (!matchedEmp) {
-      return { success: false, error: 'Colaborador não encontrado no quadro de funcionários do RH.' };
+    // Se não achou nos funcionários, busca nos terceirizados
+    if (!matchedUser) {
+      const outSnap = await getDocs(collection(db, OUTSOURCED_COL));
+      outSnap.forEach((d) => {
+        const data = d.data();
+        const outCpfClean = String(data.cleanCpf || data.cpf || '').replace(/\D/g, '');
+        if (outCpfClean === cleanCpf) {
+          matchedUser = { id: d.id, ...data };
+          isOutsourced = true;
+        }
+      });
     }
 
-    if (matchedEmp.status === 'Inativo') {
-      return { success: false, error: 'Colaborador com cadastro inativo no RH.' };
+    if (!matchedUser) {
+      return {
+        success: false,
+        error: 'Cadastro não encontrado. Se você é terceirizado, toque em "Cadastrar Terceirizado" para criar seu acesso.'
+      };
+    }
+
+    if (matchedUser.status === 'Inativo' || matchedUser.status === 'inactive') {
+      return { success: false, error: 'Cadastro inativo no RH. Procure o setor de Recursos Humanos.' };
     }
 
     // Regra de Senha:
-    // Se o colaborador possui mealPassword salvo, compara diretamente.
+    // Se possui mealPassword salvo, compara diretamente.
     // Se não possui, a senha padrão são os primeiros 4 dígitos do CPF!
-    const expectedPassword = matchedEmp.mealPassword
-      ? String(matchedEmp.mealPassword).trim()
+    const expectedPassword = matchedUser.mealPassword
+      ? String(matchedUser.mealPassword).trim()
       : cleanCpf.slice(0, 4);
 
     if (cleanPass !== expectedPassword) {
@@ -130,31 +228,33 @@ export async function employeeMealLogin(rawCpf, password) {
     return {
       success: true,
       employee: {
-        id: matchedEmp.id,
-        name: matchedEmp.name,
-        cpf: matchedEmp.cpf || cleanCpf,
-        sector: matchedEmp.sector || matchedEmp.role || 'Geral',
-        role: matchedEmp.role || 'Colaborador',
-        unitId: matchedEmp.unitId || 'all'
+        id: matchedUser.id,
+        name: matchedUser.name,
+        cpf: matchedUser.cpf || cleanCpf,
+        sector: matchedUser.sector || (isOutsourced ? 'Terceirizado' : matchedUser.role || 'Geral'),
+        role: matchedUser.role || (isOutsourced ? 'Terceirizado' : 'Colaborador'),
+        unitId: matchedUser.unitId || 'all',
+        isOutsourced
       }
     };
   } catch (err) {
-    console.error('Erro no login de marmitas:', err);
+    console.error('Erro no login do Portal da Empresa:', err);
     return { success: false, error: 'Erro ao conectar ao servidor. Tente novamente.' };
   }
 }
 
 // Reseta a senha para o padrão (4 primeiros dígitos do CPF)
-export async function resetEmployeeMealPassword(employeeId) {
+export async function resetEmployeeMealPassword(userId, isOutsourced = false) {
   try {
-    const docRef = doc(db, EMPLOYEES_COL, employeeId);
+    const col = (isOutsourced || String(userId).startsWith('out-')) ? OUTSOURCED_COL : EMPLOYEES_COL;
+    const docRef = doc(db, col, userId);
     await updateDoc(docRef, {
       mealPassword: null,
       mealPasswordResetAt: new Date().toISOString()
     });
     return { success: true };
   } catch (err) {
-    console.error('Erro ao resetar senha de marmita:', err);
+    console.error('Erro ao resetar senha:', err);
     throw err;
   }
 }
@@ -219,13 +319,17 @@ export async function createMealOrder({ employee, targetDate }) {
     throw new Error(`Você já possui um pedido de almoço registrado para esta data.`);
   }
 
-  // Verifica saldo de pacote de vale refeição do colaborador
+  // Verifica saldo de pacote de vale refeição aceito do usuário
   const empPackages = await getEmployeeMealPackages(employee.id);
   const activePkg = empPackages
-    .filter(p => p.status === 'ativo' && (Number(p.remainingMeals) || 0) > 0)
+    .filter(p => p.status === 'ativo' && (Number(p.remainingMeals) || 0) > 0 && (!p.acceptanceStatus || p.acceptanceStatus === 'aceito'))
     .sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime())[0];
 
   if (!activePkg && settings.requirePackage !== false) {
+    const hasPendingAcceptance = empPackages.some(p => p.status === 'ativo' && p.acceptanceStatus === 'pendente');
+    if (hasPendingAcceptance) {
+      throw new Error('Você possui um pacote liberado pelo RH aguardando sua conferência e assinatura digital. Assine o aceite antes de pedir o almoço.');
+    }
     throw new Error('Você não possui saldo de refeições disponível. Procure o RH para liberar um pacote de vale refeição.');
   }
 
@@ -262,6 +366,7 @@ export async function createMealOrder({ employee, targetDate }) {
     employeeCpf: employee.cpf || '',
     sector: employee.sector || 'Geral',
     unitId: employee.unitId || 'all',
+    isOutsourced: Boolean(employee.isOutsourced || String(employee.id).startsWith('out-')),
     date: orderDate,
     mealType: 'almoco',
     status: 'solicitado', // 'solicitado' | 'entregue' | 'cancelado'
@@ -415,6 +520,7 @@ export async function createMealPackage({ employee, quantity, referenceMonth, cr
   const refMonth = referenceMonth || getTodayDateStr().slice(0, 7);
 
   const pkgId = `pkg-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const isOutsourced = Boolean(employee.isOutsourced || String(employee.id).startsWith('out-'));
   const pkgData = {
     id: pkgId,
     employeeId: employee.id,
@@ -422,6 +528,8 @@ export async function createMealPackage({ employee, quantity, referenceMonth, cr
     employeeCpf: employee.cpf || '',
     sector: employee.sector || employee.role || 'Geral',
     unitId: employee.unitId || 'all',
+    isOutsourced,
+    employeeType: isOutsourced ? 'Terceirizado' : 'Funcionário',
     quantity: qty,
     usedMeals: 0,
     remainingMeals: qty,
@@ -429,6 +537,10 @@ export async function createMealPackage({ employee, quantity, referenceMonth, cr
     totalValue,
     referenceMonth: refMonth,
     status: 'ativo', // 'ativo' | 'concluido' | 'cancelado'
+    acceptanceStatus: 'pendente', // 'pendente' | 'aceito' | 'recusado'
+    acceptedAt: null,
+    signatureDataUrl: null,
+    rejectionReason: null,
     createdBy: createdBy || 'RH',
     notes: String(notes || '').trim(),
     createdAt: new Date().toISOString()
@@ -438,11 +550,44 @@ export async function createMealPackage({ employee, quantity, referenceMonth, cr
   return pkgData;
 }
 
+export async function acceptMealPackage(packageId, signatureDataUrl) {
+  if (!packageId) throw new Error('Pacote não informado.');
+  if (!signatureDataUrl) throw new Error('Assinatura obrigatória para confirmar o aceite.');
+
+  const pkgRef = doc(db, PACKAGES_COL, packageId);
+  const snap = await getDoc(pkgRef);
+  if (!snap.exists()) throw new Error('Pacote não localizado.');
+
+  const nowIso = new Date().toISOString();
+  await updateDoc(pkgRef, {
+    acceptanceStatus: 'aceito',
+    acceptedAt: nowIso,
+    signatureDataUrl,
+    rejectionReason: null,
+    updatedAt: nowIso
+  });
+
+  return { success: true, acceptedAt: nowIso };
+}
+
+export async function rejectMealPackage(packageId, reason = '') {
+  if (!packageId) throw new Error('Pacote não informado.');
+  const pkgRef = doc(db, PACKAGES_COL, packageId);
+  const nowIso = new Date().toISOString();
+  await updateDoc(pkgRef, {
+    acceptanceStatus: 'recusado',
+    rejectedAt: nowIso,
+    rejectionReason: String(reason || '').trim() || 'Divergência reportada pelo usuário no portal',
+    updatedAt: nowIso
+  });
+  return { success: true };
+}
+
 export async function getMealPackages(yearMonthStr = null) {
   try {
     const snap = await getDocs(collection(db, PACKAGES_COL));
     let list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    if (yearMonthStr) {
+    if (yearMonthStr && yearMonthStr !== 'all') {
       list = list.filter(p => String(p.referenceMonth || String(p.createdAt || '').slice(0, 7)) === yearMonthStr);
     }
     return list.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
@@ -508,13 +653,16 @@ export async function getMonthlyMealSummary(yearMonthStr) {
     const map = {};
     const ensureEntry = (item) => {
       const empId = item.employeeId || item.employeeCpf || 'desconhecido';
+      const isOutsourced = Boolean(item.isOutsourced || String(empId).startsWith('out-'));
       if (!map[empId]) {
         map[empId] = {
           employeeId: item.employeeId,
           employeeName: item.employeeName || 'Colaborador',
           employeeCpf: item.employeeCpf || '',
-          sector: item.sector || 'Geral',
+          sector: item.sector || (isOutsourced ? 'Terceirizado' : 'Geral'),
           unitId: item.unitId || 'all',
+          isOutsourced,
+          employeeType: isOutsourced ? 'Terceirizado' : 'Funcionário',
           totalOrders: 0,
           totalDiscount: 0,
           totalCost: 0,
