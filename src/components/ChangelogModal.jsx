@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.65',
+      date: '28/11/2026',
+      title: 'Nex-Ai CLINIC (.MULTI > Nutrição > Estoque) — Remoção da Aba Lotes, UX Limpo sem Rolagem na Edição e Entrada de Notas Completa Igual ao .STOCK',
+      description: 'Refinamentos diretos solicitados pela equipe de Nutrição: 1) Remoção da aba Lotes para manter o foco em Produtos, Solicitações, Notas e Movimentações; 2) Correção de UX no modal Editar Produto eliminando barras de rolagem horizontais e verticais com layout responsivo e limpo; 3) Aba Notas unificada com a mesma Entrada de Notas do módulo Estoque/Farmácia (upload de XML/PDF DANFE e NFS-e, lançamento manual, parcelamento, boletos, edição de valores e rastreamento completo).',
+      changes: [
+        { type: 'Limpeza de Abas', text: 'Aba Lotes removida do Estoque da Nutrição, mantendo Produtos, Solicitações, Notas e Movimentações.' },
+        { type: 'UX Editar Produto', text: 'Modal reorganizado com grid fluido sem barra de rolagem horizontal ou vertical.' },
+        { type: 'Notas Completas', text: 'Aba Notas reutiliza a central completa de Entrada de Notas do .STOCK (XML, PDF, Manual e Parcelas).' }
+      ]
+    },
+    {
       version: 'v5.0.64',
       date: '28/11/2026',
       title: 'Nex-Ai CLINIC (.MULTI > Nutrição & .STOCK) — Estoque Integrado da Nutrição, Categorização de Produtos e Menu Lateral no Controle de Sobras',

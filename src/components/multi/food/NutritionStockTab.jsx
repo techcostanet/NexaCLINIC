@@ -14,12 +14,12 @@ import {
   Edit2,
   Trash2,
   X,
-  Check,
-  Calendar
+  Check
 } from 'lucide-react';
 import { dbService } from '../../../firebase';
 import { formatDateBR, getLocalDateString } from '../../../utils/dateUtils';
 import { formatCurrency } from '../../../services/firebase/foodWasteService';
+import StockPanel from '../../StockPanel';
 
 const isNutritionItem = (item) => {
   if (!item) return false;
@@ -523,8 +523,7 @@ export default function NutritionStockTab({ unitId = 'betim', currentUser = null
             { id: 'produtos', label: 'Produtos', icon: Package },
             { id: 'solicitacoes', label: 'Solicitações', icon: ClipboardList },
             { id: 'notas', label: 'Notas', icon: FileText },
-            { id: 'movimentacoes', label: 'Movimentações', icon: Layers },
-            { id: 'lotes', label: 'Lotes', icon: Calendar }
+            { id: 'movimentacoes', label: 'Movimentações', icon: Layers }
           ].map(tab => {
             const Icon = tab.icon;
             const active = subTab === tab.id;
@@ -567,16 +566,12 @@ export default function NutritionStockTab({ unitId = 'betim', currentUser = null
               Solicitar
             </button>
           )}
-          {subTab === 'notas' && (
-            <button type="button" onClick={() => setShowInvoiceModal(true)} style={styles.btnPrimary}>
-              <Plus size={15} />
-              Nota
+          {subTab !== 'notas' && (
+            <button type="button" onClick={loadData} style={styles.btnSecondary} title="Atualizar">
+              <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+              Atualizar
             </button>
           )}
-          <button type="button" onClick={loadData} style={styles.btnSecondary} title="Atualizar">
-            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-            Atualizar
-          </button>
         </div>
       </div>
 
@@ -782,42 +777,9 @@ export default function NutritionStockTab({ unitId = 'betim', currentUser = null
         </div>
       )}
 
-      {/* SUB-ABA: NOTAS FISCAIS */}
+      {/* SUB-ABA: NOTAS FISCAIS (MESMA ENTRADA DE NOTAS DO MÓDULO .STOCK) */}
       {subTab === 'notas' && (
-        <div style={styles.tableCard}>
-          {nutritionInvoices.length === 0 ? (
-            <div style={styles.emptyBox}>Nenhuma Nota Fiscal lançada para itens de Nutrição.</div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={styles.table}>
-                <thead>
-                  <tr>
-                    <th style={styles.th}>Data</th>
-                    <th style={styles.th}>Número</th>
-                    <th style={styles.th}>Fornecedor</th>
-                    <th style={styles.th}>Itens</th>
-                    <th style={styles.th}>Valor</th>
-                    <th style={styles.th}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {nutritionInvoices.map(inv => (
-                    <tr key={inv.id} style={styles.tr}>
-                      <td style={styles.td}>{formatDateBR(inv.entryDate)}</td>
-                      <td style={{ ...styles.td, fontWeight: 700 }}>{inv.number}</td>
-                      <td style={styles.td}>{inv.supplier}</td>
-                      <td style={styles.td}>{(inv.items || []).length} itens</td>
-                      <td style={{ ...styles.td, fontWeight: 700, color: '#059669' }}>{formatCurrency(inv.totalValue || 0)}</td>
-                      <td style={styles.td}>
-                        <span style={{ ...styles.badge, backgroundColor: '#dcfce7', color: '#166534' }}>{inv.status || 'Processada'}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        <StockPanel currentUser={currentUser} embeddedTab="invoices" />
       )}
 
       {/* SUB-ABA: MOVIMENTAÇÕES */}
@@ -864,74 +826,45 @@ export default function NutritionStockTab({ unitId = 'betim', currentUser = null
         </div>
       )}
 
-      {/* SUB-ABA: LOTES & VALIDADE */}
-      {subTab === 'lotes' && (
-        <div style={styles.tableCard}>
-          {nutritionBatches.length === 0 ? (
-            <div style={styles.emptyBox}>Nenhum lote com validade cadastrado para itens de Nutrição.</div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={styles.table}>
-                <thead>
-                  <tr>
-                    <th style={styles.th}>Produto</th>
-                    <th style={styles.th}>Lote</th>
-                    <th style={styles.th}>Validade</th>
-                    <th style={styles.th}>Quantidade</th>
-                    <th style={styles.th}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {nutritionBatches.map(b => {
-                    const today = getLocalDateString();
-                    const isExpired = b.expiryDate && b.expiryDate < today;
-                    return (
-                      <tr key={b.id} style={styles.tr}>
-                        <td style={{ ...styles.td, fontWeight: 600 }}>{b.itemName}</td>
-                        <td style={styles.td}>{b.batchNumber}</td>
-                        <td style={styles.td}>{b.expiryDate ? formatDateBR(b.expiryDate) : '—'}</td>
-                        <td style={{ ...styles.td, fontWeight: 700 }}>{b.quantity}</td>
-                        <td style={styles.td}>
-                          <span style={{
-                            ...styles.badge,
-                            backgroundColor: isExpired ? '#fee2e2' : '#dcfce7',
-                            color: isExpired ? '#991b1b' : '#166534'
-                          }}>
-                            {isExpired ? 'Vencido' : 'Válido'}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* MODAL CADASTRO / EDIÇÃO DE PRODUTO */}
+      {/* MODAL CADASTRO / EDIÇÃO DE PRODUTO (UX LIMPO SEM BARRA DE ROLAGEM) */}
       {showItemModal && (
         <div style={styles.modalOverlay}>
-          <div style={styles.modalCard}>
+          <div style={{ ...styles.modalCard, maxWidth: '520px' }}>
             <div style={styles.modalHeader}>
               <h3 style={styles.modalTitle}>{editingItem ? 'Editar' : 'Produto'}</h3>
               <button onClick={() => setShowItemModal(false)} style={styles.closeBtn}><X size={18} /></button>
             </div>
             <form onSubmit={handleSaveItem}>
-              <div style={styles.modalBody}>
+              <div style={{ ...styles.modalBody, overflow: 'visible', maxHeight: 'none', padding: '18px 20px', gap: '14px' }}>
                 <div style={styles.formGroup}>
                   <label style={styles.label}>Nome</label>
-                  <input type="text" required value={itemForm.name} onChange={e => setItemForm({ ...itemForm, name: e.target.value })} style={styles.input} placeholder="Ex: Açúcar Cristal 5kg" />
+                  <input
+                    type="text"
+                    required
+                    value={itemForm.name}
+                    onChange={e => setItemForm({ ...itemForm, name: e.target.value })}
+                    style={styles.input}
+                    placeholder="Ex: Açúcar Cristal 5kg"
+                  />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '12px' }}>
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Código</label>
-                    <input type="text" value={itemForm.code} onChange={e => setItemForm({ ...itemForm, code: e.target.value })} style={styles.input} placeholder="Auto" />
+                    <input
+                      type="text"
+                      value={itemForm.code}
+                      onChange={e => setItemForm({ ...itemForm, code: e.target.value })}
+                      style={styles.input}
+                      placeholder="Auto"
+                    />
                   </div>
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Unidade</label>
-                    <select value={itemForm.unit} onChange={e => setItemForm({ ...itemForm, unit: e.target.value })} style={styles.input}>
+                    <select
+                      value={itemForm.unit}
+                      onChange={e => setItemForm({ ...itemForm, unit: e.target.value })}
+                      style={styles.input}
+                    >
                       <option value="UNIDADE">UNIDADE</option>
                       <option value="PACOTE">PACOTE</option>
                       <option value="CAIXA">CAIXA</option>
@@ -942,18 +875,36 @@ export default function NutritionStockTab({ unitId = 'betim', currentUser = null
                     </select>
                   </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px' }}>
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Saldo</label>
-                    <input type="number" step="0.01" value={itemForm.currentStock} onChange={e => setItemForm({ ...itemForm, currentStock: e.target.value })} style={styles.input} />
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={itemForm.currentStock}
+                      onChange={e => setItemForm({ ...itemForm, currentStock: e.target.value })}
+                      style={styles.input}
+                    />
                   </div>
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Mínimo</label>
-                    <input type="number" step="0.01" value={itemForm.minStock} onChange={e => setItemForm({ ...itemForm, minStock: e.target.value })} style={styles.input} />
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={itemForm.minStock}
+                      onChange={e => setItemForm({ ...itemForm, minStock: e.target.value })}
+                      style={styles.input}
+                    />
                   </div>
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Preço</label>
-                    <input type="number" step="0.01" value={itemForm.price} onChange={e => setItemForm({ ...itemForm, price: e.target.value })} style={styles.input} />
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={itemForm.price}
+                      onChange={e => setItemForm({ ...itemForm, price: e.target.value })}
+                      style={styles.input}
+                    />
                   </div>
                 </div>
               </div>
@@ -1224,13 +1175,13 @@ const styles = {
   miniBtnGray: { display: 'inline-flex', alignItems: 'center', padding: '4px 7px', borderRadius: '6px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', color: '#475569', cursor: 'pointer' },
   miniBtnRed: { display: 'inline-flex', alignItems: 'center', padding: '4px 7px', borderRadius: '6px', border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', cursor: 'pointer' },
   modalOverlay: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15, 23, 42, 0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '1rem' },
-  modalCard: { backgroundColor: '#ffffff', borderRadius: '14px', width: '100%', maxWidth: '460px', overflow: 'hidden', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.25)' },
-  modalHeader: { padding: '14px 18px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc' },
+  modalCard: { backgroundColor: '#ffffff', borderRadius: '14px', width: '100%', maxWidth: '500px', overflow: 'hidden', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.25)', boxSizing: 'border-box' },
+  modalHeader: { padding: '14px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#f8fafc' },
   modalTitle: { margin: 0, fontSize: '1rem', fontWeight: 800, color: '#0f172a' },
   closeBtn: { background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' },
-  modalBody: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '75vh', overflowY: 'auto' },
-  modalFooter: { padding: '12px 18px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '8px', backgroundColor: '#f8fafc' },
-  formGroup: { display: 'flex', flexDirection: 'column', gap: '4px' },
+  modalBody: { padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: '78vh', overflowY: 'auto', overflowX: 'hidden', boxSizing: 'border-box' },
+  modalFooter: { padding: '12px 20px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '8px', backgroundColor: '#f8fafc' },
+  formGroup: { display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 },
   label: { fontSize: '0.78rem', fontWeight: 700, color: '#334155' },
-  input: { padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem', outline: 'none' }
+  input: { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.85rem', outline: 'none' }
 };

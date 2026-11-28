@@ -1,3 +1,12 @@
+## [v5.0.65] - 28 de Novembro, 2026
+### Nex-Ai CLINIC (.MULTI > Nutrição > Estoque) — Remoção da Aba Lotes, UX Limpo na Edição de Produtos e Entrada de Notas Idêntica ao `.STOCK`
+- **Remoção da Aba Lotes (`NutritionStockTab.jsx`):**
+  - Removida a sub-aba `Lotes`, mantendo a navegação enxuta em `Produtos`, `Solicitações`, `Notas` e `Movimentações`.
+- **Correção de UX no Modal de Edição de Produto (`NutritionStockTab.jsx`):**
+  - Reorganização do grid de campos (`minmax(0, 1fr)` e `boxSizing: 'border-box'`) eliminando a barra de rolagem horizontal e vertical ao editar produtos.
+- **Entrada de Notas Idêntica ao Estoque/Farmácia (`NutritionStockTab.jsx` & `StockPanel.jsx`):**
+  - A sub-aba `Notas` agora renderiza a mesma interface e engine completa de Entradas de Notas do `.STOCK` (`embeddedTab="invoices"`), com importação automática de XML/PDF (NF-e / NFS-e), lançamento manual, parcelamento, anexo de boletos, detecção de duplicidade e integração com o Financeiro.
+
 ## [v5.0.64] - 28 de Novembro, 2026
 ### Nex-Ai CLINIC (.MULTI > Nutrição & .STOCK) — Estoque Integrado da Nutrição, Categorização de Produtos e Menu Lateral no Controle de Sobras
 - **Reorganização UX com Menu Lateral (`MultiNutritionTab.jsx`):**

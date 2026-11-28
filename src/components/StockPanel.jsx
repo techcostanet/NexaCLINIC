@@ -23,7 +23,7 @@ export const formatNumberBR = (val, decimals = 2) => {
   return num.toLocaleString('pt-BR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 };
 
-export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpen }) {
+export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpen, embeddedTab = null }) {
   const stockLogic = useStockLogic(currentUser);
   const {
     activeTab,
@@ -261,9 +261,17 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
   const [tempInvoiceValue, setTempInvoiceValue] = useState('');
   const [detailValueInput, setDetailValueInput] = useState('');
 
+  useEffect(() => {
+    if (embeddedTab) {
+      setActiveTab(embeddedTab);
+    }
+  }, [embeddedTab]);
+
   return (
     <div style={styles.container}>
-      {/* Header Oficial Padronizado */}
+      {!embeddedTab && (
+        <>
+          {/* Header Oficial Padronizado */}
       <ModuleHeader
         icon={Boxes}
         title=".STOCK"
@@ -360,6 +368,8 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
           <Search size={16} /> Rastreabilidade
         </button>
       </div>
+        </>
+      )}
 
       {/* Message feedback */}
       {message.text && (
