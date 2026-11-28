@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.63',
+      date: '28/11/2026',
+      title: 'Nex-Ai CLINIC — Publicação de Manutenção e Sincronização de Produção',
+      description: 'Nova publicação de produção consolidando a versão v5.0.62 (Portal da Empresa, Terceirizados, Aceite Digital e Relatórios no RH) com verificação completa de build e integridade.',
+      changes: [
+        { type: 'Build & Deploy', text: 'Compilação de produção verificada e publicada no Firebase Hosting.' },
+        { type: 'Sincronização Git', text: 'Repositório principal sincronizado na branch main.' }
+      ]
+    },
+    {
       version: 'v5.0.62',
       date: '28/11/2026',
       title: 'Nex-Ai CLINIC (.MULTI & .HR) — Portal da Empresa com Logomarca, Cadastro de Terceirizados, Aceite com Assinatura Digital e Relatórios Filtrados no RH',

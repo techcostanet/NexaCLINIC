@@ -1,3 +1,8 @@
+## [v5.0.63] - 28 de Novembro, 2026
+### Nex-Ai CLINIC — Publicação de Manutenção e Sincronização de Produção
+- **Build & Deploy de Produção:**
+  - Consolidação e republicação da versão de produção no Firebase Hosting com verificação de tipos e bundle.
+
 ## [v5.0.62] - 28 de Novembro, 2026
 ### Nex-Ai CLINIC (.MULTI & .HR) — Portal da Empresa com Logomarca, Terceirizados, Aceite com Assinatura Digital e Relatórios Filtrados
 - **Portal da Empresa Modular (`EmployeeMealPortal.jsx`, `App.jsx` & `FoodMealsTab.jsx`):**
