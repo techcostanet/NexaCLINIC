@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.68',
+      date: '02/12/2026',
+      title: 'Nex-Ai CLINIC (.MED > Profissionais) — Unificação e Mesclagem de Duplicidades + Colunas Fixas para Edição',
+      description: 'Melhorias de integridade cadastral e usabilidade na aba Profissionais do módulo Médico: 1) Deduplicação e mesclagem inteligente (syncMedicalDoctorsDedupV1 + unificação normalizada) cruzando ID, CPF, e-mail e nome sem títulos (Dr./Dra.) para preservar todos os dados preenchidos sem duplicar médicos; 2) UX aprimorado na tabela de profissionais com a coluna "Médico" fixada à esquerda e a coluna "Ações" (Editar/Completar) fixada à direita durante a rolagem horizontal.',
+      changes: [
+        { type: 'Mesclagem & Deduplicação', text: 'Unificação automática de cadastros duplicados preservando CRM, CPF, SUS, contatos e dados bancários.' },
+        { type: 'UX de Edição', text: 'Coluna Médico fixa à esquerda e botão Editar/Completar fixo à direita, sem perder a referência do profissional.' }
+      ]
+    },
+    {
       version: 'v5.0.67',
       date: '02/12/2026',
       title: 'Nex-Ai CLINIC (.CALENDAR) — Deduplicação de Profissionais, Ocultação de admin@clinica.com e Scroll Independente na Grade',

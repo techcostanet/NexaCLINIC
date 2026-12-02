@@ -159,6 +159,69 @@ export const DEFAULT_MEDICAL_SETTINGS = {
   additionalEmail: ''
 };
 
+const normalizeDoctorKey = (name) =>
+  String(name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/^(dr\.?|dra\.?|psi\.?|psicolog[oa]\.?|prof\.?)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const digitsOnly = (v) => String(v || '').replace(/\D/g, '');
+
+const isPlaceholder = (field, val) => {
+  const s = String(val || '').trim();
+  if (!s) return true;
+  if (field === 'crm' && (s === 'CRM Ativo' || s === 'Pendente')) return true;
+  if (field === 'bank' && s === 'Banco Principal') return true;
+  if (field === 'name' && (s === 'Médico' || s === 'Profissional')) return true;
+  return false;
+};
+
+const mergeDoctorFields = (base = {}, incoming = {}) => {
+  const pick = (field, fallbackVal = '') => {
+    const a = base[field];
+    const b = incoming[field];
+    if (!isPlaceholder(field, b) && isPlaceholder(field, a)) return b;
+    if (!isPlaceholder(field, a)) return a;
+    if (!isPlaceholder(field, b)) return b;
+    return a || b || fallbackVal;
+  };
+  return {
+    ...base,
+    ...incoming,
+    id: base.id || incoming.id,
+    name: pick('name', 'Médico'),
+    crm: pick('crm', ''),
+    specialty: pick('specialty', 'Nefrologia'),
+    cpf: pick('cpf', ''),
+    susCard: pick('susCard', ''),
+    email: pick('email', ''),
+    phone: pick('phone', '') || base.mobile || incoming.mobile || '',
+    contractType: pick('contractType', 'PJ'),
+    pixKey: pick('pixKey', ''),
+    bank: pick('bank', ''),
+    active: incoming.active !== undefined ? incoming.active : (base.active !== false)
+  };
+};
+
+const findMatchingDoctorIndex = (list, candidate) => {
+  const cId = candidate.id || candidate.uid;
+  const cEmail = String(candidate.email || '').trim().toLowerCase();
+  const cCpf = digitsOnly(candidate.cpf);
+  const cKey = normalizeDoctorKey(candidate.name);
+
+  return list.findIndex(m => {
+    if (cId && (m.id === cId || m.uid === cId)) return true;
+    if (cCpf.length >= 11 && digitsOnly(m.cpf) === cCpf) return true;
+    if (cEmail && m.email && m.email.trim().toLowerCase() === cEmail) return true;
+    const mKey = normalizeDoctorKey(m.name);
+    if (cKey && mKey && cKey === mKey) return true;
+    return false;
+  });
+};
+
 export const getMedicalDoctors = async () => {
   if (USE_MOCK) {
     try {
@@ -170,7 +233,7 @@ export const getMedicalDoctors = async () => {
     return FALLBACK_DOCTORS;
   }
 
-  const merged = [...FALLBACK_DOCTORS];
+  const merged = FALLBACK_DOCTORS.map(d => ({ ...d }));
 
   try {
     const { getFirestore, collection, getDocs } = await import('firebase/firestore');
@@ -183,7 +246,6 @@ export const getMedicalDoctors = async () => {
         medSnap.docs.forEach(docSnap => {
           const dData = docSnap.data();
           const docId = docSnap.id;
-          const exIdx = merged.findIndex(m => m.id === docId || (m.email && dData.email && m.email.toLowerCase() === dData.email.toLowerCase()) || m.name === dData.name);
           const fullDoc = {
             id: docId,
             name: dData.name || 'Médico',
@@ -199,8 +261,9 @@ export const getMedicalDoctors = async () => {
             active: dData.active !== false
           };
 
+          const exIdx = findMatchingDoctorIndex(merged, fullDoc);
           if (exIdx >= 0) {
-            merged[exIdx] = { ...merged[exIdx], ...fullDoc };
+            merged[exIdx] = mergeDoctorFields(merged[exIdx], fullDoc);
           } else {
             merged.push(fullDoc);
           }
@@ -215,32 +278,36 @@ export const getMedicalDoctors = async () => {
       const userList = await getUsers();
       if (userList && userList.length > 0) {
         userList.forEach(u => {
+          const uEmail = (u.email || '').trim().toLowerCase();
+          if (uEmail === 'admin@clinica.com') return;
+
           const uId = u.uid || u.id;
-          const exists = merged.some(d => d.id === uId || (d.email && u.email && d.email.toLowerCase() === u.email.toLowerCase()) || d.name === u.name);
-          if (!exists) {
-            const isDoc = u.role === 'admin' || 
-              u.role === 'doctor' || 
-              u.role === 'professional' || 
-              u.role === 'clinical' || 
-              (u.allowedSectors && u.allowedSectors.includes('medica')) ||
-              (u.name && (u.name.toLowerCase().includes('dr') || u.name.toLowerCase().includes('médic') || u.name.toLowerCase().includes('nefro')));
-            
-            if (isDoc) {
-              merged.push({
-                id: uId,
-                name: u.name || 'Profissional',
-                crm: u.crm || (u.name?.includes('Dr') ? '45892/MG' : 'CRM Ativo'),
-                specialty: u.specialty || 'Nefrologia',
-                cpf: u.cpf || '',
-                susCard: u.susCard || '',
-                email: u.email || '',
-                phone: u.phone || '',
-                contractType: u.contractType || 'PJ',
-                pixKey: u.pixKey || u.email || '',
-                bank: u.bank || 'Banco Principal',
-                active: true
-              });
-            }
+          const isDoc = u.role === 'doctor' || 
+            u.role === 'professional' || 
+            u.role === 'clinical' || 
+            (u.allowedSectors && u.allowedSectors.includes('medica')) ||
+            (u.name && (u.name.toLowerCase().includes('dr') || u.name.toLowerCase().includes('médic') || u.name.toLowerCase().includes('nefro')));
+
+          const candidate = {
+            id: uId,
+            name: u.name || 'Profissional',
+            crm: u.crm || (u.name?.includes('Dr') ? '45892/MG' : 'CRM Ativo'),
+            specialty: u.specialty || 'Nefrologia',
+            cpf: u.cpf || '',
+            susCard: u.susCard || '',
+            email: u.email || '',
+            phone: u.phone || u.mobile || '',
+            contractType: u.contractType || 'PJ',
+            pixKey: u.pixKey || u.email || '',
+            bank: u.bank || 'Banco Principal',
+            active: u.status ? u.status === 'active' : true
+          };
+
+          const exIdx = findMatchingDoctorIndex(merged, candidate);
+          if (exIdx >= 0) {
+            merged[exIdx] = mergeDoctorFields(merged[exIdx], candidate);
+          } else if (isDoc) {
+            merged.push(candidate);
           }
         });
       }
@@ -252,6 +319,103 @@ export const getMedicalDoctors = async () => {
   }
 
   return merged;
+};
+
+export const syncMedicalDoctorsDedupV1 = async () => {
+  if (USE_MOCK) return { alreadySynced: true };
+  try {
+    const { getFirestore, collection, getDocs, doc, getDoc, setDoc, deleteDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const sentinelRef = doc(db, 'settings', 'medical_doctors_dedup_v1');
+    const sentinelSnap = await getDoc(sentinelRef);
+    if (sentinelSnap.exists()) return { alreadySynced: true };
+
+    const [medSnap, userList] = await Promise.all([
+      getDocs(collection(db, 'medical_doctors')),
+      getUsers().catch(() => [])
+    ]);
+
+    const groups = [];
+    medSnap.docs.forEach(d => {
+      const item = { id: d.id, ...d.data() };
+      const idx = findMatchingDoctorIndex(groups.map(g => g[0]), item);
+      if (idx >= 0) {
+        groups[idx].push(item);
+      } else {
+        groups.push([item]);
+      }
+    });
+
+    let mergedCount = 0;
+    let deletedCount = 0;
+
+    for (const group of groups) {
+      // Também verificar se existe usuário correspondente em users
+      const matchedUser = (userList || []).find(u => {
+        if ((u.email || '').trim().toLowerCase() === 'admin@clinica.com') return false;
+        return findMatchingDoctorIndex(group, u) >= 0;
+      });
+
+      if (group.length <= 1 && !matchedUser) continue;
+
+      // Preferir registro cujo id não seja gerado (doc-surgeon-*) ou que bata com matchedUser.uid
+      const sortedGroup = [...group].sort((a, b) => {
+        const aIsUser = matchedUser && (a.id === matchedUser.uid || a.id === matchedUser.id) ? 1 : 0;
+        const bIsUser = matchedUser && (b.id === matchedUser.uid || b.id === matchedUser.id) ? 1 : 0;
+        if (aIsUser !== bIsUser) return bIsUser - aIsUser;
+        const aGen = String(a.id).startsWith('doc-surgeon-') ? 1 : 0;
+        const bGen = String(b.id).startsWith('doc-surgeon-') ? 1 : 0;
+        return aGen - bGen;
+      });
+
+      const canonicalId = (matchedUser && (matchedUser.uid || matchedUser.id)) || sortedGroup[0].id;
+      let combined = matchedUser ? {
+        id: canonicalId,
+        name: matchedUser.name || '',
+        crm: matchedUser.crm || '',
+        specialty: matchedUser.specialty || '',
+        cpf: matchedUser.cpf || '',
+        susCard: matchedUser.susCard || '',
+        email: matchedUser.email || '',
+        phone: matchedUser.phone || matchedUser.mobile || '',
+        contractType: matchedUser.contractType || '',
+        pixKey: matchedUser.pixKey || '',
+        bank: matchedUser.bank || '',
+        active: matchedUser.status ? matchedUser.status === 'active' : true
+      } : {};
+
+      for (const rec of sortedGroup) {
+        combined = mergeDoctorFields(combined, rec);
+      }
+
+      if (group.length > 1 || sortedGroup[0].id !== canonicalId) {
+        const { id: _ignoreId, ...payload } = combined;
+        await setDoc(doc(db, 'medical_doctors', canonicalId), {
+          ...payload,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        mergedCount++;
+
+        for (const rec of group) {
+          if (rec.id !== canonicalId) {
+            await deleteDoc(doc(db, 'medical_doctors', rec.id));
+            deletedCount++;
+          }
+        }
+      }
+    }
+
+    await setDoc(sentinelRef, {
+      completedAt: new Date().toISOString(),
+      mergedCount,
+      deletedCount
+    });
+
+    return { alreadySynced: false, mergedCount, deletedCount };
+  } catch (err) {
+    console.warn('Erro na deduplicação de medical_doctors:', err);
+    return { error: err.message };
+  }
 };
 
 export const saveMedicalDoctor = async (doctorId, doctorData) => {

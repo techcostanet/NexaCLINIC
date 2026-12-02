@@ -80,6 +80,9 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
   const loadAllData = async () => {
     setLoading(true);
     try {
+      if (dbService.syncMedicalDoctorsDedupV1) {
+        await dbService.syncMedicalDoctorsDedupV1();
+      }
       const [
         docsData,
         userList,
@@ -106,32 +109,86 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
         dbService.getProcedures ? dbService.getProcedures().catch(() => INITIAL_PROCEDURES) : Promise.resolve(INITIAL_PROCEDURES)
       ]);
 
-      // Unify doctors from medicalService and users (from Agenda)
-      const unifiedDocs = Array.isArray(docsData) && docsData.length > 0 ? docsData.map(d => ({ ...d, name: formatDoctorDisplayName(d.name) })) : FALLBACK_DOCTORS.map(d => ({ ...d, name: formatDoctorDisplayName(d.name) }));
+      // Unify doctors from medicalService, users and surgeries (normalized + merged)
+      const normKey = (name) => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^(dr\.?|dra\.?|psi\.?|psicolog[oa]\.?|prof\.?)\s+/i, '').replace(/\s+/g, ' ').trim();
+      const baseDocs = Array.isArray(docsData) && docsData.length > 0 ? docsData : FALLBACK_DOCTORS;
+      const unifiedDocs = [];
+
+      const mergeIntoUnified = (incoming) => {
+        const iId = incoming.id || incoming.uid;
+        const iEmail = (incoming.email || '').trim().toLowerCase();
+        const iKey = normKey(incoming.name);
+        const idx = unifiedDocs.findIndex(d =>
+          (iId && d.id === iId) ||
+          (iEmail && d.email && d.email.trim().toLowerCase() === iEmail) ||
+          (iKey && normKey(d.name) === iKey)
+        );
+        if (idx >= 0) {
+          const cur = unifiedDocs[idx];
+          const pick = (k, def = '') => {
+            const a = cur[k];
+            const b = incoming[k];
+            const badA = !a || a === 'CRM Ativo' || a === 'Banco Principal';
+            const badB = !b || b === 'CRM Ativo' || b === 'Banco Principal';
+            if (!badB && badA) return b;
+            if (!badA) return a;
+            return a || b || def;
+          };
+          unifiedDocs[idx] = {
+            ...cur,
+            ...incoming,
+            id: cur.id || iId,
+            name: formatDoctorDisplayName(pick('name', 'Profissional')),
+            crm: pick('crm', ''),
+            specialty: pick('specialty', 'Nefrologia'),
+            cpf: pick('cpf', ''),
+            susCard: pick('susCard', ''),
+            email: pick('email', ''),
+            phone: pick('phone', ''),
+            contractType: pick('contractType', 'PJ'),
+            pixKey: pick('pixKey', ''),
+            bank: pick('bank', ''),
+            active: incoming.active !== undefined ? incoming.active : (cur.active !== false)
+          };
+        } else {
+          unifiedDocs.push({ ...incoming, name: formatDoctorDisplayName(incoming.name) });
+        }
+      };
+
+      baseDocs.forEach(d => mergeIntoUnified(d));
+
       (userList || []).forEach(u => {
+        const uEmail = (u.email || '').trim().toLowerCase();
+        if (uEmail === 'admin@clinica.com') return;
         const uId = u.uid || u.id;
-        const exists = unifiedDocs.some(d => d.id === uId || (d.email && u.email && d.email.toLowerCase() === u.email.toLowerCase()) || d.name === u.name);
-        if (!exists) {
-          const isDoc = u.role === 'doctor' ||
-            u.role === 'admin' || 
-            u.role === 'professional' || 
-            u.role === 'clinical' || 
-            (u.allowedSectors && u.allowedSectors.includes('medica')) ||
-            (u.name && (u.name.toLowerCase().includes('dr') || u.name.toLowerCase().includes('médic') || u.name.toLowerCase().includes('nefro')));
-          
-          if (isDoc) {
-            unifiedDocs.push({
-              id: uId,
-              name: formatDoctorDisplayName(u.name) || 'Profissional',
-              crm: u.crm || (u.name?.includes('Dr') ? '45892/MG' : 'CRM Ativo'),
-              specialty: u.specialty || 'Nefrologia',
-              email: u.email || '',
-              phone: u.phone || '',
-              contractType: u.contractType || 'PJ',
-              pixKey: u.pixKey || u.email || '',
-              bank: u.bank || 'Banco Principal'
-            });
-          }
+        const isDoc = u.role === 'doctor' ||
+          u.role === 'professional' ||
+          u.role === 'clinical' ||
+          (u.allowedSectors && u.allowedSectors.includes('medica')) ||
+          (u.name && (u.name.toLowerCase().includes('dr') || u.name.toLowerCase().includes('médic') || u.name.toLowerCase().includes('nefro')));
+
+        const candidate = {
+          id: uId,
+          name: formatDoctorDisplayName(u.name) || 'Profissional',
+          crm: u.crm || (u.name?.includes('Dr') ? '45892/MG' : 'CRM Ativo'),
+          specialty: u.specialty || 'Nefrologia',
+          cpf: u.cpf || '',
+          susCard: u.susCard || '',
+          email: u.email || '',
+          phone: u.phone || u.mobile || '',
+          contractType: u.contractType || 'PJ',
+          pixKey: u.pixKey || u.email || '',
+          bank: u.bank || 'Banco Principal',
+          active: u.status ? u.status === 'active' : true
+        };
+
+        const alreadyIdx = unifiedDocs.findIndex(d =>
+          d.id === uId ||
+          (uEmail && d.email && d.email.trim().toLowerCase() === uEmail) ||
+          (normKey(d.name) && normKey(d.name) === normKey(u.name))
+        );
+        if (alreadyIdx >= 0 || isDoc) {
+          mergeIntoUnified(candidate);
         }
       });
 
@@ -140,24 +197,18 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
         if (s.surgeon && typeof s.surgeon === 'string' && s.surgeon.trim()) {
           const sName = s.surgeon.trim();
           const cleanName = formatDoctorDisplayName(sName);
-          const exists = unifiedDocs.some(d => 
-            d.id === s.doctorId || 
-            (d.name && formatDoctorDisplayName(d.name).toLowerCase() === cleanName.toLowerCase())
-          );
-          if (!exists) {
-            unifiedDocs.push({
-              id: s.doctorId || `doc-surgeon-${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
-              name: cleanName,
-              crm: 'CRM Ativo',
-              specialty: 'Cirurgia Vascular',
-              email: '',
-              phone: '',
-              contractType: 'PJ',
-              pixKey: '',
-              bank: 'Banco Principal',
-              active: true
-            });
-          }
+          mergeIntoUnified({
+            id: s.doctorId || `doc-surgeon-${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
+            name: cleanName,
+            crm: 'CRM Ativo',
+            specialty: 'Cirurgia Vascular',
+            email: '',
+            phone: '',
+            contractType: 'PJ',
+            pixKey: '',
+            bank: 'Banco Principal',
+            active: true
+          });
         }
       });
 

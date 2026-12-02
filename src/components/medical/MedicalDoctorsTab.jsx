@@ -189,7 +189,7 @@ export default function MedicalDoctorsTab({
         <table style={styles.table}>
           <thead>
             <tr>
-              <th>Médico</th>
+              <th style={styles.stickyLeftTh}>Médico</th>
               <th>CRM</th>
               <th>Especialidade</th>
               <th>CPF</th>
@@ -200,7 +200,7 @@ export default function MedicalDoctorsTab({
               <th>PIX</th>
               <th>Banco</th>
               <th>Status</th>
-              <th style={{ textAlign: 'center', width: '120px' }}>Ações</th>
+              <th style={styles.stickyRightTh}>Ações</th>
             </tr>
           </thead>
           <tbody>
@@ -213,9 +213,10 @@ export default function MedicalDoctorsTab({
             ) : (
               filteredDoctors.map(doc => {
                 const isPending = !doc.cpf || !doc.susCard || !doc.phone || !doc.crm;
+                const rowBg = isPending ? '#fffdf7' : '#ffffff';
                 return (
-                  <tr key={doc.id || doc.uid} style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: isPending ? '#fffdf7' : '#ffffff' }}>
-                    <td style={{ fontWeight: '800', color: '#0f172a' }}>
+                  <tr key={doc.id || doc.uid} style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: rowBg }}>
+                    <td style={{ ...styles.stickyLeftTd, backgroundColor: rowBg, fontWeight: '800', color: '#0f172a' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                         <span>{formatDoctorDisplayName(doc.name)}</span>
                         {isPending && (
@@ -254,7 +255,7 @@ export default function MedicalDoctorsTab({
                         {doc.active !== false ? 'Ativo' : 'Inativo'}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'center' }}>
+                    <td style={{ ...styles.stickyRightTd, backgroundColor: rowBg, textAlign: 'center' }}>
                       <button 
                         type="button" 
                         onClick={() => handleOpenEditDoctor(doc)}
@@ -605,6 +606,37 @@ const styles = {
     borderCollapse: 'collapse',
     fontSize: '0.82rem',
     textAlign: 'left',
+  },
+  stickyLeftTh: {
+    position: 'sticky',
+    left: 0,
+    zIndex: 3,
+    backgroundColor: '#f8fafc',
+    boxShadow: '2px 0 6px -2px rgba(15, 23, 42, 0.08)',
+    minWidth: '210px'
+  },
+  stickyLeftTd: {
+    position: 'sticky',
+    left: 0,
+    zIndex: 2,
+    boxShadow: '2px 0 6px -2px rgba(15, 23, 42, 0.08)',
+    minWidth: '210px'
+  },
+  stickyRightTh: {
+    position: 'sticky',
+    right: 0,
+    zIndex: 3,
+    backgroundColor: '#f8fafc',
+    boxShadow: '-2px 0 6px -2px rgba(15, 23, 42, 0.08)',
+    textAlign: 'center',
+    width: '120px'
+  },
+  stickyRightTd: {
+    position: 'sticky',
+    right: 0,
+    zIndex: 2,
+    boxShadow: '-2px 0 6px -2px rgba(15, 23, 42, 0.08)',
+    width: '120px'
   },
   incompleteBadge: {
     fontSize: '0.65rem',

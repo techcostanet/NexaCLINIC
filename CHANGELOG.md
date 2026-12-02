@@ -1,3 +1,11 @@
+## [v5.0.68] - 02 de Dezembro, 2026
+### Nex-Ai CLINIC (.MED > Profissionais) — Unificação/Mesclagem de Duplicidades e Colunas Fixas na Tabela
+- **Deduplicação e Mesclagem Inteligente (`medicalService.js` & `MedicalPanel.jsx`):**
+  - Rotina idempotente `syncMedicalDoctorsDedupV1` (sentinela `settings/medical_doctors_dedup_v1`) e unificação normalizada em `getMedicalDoctors` / `MedicalPanel.jsx` cruzando ID, CPF, e-mail e nome sem prefixos (`Dr.`, `Dra.`, `Psi.`), mesclando campos preenchidos sem perder dados e removendo duplicidades.
+  - Exclusão de `admin@clinica.com` da autodescoberta do corpo clínico.
+- **UX de Tabela com Colunas Fixas (`MedicalDoctorsTab.jsx`):**
+  - Coluna `Médico` fixada à esquerda (`sticky left`) e coluna `Ações` (`Editar` / `Completar`) fixada à direita (`sticky right`), permitindo editar qualquer profissional sem perder a visualização do nome ao rolar horizontalmente.
+
 ## [v5.0.67] - 02 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CALENDAR) — Deduplicação de Profissionais, Ocultação de `admin@clinica.com` e UX de Rolagem Independente na Grade
 - **Deduplicação e Consolidação de Agendas (`clinicalService.js` & `CalendarPanel.jsx`):**
