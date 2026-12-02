@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.72',
+      date: '02/12/2026',
+      title: 'Nex-Ai CLINIC (.CONFIG) — Correção no Botão Gravar Acesso ao Editar Usuário/E-mail',
+      description: 'Corrigido o envio do formulário no modal "Editar Usuário": 1) Remoção de bloqueios silenciosos de validação HTML5 quando o perfil do usuário era legado/personalizado (como professional -> doctor); 2) Garantia de uso do ID real do documento no Firestore em getUsers() e updateUser(); 3) Exibição de mensagens de erro/validação diretamente dentro do modal.',
+      changes: [
+        { type: 'Correção de Gravação', text: 'Botão Gravar Acesso corrigido para salvar alterações de e-mail e demais campos sem bloqueios silenciosos.' },
+        { type: 'Feedback no Modal', text: 'Erros de validação ou duplicidade agora são exibidos diretamente dentro do modal.' }
+      ]
+    },
+    {
       version: 'v5.0.71',
       date: '02/12/2026',
       title: 'Nex-Ai CLINIC (.CONFIG) — Edição Completa de Cadastro de Usuário (Incluindo E-mail de Login)',

@@ -339,7 +339,7 @@ export const getUsers = async () => {
       const { getFirestore, collection, getDocs, doc, setDoc, deleteDoc } = await import('firebase/firestore');
       const db = getFirestore(app);
       const snap = await getDocs(collection(db, 'users'));
-      let rawUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+      let rawUsers = snap.docs.map(d => ({ ...d.data(), id: d.id, uid: d.id }));
 
       // Ensure default users exist in the list only if completely missing
       defaultUsers.forEach(defU => {

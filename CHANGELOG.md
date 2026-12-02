@@ -1,3 +1,9 @@
+## [v5.0.72] - 02 de Dezembro, 2026
+### Nex-Ai CLINIC (.CONFIG) — Correção no Botão Gravar Acesso (Edição de Usuário e E-mail)
+- **Correção de Submissão e ID de Documento (`ConfigPanel.jsx` & `authService.js`):**
+  - Adicionado `noValidate` com validação explícita e feedback inline (`userModalError`) dentro do modal de usuário para evitar bloqueios silenciosos do navegador (como em perfis não mapeados no `<select>`).
+  - Garantido que `getUsers()` preserve `d.id` como `id`/`uid` real do documento no Firestore e que `handleSaveUser` atualize `editingUser.id || editingUser.uid`.
+
 ## [v5.0.71] - 02 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CONFIG) — Edição Completa do Usuário (Incluindo E-mail)
 - **Edição de E-mail no Cadastro de Usuário (`ConfigPanel.jsx`):**

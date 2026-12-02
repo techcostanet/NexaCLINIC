@@ -178,6 +178,7 @@ export default function ConfigPanel() {
   // User Form
   const [showUserModal, setShowUserModal] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
+  const [userModalError, setUserModalError] = useState('');
   const [tempPasswordMessage, setTempPasswordMessage] = useState('');
   const [generatedTempPass, setGeneratedTempPass] = useState('');
   const [userForm, setUserForm] = useState({
@@ -531,6 +532,7 @@ export default function ConfigPanel() {
   // ----------------------------------------------------
   const handleOpenUserAdd = () => {
     setEditingUser(null);
+    setUserModalError('');
     setTempPasswordMessage('');
     setUserForm({
       name: '',
@@ -548,8 +550,10 @@ export default function ConfigPanel() {
 
   const handleOpenUserEdit = (user) => {
     setEditingUser(user);
+    setUserModalError('');
     setTempPasswordMessage('');
-    const matchedRole = (user.role === 'rh') ? 'hr' : (user.role || 'reception');
+    const rawRole = user.role === 'rh' ? 'hr' : (user.role === 'professional' ? 'doctor' : (user.role || 'reception'));
+    const matchedRole = profiles.some(p => p.id === rawRole) ? rawRole : (rawRole || profiles[0]?.id || 'reception');
     const uUnit = user.primaryUnit || (user.allowedUnits && user.allowedUnits.includes('taguatinga') && !user.allowedUnits.includes('betim') ? 'taguatinga' : (user.allowedUnits && user.allowedUnits.includes('all') ? 'all' : 'betim'));
     setUserForm({
       name: user.name || '',
@@ -592,12 +596,15 @@ export default function ConfigPanel() {
 
   const handleSaveUser = async (e) => {
     e.preventDefault();
-    if (!userForm.name || !userForm.email) {
+    setUserModalError('');
+    if (!userForm.name?.trim() || !userForm.email?.trim()) {
+      setUserModalError('Preencha os campos obrigatórios (Nome e E-mail).');
       return showAlert('Preencha os campos obrigatórios (Nome e E-mail).', 'warning');
     }
     if (userForm.password) {
       const validation = validatePasswordAgainstPolicy(userForm.password, passwordPolicyForm);
       if (!validation.isValid) {
+        setUserModalError(validation.error || 'A senha não atende aos requisitos da política da clínica.');
         return showAlert(validation.error || 'A senha não atende aos requisitos da política da clínica.', 'warning');
       }
     }
@@ -606,13 +613,15 @@ export default function ConfigPanel() {
       const cleanEmail = userForm.email.trim().toLowerCase();
       const allowedUnitsToSave = userForm.primaryUnit === 'all' ? ['all', 'betim', 'taguatinga'] : [userForm.primaryUnit || 'betim'];
       if (editingUser) {
-        const duplicateEmail = users.some(u => (u.uid || u.id) !== editingUser.uid && (u.email || '').trim().toLowerCase() === cleanEmail);
+        const targetUid = editingUser.id || editingUser.uid;
+        const duplicateEmail = users.some(u => (u.id || u.uid) !== targetUid && (u.email || '').trim().toLowerCase() === cleanEmail);
         if (duplicateEmail) {
+          setUserModalError(`Já existe outro usuário cadastrado com o e-mail "${cleanEmail}".`);
           showAlert(`Já existe outro usuário cadastrado com o e-mail "${cleanEmail}".`, 'danger');
           setActionLoading(false);
           return;
         }
-        await dbService.updateUser(editingUser.uid, {
+        await dbService.updateUser(targetUid, {
           name: userForm.name.trim(),
           email: cleanEmail,
           role: userForm.role,
@@ -623,7 +632,7 @@ export default function ConfigPanel() {
           mustChangePassword: !!userForm.mustChangePassword
         });
         if (userForm.password) {
-          const identifier = editingUser.uid || cleanEmail;
+          const identifier = targetUid || cleanEmail;
           await dbService.updateUserPassword(identifier, userForm.password);
         }
         showAlert(`Acesso de "${userForm.name}" gravado com sucesso!`, 'success');
@@ -658,6 +667,7 @@ export default function ConfigPanel() {
       await fetchData();
     } catch (err) {
       console.error(err);
+      setUserModalError(err.message || 'Erro ao gravar usuário.');
       showAlert(err.message || 'Erro ao gravar usuário.', 'danger');
     } finally {
       setActionLoading(false);
@@ -3038,7 +3048,13 @@ export default function ConfigPanel() {
               <button onClick={() => setShowUserModal(false)} style={styles.modalCloseBtn}><X size={20} /></button>
             </div>
             
-            <form onSubmit={handleSaveUser} style={styles.modalForm}>
+            <form onSubmit={handleSaveUser} noValidate style={styles.modalForm}>
+              {userModalError && (
+                <div style={{ ...styles.alert, backgroundColor: '#fef2f2', color: '#991b1b', border: '1px solid #fca5a5', marginBottom: '0.75rem' }}>
+                  <AlertCircle size={16} />
+                  <span>{userModalError}</span>
+                </div>
+              )}
               <div className="form-group" style={{ marginBottom: '0.75rem' }}>
                 <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>Nome Completo *</label>
                 <input type="text" className="form-control" required placeholder="Nome e Sobrenome" value={userForm.name} onChange={e => setUserForm({ ...userForm, name: e.target.value })} style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#ffffff', color: 'var(--text-primary)', fontSize: '0.875rem' }} />
@@ -3065,6 +3081,9 @@ export default function ConfigPanel() {
               <div className="form-group" style={{ marginBottom: '0.75rem' }}>
                 <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>Perfil *</label>
                 <select className="form-control" required value={userForm.role} onChange={e => setUserForm({ ...userForm, role: e.target.value })} style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#ffffff', color: 'var(--text-primary)', fontSize: '0.875rem' }}>
+                  {!profiles.some(p => p.id === userForm.role) && userForm.role && (
+                    <option value={userForm.role}>{userForm.role}</option>
+                  )}
                   {profiles.map(p => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
