@@ -1,3 +1,12 @@
+## [v5.0.69] - 02 de Dezembro, 2026
+### Nex-Ai CLINIC (.MED, .CALENDAR & .CONFIG) — Limpeza Geral de Profissionais (Preservando Dra. Francielly) e Cadastro Oficial dos 10 Profissionais
+- **Remoção de Dados Fictícios (`medicalService.js` & `MedicalPanel.jsx`):**
+  - Esvaziado `FALLBACK_DOCTORS` e removida a autodescoberta automática de cirurgiões a partir de cirurgias antigas, evitando reaparecimento de profissionais fictícios no `.MED`.
+- **Reset Unificado (`clinicalService.js`, `MedicalPanel.jsx`, `CalendarPanel.jsx`, `ConfigPanel.jsx`):**
+  - Rotina idempotente `syncFullProfessionalResetV3` (sentinela `settings/full_prof_reset_v3`) que preserva integralmente a **Dra. Francielly** e remove todos os demais profissionais médicos/psicólogos de `users`, `medical_doctors`, `doctor_schedules`, `medical_schedules`, `schedule_blocks` e `appointments`.
+- **Cadastro Limpo dos 10 Profissionais:**
+  - Criação sincronizada em `users`, `medical_doctors` e `doctor_schedules` para: **Isabela**, **João Pedro**, **Felipe Calvo**, **Danrley**, **Raquel**, **Maria Tereza**, **Vitoria Baldaia (Psicologia)**, **Giullia Hanna (Psicologia)**, **Luis Henrique** e **Camila Duque**.
+
 ## [v5.0.68] - 02 de Dezembro, 2026
 ### Nex-Ai CLINIC (.MED > Profissionais) — Unificação/Mesclagem de Duplicidades e Colunas Fixas na Tabela
 - **Deduplicação e Mesclagem Inteligente (`medicalService.js` & `MedicalPanel.jsx`):**

@@ -80,6 +80,9 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
   const loadAllData = async () => {
     setLoading(true);
     try {
+      if (dbService.syncFullProfessionalResetV3) {
+        await dbService.syncFullProfessionalResetV3();
+      }
       if (dbService.syncMedicalDoctorsDedupV1) {
         await dbService.syncMedicalDoctorsDedupV1();
       }
@@ -189,26 +192,6 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
         );
         if (alreadyIdx >= 0 || isDoc) {
           mergeIntoUnified(candidate);
-        }
-      });
-
-      // Auto-descoberta dinâmica de cirurgiões cadastrados nos agendamentos cirúrgicos
-      (surgeriesData || []).forEach(s => {
-        if (s.surgeon && typeof s.surgeon === 'string' && s.surgeon.trim()) {
-          const sName = s.surgeon.trim();
-          const cleanName = formatDoctorDisplayName(sName);
-          mergeIntoUnified({
-            id: s.doctorId || `doc-surgeon-${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
-            name: cleanName,
-            crm: 'CRM Ativo',
-            specialty: 'Cirurgia Vascular',
-            email: '',
-            phone: '',
-            contractType: 'PJ',
-            pixKey: '',
-            bank: 'Banco Principal',
-            active: true
-          });
         }
       });
 

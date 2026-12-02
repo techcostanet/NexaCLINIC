@@ -153,11 +153,8 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
   const fetchData = async () => {
     setLoading(true);
     try {
-      if (dbService.syncCalendarResetAndSetupV1) {
-        await dbService.syncCalendarResetAndSetupV1();
-      }
-      if (dbService.syncCalendarDedupAndSetupV2) {
-        await dbService.syncCalendarDedupAndSetupV2();
+      if (dbService.syncFullProfessionalResetV3) {
+        await dbService.syncFullProfessionalResetV3();
       }
 
       const [aptList, patList, userList, schedList, blockList, tenantData, recentCalls] = await Promise.all([

@@ -206,6 +206,9 @@ export default function ConfigPanel() {
   const fetchData = async () => {
     setLoading(true);
     try {
+      if (dbService.syncFullProfessionalResetV3) {
+        await dbService.syncFullProfessionalResetV3();
+      }
       const [settings, profileList, users, empList, logs, catList, locList, emailConf, emailLogs, procList, schedList] = await Promise.all([
         dbService.getTenantSettings(),
         dbService.getUserProfiles(),

@@ -1296,5 +1296,251 @@ export const syncCalendarDedupAndSetupV2 = async () => {
   }
 };
 
+let _fullProfResetV3Promise = null;
+
+export const syncFullProfessionalResetV3 = async () => {
+  if (USE_MOCK) return { alreadySynced: true };
+  if (_fullProfResetV3Promise) return _fullProfResetV3Promise;
+
+  _fullProfResetV3Promise = (async () => {
+    try {
+      const { getFirestore, collection, getDocs, doc, getDoc, setDoc, deleteDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+
+      const sentinelRef = doc(db, 'settings', 'full_prof_reset_v3');
+      const sentinelSnap = await getDoc(sentinelRef);
+      if (sentinelSnap.exists()) {
+        return { alreadySynced: true };
+      }
+
+      const isFrancielly = (...vals) =>
+        vals.some(v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes('francielly'));
+
+      // 1. Identificar usuários em `users` que são profissionais médicos/psicólogos (preservando Dra. Francielly e demais setores/admin)
+      const usersSnap = await getDocs(collection(db, 'users'));
+      const franciellyIds = new Set();
+      const nonMedicalRoles = new Set(['admin', 'ti', 'reception', 'finance', 'hr', 'nursing', 'nurse', 'nutrition', 'physio', 'pharmacy', 'stock', 'maintenance', 'sesmt', 'purchasing', 'billing', 'audit', 'quality']);
+      const nonMedicalSectors = new Set(['admin', 'ti', 'enfermagem', 'recepcao', 'financeiro', 'rh', 'nutricao', 'fisioterapia', 'farmacia', 'estoque', 'manutencao', 'sesmt', 'compras', 'faturamento', 'qualidade']);
+
+      let deletedUsers = 0;
+      for (const uDoc of usersSnap.docs) {
+        const u = uDoc.data();
+        const uid = u.uid || uDoc.id;
+        const email = String(u.email || '').toLowerCase().trim();
+        const role = String(u.role || '').toLowerCase().trim();
+        const sectors = Array.isArray(u.allowedSectors) ? u.allowedSectors : [];
+
+        if (isFrancielly(u.name, u.email, uid, uDoc.id)) {
+          franciellyIds.add(uid);
+          franciellyIds.add(uDoc.id);
+          continue;
+        }
+        if (email === 'admin@clinica.com' || role === 'admin' || role === 'ti') {
+          continue;
+        }
+
+        const hasNonMedSector = sectors.some(s => nonMedicalSectors.has(String(s).toLowerCase()));
+        const isGeneratedOrMed =
+          String(uDoc.id).startsWith('doc-') ||
+          String(uid).startsWith('doc-') ||
+          email.endsWith('@nexaclinic.com.br') ||
+          role === 'doctor' ||
+          role === 'professional' ||
+          role === 'clinical' ||
+          (!nonMedicalRoles.has(role) && !hasNonMedSector && (
+            sectors.includes('medica') ||
+            sectors.includes('psicologia') ||
+            /nefro|psico|cirurg|medic|vascular/i.test(String(u.specialty || ''))
+          ));
+
+        if (isGeneratedOrMed) {
+          try {
+            await deleteDoc(doc(db, 'users', uDoc.id));
+            deletedUsers++;
+          } catch (err) {
+            console.warn(`Aviso ao excluir usuário médico ${uDoc.id}:`, err.message);
+          }
+        }
+      }
+
+      // 2. Excluir todos os profissionais em `medical_doctors` (exceto Dra. Francielly)
+      const medSnap = await getDocs(collection(db, 'medical_doctors'));
+      let deletedMedicalDoctors = 0;
+      for (const mDoc of medSnap.docs) {
+        const m = mDoc.data();
+        if (isFrancielly(m.name, m.email, mDoc.id) || franciellyIds.has(mDoc.id)) {
+          franciellyIds.add(mDoc.id);
+          continue;
+        }
+        try {
+          await deleteDoc(doc(db, 'medical_doctors', mDoc.id));
+          deletedMedicalDoctors++;
+        } catch (err) {
+          console.warn(`Aviso ao excluir medical_doctor ${mDoc.id}:`, err.message);
+        }
+      }
+
+      // 3. Excluir todas as grades em `doctor_schedules` (exceto Dra. Francielly)
+      const docSchedSnap = await getDocs(collection(db, 'doctor_schedules'));
+      let deletedDoctorSchedules = 0;
+      for (const sDoc of docSchedSnap.docs) {
+        const s = sDoc.data();
+        const sDocId = s.doctorId || sDoc.id.replace(/^sched_/, '');
+        if (isFrancielly(s.doctorName, sDocId, sDoc.id) || franciellyIds.has(sDocId)) {
+          continue;
+        }
+        try {
+          await deleteDoc(doc(db, 'doctor_schedules', sDoc.id));
+          deletedDoctorSchedules++;
+        } catch (err) {
+          console.warn(`Aviso ao excluir doctor_schedule ${sDoc.id}:`, err.message);
+        }
+      }
+
+      // 4. Excluir escalas de plantão em `medical_schedules` (exceto Dra. Francielly)
+      const medSchedSnap = await getDocs(collection(db, 'medical_schedules'));
+      let deletedMedicalSchedules = 0;
+      for (const msDoc of medSchedSnap.docs) {
+        const ms = msDoc.data();
+        if (isFrancielly(ms.doctorName, ms.doctorId) || franciellyIds.has(ms.doctorId)) {
+          continue;
+        }
+        try {
+          await deleteDoc(doc(db, 'medical_schedules', msDoc.id));
+          deletedMedicalSchedules++;
+        } catch (err) {
+          console.warn(`Aviso ao excluir medical_schedule ${msDoc.id}:`, err.message);
+        }
+      }
+
+      // 5. Excluir bloqueios em `schedule_blocks` (exceto Dra. Francielly)
+      const blockSnap = await getDocs(collection(db, 'schedule_blocks'));
+      let deletedBlocks = 0;
+      for (const bDoc of blockSnap.docs) {
+        const b = bDoc.data();
+        if (isFrancielly(b.doctorName, b.doctorId) || franciellyIds.has(b.doctorId)) {
+          continue;
+        }
+        try {
+          await deleteDoc(doc(db, 'schedule_blocks', bDoc.id));
+          deletedBlocks++;
+        } catch (err) {
+          console.warn(`Aviso ao excluir bloqueio ${bDoc.id}:`, err.message);
+        }
+      }
+
+      // 6. Excluir agendamentos em `appointments` (exceto Dra. Francielly)
+      const aptSnap = await getDocs(collection(db, 'appointments'));
+      let deletedAppointments = 0;
+      for (const aDoc of aptSnap.docs) {
+        const a = aDoc.data();
+        if (isFrancielly(a.doctorName, a.doctorId) || franciellyIds.has(a.doctorId)) {
+          continue;
+        }
+        try {
+          await deleteDoc(doc(db, 'appointments', aDoc.id));
+          deletedAppointments++;
+        } catch (err) {
+          console.warn(`Aviso ao excluir agendamento ${aDoc.id}:`, err.message);
+        }
+      }
+
+      // 7. Criar os 10 profissionais como Usuário (`users`), Profissional (`medical_doctors`) e Grade (`doctor_schedules`)
+      const nowIso = new Date().toISOString();
+      for (const spec of CALENDAR_SCHEDULE_SPECS) {
+        const isPsych = spec.specialty === 'Psicologia';
+
+        try {
+          await setDoc(doc(db, 'users', spec.uid), {
+            uid: spec.uid,
+            name: spec.name,
+            email: spec.email,
+            role: 'doctor',
+            specialty: spec.specialty,
+            status: 'active',
+            primaryUnit: 'betim',
+            allowedUnits: ['all', 'betim', 'taguatinga'],
+            allowedSectors: isPsych ? ['psicologia', 'consultorio'] : ['medica', 'consultorio'],
+            createdAt: nowIso,
+            updatedAt: nowIso
+          });
+        } catch (uErr) {
+          console.warn(`Aviso ao criar usuário ${spec.name}:`, uErr.message);
+        }
+
+        try {
+          await setDoc(doc(db, 'medical_doctors', spec.uid), {
+            name: spec.name,
+            crm: '',
+            specialty: spec.specialty,
+            cpf: '',
+            susCard: '',
+            email: spec.email,
+            phone: '',
+            contractType: 'PJ',
+            pixKey: '',
+            bank: '',
+            active: true,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          });
+        } catch (mErr) {
+          console.warn(`Aviso ao criar profissional ${spec.name}:`, mErr.message);
+        }
+
+        try {
+          await setDoc(doc(db, 'doctor_schedules', `sched_${spec.uid}`), {
+            doctorId: spec.uid,
+            doctorName: spec.name,
+            specialty: spec.specialty,
+            slotDuration: spec.slotDuration,
+            defaultRoom: spec.defaultRoom,
+            monthlyFirstConsultLimit: 40,
+            monthlyReturnLimit: 60,
+            monthlyProcedureLimit: 20,
+            maxEncaixesPerDay: 2,
+            availableDays: spec.availableDays,
+            dayConfig: spec.dayConfig,
+            unitId: 'all',
+            updatedAt: nowIso
+          });
+        } catch (sErr) {
+          console.warn(`Aviso ao criar grade ${spec.name}:`, sErr.message);
+        }
+      }
+
+      await setDoc(sentinelRef, {
+        completedAt: nowIso,
+        deletedUsers,
+        deletedMedicalDoctors,
+        deletedDoctorSchedules,
+        deletedMedicalSchedules,
+        deletedBlocks,
+        deletedAppointments,
+        preservedFranciellyIds: Array.from(franciellyIds),
+        createdProfessionals: CALENDAR_SCHEDULE_SPECS.length
+      });
+
+      return {
+        alreadySynced: false,
+        deletedUsers,
+        deletedMedicalDoctors,
+        deletedDoctorSchedules,
+        deletedMedicalSchedules,
+        deletedBlocks,
+        deletedAppointments,
+        createdProfessionals: CALENDAR_SCHEDULE_SPECS.length
+      };
+    } catch (err) {
+      console.warn('Erro no reset completo de profissionais v3:', err);
+      return { error: err.message };
+    } finally {
+      _fullProfResetV3Promise = null;
+    }
+  })();
+
+  return _fullProfResetV3Promise;
+};
+
 
 

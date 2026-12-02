@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.69',
+      date: '02/12/2026',
+      title: 'Nex-Ai CLINIC (.MED, .CALENDAR & .CONFIG) — Limpeza Integral de Profissionais (Preservando Dra. Francielly) + Criação Oficial dos 10 Profissionais',
+      description: 'Reset unificado do corpo clínico em todos os módulos conectados (.MED, .CALENDAR e .CONFIG): 1) Remoção da lista estática FALLBACK_DOCTORS e da autodescoberta de cirurgiões fantasmas; 2) Rotina única e idempotente (syncFullProfessionalResetV3) que preserva integralmente a Dra. Francielly (usuário, profissional, escalas, grades, bloqueios e consultas) e exclui todos os demais profissionais médicos/psicólogos, seus usuários, escalas, grades, bloqueios e consultas anteriores; 3) Cadastro limpo e sincronizado dos 10 profissionais solicitados em users, medical_doctors e doctor_schedules.',
+      changes: [
+        { type: 'Preservação Integral', text: 'Dra. Francielly e todos os seus dados/agendas preservados 100% intactos.' },
+        { type: 'Limpeza Total', text: 'Exclusão de todos os demais profissionais médicos/psicólogos, usuários vinculados, escalas, grades e consultas antigas, além da remoção de FALLBACK_DOCTORS.' },
+        { type: '10 Profissionais Criados', text: 'Cadastro unificado (Usuário + Profissional + Grade) de Isabela, João Pedro, Felipe Calvo, Danrley, Raquel, Maria Tereza, Vitoria Baldaia, Giullia Hanna, Luis Henrique e Camila Duque.' }
+      ]
+    },
+    {
       version: 'v5.0.68',
       date: '02/12/2026',
       title: 'Nex-Ai CLINIC (.MED > Profissionais) — Unificação e Mesclagem de Duplicidades + Colunas Fixas para Edição',
