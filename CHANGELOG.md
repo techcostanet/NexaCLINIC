@@ -1,3 +1,12 @@
+## [v5.0.67] - 02 de Dezembro, 2026
+### Nex-Ai CLINIC (.CALENDAR) — Deduplicação de Profissionais, Ocultação de `admin@clinica.com` e UX de Rolagem Independente na Grade
+- **Deduplicação e Consolidação de Agendas (`clinicalService.js` & `CalendarPanel.jsx`):**
+  - Rotina idempotente `syncCalendarDedupAndSetupV2` (sentinela `settings/calendar_dedup_v2`) que identifica profissionais já cadastrados (ignorando prefixos como `Dr.`, `Dra.`, `Psi.`), consolida as 10 agendas oficiais nos registros originais e remove usuários/agendas duplicadas.
+- **Ocultação de `admin@clinica.com` (`CalendarPanel.jsx`):**
+  - Removido `admin@clinica.com` da listagem de profissionais clínicos do `.CALENDAR`.
+- **UX de Rolagem Independente (`DoctorScheduleModal.jsx`):**
+  - Lista lateral de profissionais e painel de configuração agora possuem rolagem independente (`overflowY: 'auto'`), campo de busca rápida (`Buscar...`), reset automático do scroll para o topo ao trocar de profissional e rodapé fixo (`Cancelar` / `Salvar`).
+
 ## [v5.0.66] - 02 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CALENDAR) — Limpeza Completa e Configuração Oficial das 10 Agendas Médicas e de Psicologia
 - **Limpeza Total e Remoção de Mock (`clinicalService.js` & `CalendarPanel.jsx`):**

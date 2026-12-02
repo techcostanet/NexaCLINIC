@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.67',
+      date: '02/12/2026',
+      title: 'Nex-Ai CLINIC (.CALENDAR) — Deduplicação de Profissionais, Ocultação de admin@clinica.com e Scroll Independente na Grade',
+      description: 'Ajustes de precisão e usabilidade no módulo de Agenda Médica: 1) Deduplicação automática (syncCalendarDedupAndSetupV2) vinculando as 10 agendas oficiais aos cadastros pré-existentes dos profissionais e removendo registros duplicados; 2) Remoção de admin@clinica.com da lista de profissionais; 3) UX aprimorado no modal de Grade Médica com rolagem independente entre a lista lateral de profissionais (com busca rápida) e o painel de horários, além de rodapé fixo e reset automático de rolagem ao trocar de médico.',
+      changes: [
+        { type: 'Deduplicação', text: 'Vinculação das 10 agendas oficiais aos cadastros originais e remoção automática de duplicados.' },
+        { type: 'Filtro de Lista', text: 'Usuário admin@clinica.com ocultado da lista de profissionais do .CALENDAR.' },
+        { type: 'UX de Grade', text: 'Rolagem independente entre barra lateral e formulário, busca rápida e botões Salvar/Cancelar sempre acessíveis.' }
+      ]
+    },
+    {
       version: 'v5.0.66',
       date: '02/12/2026',
       title: 'Nex-Ai CLINIC (.CALENDAR) — Limpeza Completa de Consultas/Bloqueios e Configuração Oficial das 10 Agendas (incluindo Quinzenal e 2 Primeiras Sextas)',

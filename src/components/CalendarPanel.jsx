@@ -156,6 +156,9 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
       if (dbService.syncCalendarResetAndSetupV1) {
         await dbService.syncCalendarResetAndSetupV1();
       }
+      if (dbService.syncCalendarDedupAndSetupV2) {
+        await dbService.syncCalendarDedupAndSetupV2();
+      }
 
       const [aptList, patList, userList, schedList, blockList, tenantData, recentCalls] = await Promise.all([
         dbService.getAppointments(),
@@ -184,15 +187,19 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
         setCalledApts(callMap);
       }
 
-      // Filter clinical professionals / doctors
-      const docList = (userList || []).filter(u => 
-        u.role === 'admin' || 
-        u.role === 'professional' || 
-        u.role === 'doctor' ||
-        u.role === 'clinical' || 
-        (u.allowedSectors && (u.allowedSectors.includes('medica') || u.allowedSectors.includes('consultorio') || u.allowedSectors.includes('psicologia')))
-      );
-      const finalDocs = sortDoctorsByName(docList.length > 0 ? docList : userList || []);
+      // Filter clinical professionals / doctors (exclude admin@clinica.com)
+      const docList = (userList || []).filter(u => {
+        const email = (u.email || '').toLowerCase().trim();
+        if (email === 'admin@clinica.com') return false;
+        return (
+          u.role === 'professional' ||
+          u.role === 'doctor' ||
+          u.role === 'clinical' ||
+          (u.allowedSectors && (u.allowedSectors.includes('medica') || u.allowedSectors.includes('consultorio') || u.allowedSectors.includes('psicologia')))
+        );
+      });
+      const fallbackDocs = (userList || []).filter(u => (u.email || '').toLowerCase().trim() !== 'admin@clinica.com');
+      const finalDocs = sortDoctorsByName(docList.length > 0 ? docList : fallbackDocs);
       setDoctors(finalDocs);
     } catch (err) {
       console.error(err);

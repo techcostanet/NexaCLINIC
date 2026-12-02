@@ -1148,5 +1148,153 @@ export const syncCalendarResetAndSetupV1 = async () => {
   }
 };
 
+export const syncCalendarDedupAndSetupV2 = async () => {
+  if (USE_MOCK) return { alreadySynced: true };
+  try {
+    const { getFirestore, collection, getDocs, doc, setDoc, deleteDoc, getDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+
+    const sentinelRef = doc(db, 'settings', 'calendar_dedup_v2');
+    const sentinelSnap = await getDoc(sentinelRef);
+    if (sentinelSnap.exists()) {
+      return { alreadySynced: true };
+    }
+
+    const norm = (str) => String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const stripTitle = (str) => norm(str).replace(/^(dr\.?|dra\.?|psi\.?|psicolog[oa]\.?|prof\.?)\s+/i, '').trim();
+
+    const usersSnap = await getDocs(collection(db, 'users'));
+    const allUsers = usersSnap.docs.map(d => ({ docId: d.id, uid: d.data().uid || d.id, ...d.data() }));
+
+    const canonicalMap = new Map(); // spec.uid -> canonicalUid
+    const duplicateUserIds = new Set();
+    const idRemap = new Map(); // oldUid -> canonicalUid
+
+    for (const spec of CALENDAR_SCHEDULE_SPECS) {
+      const specNorm = stripTitle(spec.name);
+      const matches = allUsers.filter(u => {
+        if ((u.email || '').toLowerCase() === 'admin@clinica.com') return false;
+        const uStrip = stripTitle(u.name);
+        if (!uStrip) return false;
+        return uStrip === specNorm || uStrip.includes(specNorm) || specNorm.includes(uStrip);
+      });
+
+      // Priorizar cadastro real pré-existente (não gerado com prefixo doc-)
+      const realMatches = matches.filter(u => !String(u.docId).startsWith('doc-') && !String(u.uid).startsWith('doc-'));
+      const canonical = realMatches[0] || matches[0] || null;
+      const canonicalUid = canonical ? canonical.uid : spec.uid;
+      canonicalMap.set(spec.uid, canonicalUid);
+
+      // Marcar duplicados gerados (doc-*-uid) ou extras para remoção
+      for (const m of matches) {
+        if (m.docId !== canonicalUid && m.uid !== canonicalUid) {
+          idRemap.set(m.uid, canonicalUid);
+          idRemap.set(m.docId, canonicalUid);
+          if (String(m.docId).startsWith('doc-') || String(m.uid).startsWith('doc-')) {
+            duplicateUserIds.add(m.docId);
+          }
+        }
+      }
+
+      const isPsych = spec.specialty === 'Psicologia';
+      const userPayload = {
+        uid: canonicalUid,
+        name: canonical?.name || spec.name,
+        email: canonical?.email || spec.email,
+        role: canonical?.role || 'doctor',
+        specialty: spec.specialty,
+        status: 'active',
+        primaryUnit: canonical?.primaryUnit || 'betim',
+        allowedUnits: canonical?.allowedUnits || ['all', 'betim', 'taguatinga'],
+        allowedSectors: Array.from(new Set([...(canonical?.allowedSectors || []), ...(isPsych ? ['psicologia', 'consultorio'] : ['medica', 'consultorio'])])),
+        updatedAt: new Date().toISOString()
+      };
+
+      try {
+        await setDoc(doc(db, 'users', canonicalUid), userPayload, { merge: true });
+      } catch (uErr) {
+        console.warn(`Aviso ao atualizar usuário canônico ${spec.name}:`, uErr.message);
+      }
+
+      await setDoc(doc(db, 'doctor_schedules', `sched_${canonicalUid}`), {
+        doctorId: canonicalUid,
+        doctorName: canonical?.name || spec.name,
+        specialty: spec.specialty,
+        slotDuration: spec.slotDuration,
+        defaultRoom: spec.defaultRoom,
+        monthlyFirstConsultLimit: 40,
+        monthlyReturnLimit: 60,
+        monthlyProcedureLimit: 20,
+        maxEncaixesPerDay: 2,
+        availableDays: spec.availableDays,
+        dayConfig: spec.dayConfig,
+        unitId: 'all',
+        updatedAt: new Date().toISOString()
+      });
+    }
+
+    // Remover usuários duplicados gerados (doc-*-uid)
+    let deletedDupUsers = 0;
+    for (const dupId of duplicateUserIds) {
+      try {
+        await deleteDoc(doc(db, 'users', dupId));
+        deletedDupUsers++;
+      } catch (err) {
+        console.warn(`Aviso ao remover usuário duplicado ${dupId}:`, err.message);
+      }
+    }
+
+    // Limpar agendas órfãs/duplicadas e agenda do admin@clinica.com
+    const validDoctorIds = new Set(canonicalMap.values());
+    const adminIds = new Set(
+      allUsers.filter(u => (u.email || '').toLowerCase() === 'admin@clinica.com').map(u => u.uid)
+    );
+
+    const schedSnap = await getDocs(collection(db, 'doctor_schedules'));
+    let deletedDupScheds = 0;
+    for (const sDoc of schedSnap.docs) {
+      const sData = sDoc.data();
+      const sDoctorId = sData.doctorId || sDoc.id.replace(/^sched_/, '');
+      if (!validDoctorIds.has(sDoctorId) || adminIds.has(sDoctorId) || duplicateUserIds.has(sDoctorId)) {
+        try {
+          await deleteDoc(doc(db, 'doctor_schedules', sDoc.id));
+          deletedDupScheds++;
+        } catch (err) {
+          console.warn(`Aviso ao remover agenda duplicada ${sDoc.id}:`, err.message);
+        }
+      }
+    }
+
+    // Remapear eventuais agendamentos que apontavam para o ID duplicado
+    if (idRemap.size > 0) {
+      const aptSnap = await getDocs(collection(db, 'appointments'));
+      for (const aDoc of aptSnap.docs) {
+        const aData = aDoc.data();
+        if (idRemap.has(aData.doctorId)) {
+          const newId = idRemap.get(aData.doctorId);
+          await setDoc(doc(db, 'appointments', aDoc.id), { doctorId: newId }, { merge: true });
+        }
+      }
+    }
+
+    await setDoc(sentinelRef, {
+      completedAt: new Date().toISOString(),
+      deletedDupUsers,
+      deletedDupScheds,
+      canonicalDoctors: validDoctorIds.size
+    });
+
+    return {
+      alreadySynced: false,
+      deletedDupUsers,
+      deletedDupScheds,
+      canonicalDoctors: validDoctorIds.size
+    };
+  } catch (err) {
+    console.warn('Erro na deduplicação de agendas do Calendar:', err);
+    return { error: err.message };
+  }
+};
+
 
 

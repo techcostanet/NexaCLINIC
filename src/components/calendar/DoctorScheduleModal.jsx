@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   X, Save, CheckCircle2, AlertTriangle, Clock, Calendar, 
   User, ShieldCheck, Zap, Building2, ChevronRight, Award, Plus, Trash2,
-  ChevronLeft, Copy, BarChart3, Check
+  ChevronLeft, Copy, BarChart3, Check, Search
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import { formatDoctorDisplayName, sortDoctorsByName } from '../../utils/doctorFormatters';
@@ -22,6 +22,8 @@ export default function DoctorScheduleModal({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ text: '', type: '' });
+  const [doctorSearch, setDoctorSearch] = useState('');
+  const mainContentRef = useRef(null);
 
   // Default day configuration
   const defaultDayConfig = {
@@ -89,6 +91,12 @@ export default function DoctorScheduleModal({
       setActiveDoctorId(doctors[0].uid);
     }
   }, [selectedDoctorId, doctors]);
+
+  useEffect(() => {
+    if (mainContentRef.current) {
+      mainContentRef.current.scrollTop = 0;
+    }
+  }, [activeDoctorId]);
 
   useEffect(() => {
     if (activeDoctorId && isOpen) {
@@ -378,8 +386,20 @@ export default function DoctorScheduleModal({
           {/* Doctor Sidebar */}
           <div style={styles.sidebar}>
             <span style={styles.sidebarTitle}>Profissionais</span>
+            <div style={styles.sidebarSearchWrap}>
+              <Search size={13} color="#64748b" />
+              <input
+                type="text"
+                value={doctorSearch}
+                onChange={e => setDoctorSearch(e.target.value)}
+                placeholder="Buscar..."
+                style={styles.sidebarSearchInput}
+              />
+            </div>
             <div style={styles.doctorList}>
-              {sortDoctorsByName(doctors).map(doc => {
+              {sortDoctorsByName(doctors)
+                .filter(doc => !doctorSearch.trim() || (doc.name || '').toLowerCase().includes(doctorSearch.toLowerCase().trim()))
+                .map(doc => {
                 const isSelected = doc.uid === activeDoctorId;
                 return (
                   <button
@@ -405,7 +425,7 @@ export default function DoctorScheduleModal({
           </div>
 
           {/* Configuration Form */}
-          <div style={styles.mainContent}>
+          <div ref={mainContentRef} style={styles.mainContent}>
             {loading ? (
               <div style={styles.loadingBox}>Carregando grade do profissional...</div>
             ) : (
@@ -817,6 +837,7 @@ const styles = {
     backgroundColor: '#ffffff',
     borderRadius: '16px',
     width: '100%', maxWidth: '1020px',
+    height: '90vh',
     maxHeight: '92vh',
     display: 'flex', flexDirection: 'column',
     boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)',
@@ -853,29 +874,43 @@ const styles = {
     display: 'grid',
     gridTemplateColumns: '260px 1fr',
     flex: 1,
-    overflowY: 'auto',
-    minHeight: '520px'
+    overflow: 'hidden',
+    minHeight: 0
   },
   sidebar: {
     borderRight: '1px solid #e2e8f0',
     backgroundColor: '#f8fafc',
     padding: '1rem',
-    display: 'flex', flexDirection: 'column', gap: '0.6rem'
+    display: 'flex', flexDirection: 'column', gap: '0.6rem',
+    overflow: 'hidden',
+    minHeight: 0,
+    height: '100%'
+  },
+  sidebarSearchWrap: {
+    display: 'flex', alignItems: 'center', gap: '0.4rem',
+    backgroundColor: '#ffffff', border: '1px solid #cbd5e1',
+    borderRadius: '8px', padding: '0.35rem 0.6rem'
+  },
+  sidebarSearchInput: {
+    border: 'none', outline: 'none', width: '100%',
+    fontSize: '0.78rem', color: '#0f172a', backgroundColor: 'transparent'
   },
   sidebarTitle: {
     fontSize: '0.7rem', fontWeight: '800', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.05em'
   },
   doctorList: {
-    display: 'flex', flexDirection: 'column', gap: '0.4rem', overflowY: 'auto'
+    display: 'flex', flexDirection: 'column', gap: '0.4rem', overflowY: 'auto', flex: 1, minHeight: 0, paddingRight: '0.2rem'
   },
   doctorItem: {
     padding: '0.65rem 0.75rem', borderRadius: '8px', border: '1px solid',
     cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    transition: 'all 0.15s ease'
+    transition: 'all 0.15s ease', flexShrink: 0
   },
   mainContent: {
     padding: '1.25rem',
-    overflowY: 'auto'
+    overflowY: 'auto',
+    minHeight: 0,
+    height: '100%'
   },
   loadingBox: {
     padding: '3rem', textAlign: 'center', color: '#64748b', fontSize: '0.9rem'
@@ -1051,7 +1086,9 @@ const styles = {
     fontSize: '0.78rem', backgroundColor: '#ffffff'
   },
   footer: {
-    display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.5rem'
+    display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.5rem',
+    position: 'sticky', bottom: 0, backgroundColor: '#ffffff',
+    padding: '0.75rem 0 0.25rem 0', borderTop: '1px solid #f1f5f9', zIndex: 5
   },
   btnCancel: {
     padding: '0.6rem 1rem', borderRadius: '8px', border: '1px solid #cbd5e1',
