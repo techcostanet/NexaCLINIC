@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.66',
+      date: '02/12/2026',
+      title: 'Nex-Ai CLINIC (.CALENDAR) — Limpeza Completa de Consultas/Bloqueios e Configuração Oficial das 10 Agendas (incluindo Quinzenal e 2 Primeiras Sextas)',
+      description: 'Reestruturação completa da agenda médica e de psicologia: 1) Limpeza Total: exclusão de todas as consultas antigas/atuais, configurações anteriores de agendas e bloqueios, além da remoção de geração automática de consultas fictícias; 2) Motor de Recorrência Avançada: suporte nativo no gerador de horários e no modal de Grade Médica para escalas "Semanal", "15/15 dias" (quinzenal) e "2 primeiras semanas do mês"; 3) Cadastro e Configuração Oficial das 10 Agendas: Isabela, João Pedro, Felipe Calvo, Danrley, Raquel, Maria Tereza, Vitoria Baldaia (Psicologia), Giullia Hanna (Psicologia), Luis Henrique (2 primeiras sextas do mês) e Camila Duque (Terça 15/15 dias).',
+      changes: [
+        { type: 'Limpeza Total', text: 'Exclusão integral de consultas, grades anteriores e bloqueios, garantindo agenda limpa.' },
+        { type: 'Recorrência Avançada', text: 'Suporte a escalas quinzenais (15/15 dias) e às 2 primeiras ocorrências do mês em scheduleSlots e DoctorScheduleModal.' },
+        { type: '10 Agendas Configuradas', text: 'Cadastro automático dos profissionais faltantes e configuração exata de todos os horários solicitados.' }
+      ]
+    },
+    {
       version: 'v5.0.65',
       date: '28/11/2026',
       title: 'Nex-Ai CLINIC (.MULTI > Nutrição > Estoque) — Remoção da Aba Lotes, UX Limpo sem Rolagem na Edição e Entrada de Notas Completa Igual ao .STOCK',

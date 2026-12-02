@@ -852,5 +852,301 @@ export const deleteScheduleBlock = async (id) => {
     }
   };
 
+// ==========================================
+// 🗓️ RESET ÚNICO E CONFIGURAÇÃO OFICIAL DE AGENDAS (v5.0.66)
+// ==========================================
+const CALENDAR_SCHEDULE_SPECS = [
+  {
+    uid: 'doc-isabela-uid',
+    name: 'Isabela',
+    email: 'isabela@nexaclinic.com.br',
+    specialty: 'Nefrologia',
+    slotDuration: 20,
+    defaultRoom: 'Consultório 1',
+    availableDays: [1],
+    dayConfig: {
+      '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '1': { active: true, morningStart: '11:00', morningEnd: '13:40', afternoonStart: '', afternoonEnd: '', recurrence: 'weekly' },
+      '2': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '3': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '4': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '5': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
+    }
+  },
+  {
+    uid: 'doc-joao-pedro-uid',
+    name: 'João Pedro',
+    email: 'joao.pedro@nexaclinic.com.br',
+    specialty: 'Nefrologia',
+    slotDuration: 30,
+    defaultRoom: 'Consultório 2',
+    availableDays: [1, 3],
+    dayConfig: {
+      '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '1': { active: true, morningStart: '', morningEnd: '', afternoonStart: '13:00', afternoonEnd: '16:00', recurrence: 'weekly' },
+      '2': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '3': { active: true, morningStart: '', morningEnd: '', afternoonStart: '13:00', afternoonEnd: '16:00', recurrence: 'weekly' },
+      '4': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '5': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
+    }
+  },
+  {
+    uid: 'doc-felipe-calvo-uid',
+    name: 'Felipe Calvo',
+    email: 'felipe.calvo@nexaclinic.com.br',
+    specialty: 'Nefrologia',
+    slotDuration: 30,
+    defaultRoom: 'Consultório 3',
+    availableDays: [1, 3],
+    dayConfig: {
+      '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '1': { active: true, morningStart: '10:00', morningEnd: '13:00', afternoonStart: '', afternoonEnd: '', recurrence: 'weekly' },
+      '2': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '3': { active: true, morningStart: '10:00', morningEnd: '13:00', afternoonStart: '', afternoonEnd: '', recurrence: 'weekly' },
+      '4': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '5': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
+    }
+  },
+  {
+    uid: 'doc-danrley-uid',
+    name: 'Danrley',
+    email: 'danrley@nexaclinic.com.br',
+    specialty: 'Nefrologia',
+    slotDuration: 20,
+    defaultRoom: 'Consultório 1',
+    availableDays: [3],
+    dayConfig: {
+      '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '1': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '2': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '3': { active: true, morningStart: '11:00', morningEnd: '13:20', afternoonStart: '', afternoonEnd: '', recurrence: 'weekly' },
+      '4': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '5': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
+    }
+  },
+  {
+    uid: 'doc-raquel-uid',
+    name: 'Raquel',
+    email: 'raquel@nexaclinic.com.br',
+    specialty: 'Nefrologia',
+    slotDuration: 30,
+    defaultRoom: 'Consultório 1',
+    availableDays: [4],
+    dayConfig: {
+      '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '1': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '2': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '3': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '4': { active: true, morningStart: '07:30', morningEnd: '11:30', afternoonStart: '', afternoonEnd: '', recurrence: 'weekly' },
+      '5': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
+    }
+  },
+  {
+    uid: 'doc-maria-tereza-uid',
+    name: 'Maria Tereza',
+    email: 'maria.tereza@nexaclinic.com.br',
+    specialty: 'Nefrologia',
+    slotDuration: 30,
+    defaultRoom: 'Consultório 2',
+    availableDays: [4],
+    dayConfig: {
+      '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '1': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '2': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '3': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '4': { active: true, morningStart: '07:00', morningEnd: '10:30', afternoonStart: '', afternoonEnd: '', recurrence: 'weekly' },
+      '5': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
+    }
+  },
+  {
+    uid: 'doc-vitoria-baldaia-uid',
+    name: 'Vitoria Baldaia',
+    email: 'vitoria.baldaia@nexaclinic.com.br',
+    specialty: 'Psicologia',
+    slotDuration: 30,
+    defaultRoom: 'Consultório 4',
+    availableDays: [4],
+    dayConfig: {
+      '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '1': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '2': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '3': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '4': { active: true, morningStart: '', morningEnd: '', afternoonStart: '13:00', afternoonEnd: '15:30', recurrence: 'weekly' },
+      '5': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
+    }
+  },
+  {
+    uid: 'doc-giullia-hanna-uid',
+    name: 'Giullia Hanna',
+    email: 'giullia.hanna@nexaclinic.com.br',
+    specialty: 'Psicologia',
+    slotDuration: 30,
+    defaultRoom: 'Consultório 4',
+    availableDays: [5],
+    dayConfig: {
+      '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '1': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '2': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '3': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '4': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '5': { active: true, morningStart: '08:00', morningEnd: '10:30', afternoonStart: '', afternoonEnd: '', recurrence: 'weekly' },
+      '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
+    }
+  },
+  {
+    uid: 'doc-luis-henrique-uid',
+    name: 'Luis Henrique',
+    email: 'luis.henrique@nexaclinic.com.br',
+    specialty: 'Nefrologia',
+    slotDuration: 30,
+    defaultRoom: 'Consultório 1',
+    availableDays: [5],
+    dayConfig: {
+      '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '1': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '2': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '3': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '4': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '5': { active: true, morningStart: '', morningEnd: '', afternoonStart: '13:00', afternoonEnd: '18:00', recurrence: 'first_two_of_month' },
+      '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
+    }
+  },
+  {
+    uid: 'doc-camila-duque-uid',
+    name: 'Camila Duque',
+    email: 'camila.duque@nexaclinic.com.br',
+    specialty: 'Nefrologia',
+    slotDuration: 30,
+    defaultRoom: 'Consultório 2',
+    availableDays: [2],
+    dayConfig: {
+      '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '1': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '2': { active: true, morningStart: '07:00', morningEnd: '10:30', afternoonStart: '', afternoonEnd: '', recurrence: 'biweekly', biweeklyAnchorDate: '2026-12-01' },
+      '3': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '4': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '5': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+      '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
+    }
+  }
+];
+
+export const syncCalendarResetAndSetupV1 = async () => {
+  if (USE_MOCK) return { alreadySynced: true };
+  try {
+    const { getFirestore, collection, doc, getDoc, getDocs, setDoc, writeBatch } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const sentinelRef = doc(db, 'settings', 'calendar_reset_v1');
+    const sentinelSnap = await getDoc(sentinelRef);
+    if (sentinelSnap.exists()) {
+      return { alreadySynced: true };
+    }
+
+    // 1. Limpar caches locais antigos
+    try {
+      localStorage.removeItem('sistema_indicadores_appointments');
+      localStorage.removeItem('sistema_indicadores_doctor_schedules');
+      localStorage.removeItem('sistema_indicadores_schedule_blocks');
+    } catch (_) {}
+
+    // 2. Excluir todas as consultas, configurações de agendas e bloqueios
+    const deleteAllFromCollection = async (colName) => {
+      const snap = await getDocs(collection(db, colName));
+      const docs = snap.docs;
+      for (let i = 0; i < docs.length; i += 400) {
+        const batch = writeBatch(db);
+        docs.slice(i, i + 400).forEach(d => batch.delete(d.ref));
+        await batch.commit();
+      }
+      return docs.length;
+    };
+
+    const [delApts, delScheds, delBlocks] = await Promise.all([
+      deleteAllFromCollection('appointments'),
+      deleteAllFromCollection('doctor_schedules'),
+      deleteAllFromCollection('schedule_blocks')
+    ]);
+
+    // 3. Verificar profissionais existentes na coleção 'users' e cadastrar os faltantes
+    const usersSnap = await getDocs(collection(db, 'users'));
+    const existingUsers = usersSnap.docs.map(d => ({ uid: d.id, ...d.data() }));
+    const norm = (str) => String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+    for (const spec of CALENDAR_SCHEDULE_SPECS) {
+      const targetNorm = norm(spec.name);
+      const matchedUser = existingUsers.find(u => {
+        const uNorm = norm(u.name);
+        return uNorm === targetNorm || uNorm.includes(targetNorm) || targetNorm.includes(uNorm);
+      });
+
+      const doctorUid = matchedUser ? matchedUser.uid : spec.uid;
+      const isPsych = spec.specialty === 'Psicologia';
+      const userPayload = {
+        uid: doctorUid,
+        name: spec.name,
+        email: matchedUser?.email || spec.email,
+        role: matchedUser?.role === 'admin' ? 'admin' : 'doctor',
+        specialty: spec.specialty,
+        status: 'active',
+        primaryUnit: matchedUser?.primaryUnit || 'betim',
+        allowedUnits: matchedUser?.allowedUnits || ['all', 'betim', 'taguatinga'],
+        allowedSectors: isPsych ? ['psicologia', 'consultorio'] : ['medica', 'consultorio'],
+        updatedAt: new Date().toISOString()
+      };
+
+      // Tenta cadastrar/atualizar em users (requer permissão admin se for outro uid)
+      try {
+        await setDoc(doc(db, 'users', doctorUid), userPayload, { merge: true });
+      } catch (uErr) {
+        console.warn(`Aviso ao atualizar usuário ${spec.name}:`, uErr.message);
+      }
+
+      // 4. Gravar configuração oficial da agenda do profissional em doctor_schedules
+      await setDoc(doc(db, 'doctor_schedules', `sched_${doctorUid}`), {
+        doctorId: doctorUid,
+        doctorName: spec.name,
+        specialty: spec.specialty,
+        slotDuration: spec.slotDuration,
+        defaultRoom: spec.defaultRoom,
+        monthlyFirstConsultLimit: 40,
+        monthlyReturnLimit: 60,
+        monthlyProcedureLimit: 20,
+        maxEncaixesPerDay: 2,
+        availableDays: spec.availableDays,
+        dayConfig: spec.dayConfig,
+        unitId: 'all',
+        updatedAt: new Date().toISOString()
+      });
+    }
+
+    // 5. Marcar sentinela para executar apenas uma vez
+    await setDoc(sentinelRef, {
+      completedAt: new Date().toISOString(),
+      deletedAppointments: delApts,
+      deletedSchedules: delScheds,
+      deletedBlocks: delBlocks,
+      configuredDoctors: CALENDAR_SCHEDULE_SPECS.length
+    });
+
+    return {
+      alreadySynced: false,
+      deletedAppointments: delApts,
+      deletedSchedules: delScheds,
+      deletedBlocks: delBlocks,
+      configuredDoctors: CALENDAR_SCHEDULE_SPECS.length
+    };
+  } catch (err) {
+    console.warn('Erro no reset/setup de agendas do Calendar:', err);
+    return { error: err.message };
+  }
+};
+
 
 

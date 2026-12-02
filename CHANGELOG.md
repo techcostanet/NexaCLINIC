@@ -1,3 +1,12 @@
+## [v5.0.66] - 02 de Dezembro, 2026
+### Nex-Ai CLINIC (.CALENDAR) — Limpeza Completa e Configuração Oficial das 10 Agendas Médicas e de Psicologia
+- **Limpeza Total e Remoção de Mock (`clinicalService.js` & `CalendarPanel.jsx`):**
+  - Rotina única e idempotente (`syncCalendarResetAndSetupV1`) para exclusão integral de todas as consultas (`appointments`), configurações antigas (`doctor_schedules`) e bloqueios (`schedule_blocks`), além da remoção do seed automático de consultas fictícias.
+- **Motor de Recorrência Avançada (`scheduleSlots.js` & `DoctorScheduleModal.jsx`):**
+  - Suporte nativo por dia da semana para frequência **Semanal** (`weekly`), **Quinzenal / 15 em 15 dias** (`biweekly`) e **2 primeiras ocorrências do mês** (`first_two_of_month`).
+- **Cadastro e Configuração das 10 Agendas Oficiais:**
+  - **Isabela** (Seg 11:00–13:20, 20 min), **João Pedro** (Seg/Qua 13:00–15:30), **Felipe Calvo** (Seg/Qua 10:00–12:30), **Danrley** (Qua 11:00–13:00, 20 min), **Raquel** (Qui 07:30–11:00), **Maria Tereza** (Qui 07:00–10:00), **Vitoria Baldaia - Psicologia** (Qui 13:00–15:00), **Giullia Hanna - Psicologia** (Sex 08:00–10:00), **Luis Henrique** (2 primeiras sextas do mês, 13:00–17:30) e **Camila Duque** (Terça 15/15 dias, 07:00–10:00).
+
 ## [v5.0.65] - 28 de Novembro, 2026
 ### Nex-Ai CLINIC (.MULTI > Nutrição > Estoque) — Remoção da Aba Lotes, UX Limpo na Edição de Produtos e Entrada de Notas Idêntica ao `.STOCK`
 - **Remoção da Aba Lotes (`NutritionStockTab.jsx`):**

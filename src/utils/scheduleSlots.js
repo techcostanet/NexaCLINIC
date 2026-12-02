@@ -29,19 +29,53 @@ export function getDayOfWeekFromDate(dateInput) {
 }
 
 /**
- * Verifica se o médico atende na data informada
+ * Converte string YYYY-MM-DD ou Date para objeto Date local à meia-noite
+ */
+function toLocalDate(dateInput) {
+  if (!dateInput) return new Date();
+  if (dateInput instanceof Date) {
+    return new Date(dateInput.getFullYear(), dateInput.getMonth(), dateInput.getDate());
+  }
+  const parts = String(dateInput).split('-');
+  if (parts.length === 3) {
+    return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  }
+  const d = new Date(dateInput);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+/**
+ * Verifica se o médico atende na data informada (considerando dia da semana e recorrência)
  */
 export function isDoctorAttendingOnDate(schedule, dateInput) {
   if (!schedule) return false;
-  const dayOfWeek = getDayOfWeekFromDate(dateInput);
+  const dateObj = toLocalDate(dateInput);
+  const dayOfWeek = dateObj.getDay();
 
   const dayConfig = schedule.dayConfig?.[String(dayOfWeek)];
+  let isActive = false;
   if (dayConfig && typeof dayConfig.active === 'boolean') {
-    return dayConfig.active;
+    isActive = dayConfig.active;
+  } else {
+    const availableDays = schedule.availableDays || [];
+    isActive = availableDays.includes(dayOfWeek);
   }
 
-  const availableDays = schedule.availableDays || [];
-  return availableDays.includes(dayOfWeek);
+  if (!isActive) return false;
+
+  const recurrence = dayConfig?.recurrence || schedule.recurrence || 'weekly';
+  if (recurrence === 'first_two_of_month') {
+    // 1ª e 2ª ocorrência daquele dia da semana no mês (dias 1 a 14)
+    if (dateObj.getDate() > 14) return false;
+  } else if (recurrence === 'biweekly') {
+    // 15/15 dias a partir de uma data âncora
+    const anchorStr = dayConfig?.biweeklyAnchorDate || schedule.biweeklyAnchorDate || '2026-12-01';
+    const anchorObj = toLocalDate(anchorStr);
+    const diffDays = Math.round((dateObj.getTime() - anchorObj.getTime()) / 86400000);
+    if (Math.abs(diffDays) % 14 !== 0) return false;
+  }
+
+  return true;
 }
 
 /**
@@ -181,8 +215,8 @@ export function findNextAttendingDate(schedule, fromDateInput) {
     baseDate = new Date();
   }
 
-  // Busca nos próximos 30 dias
-  for (let i = 1; i <= 30; i++) {
+  // Busca nos próximos 35 dias (cobrindo também escalas mensais/quinzenais)
+  for (let i = 1; i <= 35; i++) {
     const candidate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + i);
     if (isDoctorAttendingOnDate(schedule, candidate)) {
       const year = candidate.getFullYear();

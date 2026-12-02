@@ -153,6 +153,10 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
   const fetchData = async () => {
     setLoading(true);
     try {
+      if (dbService.syncCalendarResetAndSetupV1) {
+        await dbService.syncCalendarResetAndSetupV1();
+      }
+
       const [aptList, patList, userList, schedList, blockList, tenantData, recentCalls] = await Promise.all([
         dbService.getAppointments(),
         dbService.getPatients(),
@@ -186,63 +190,10 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
         u.role === 'professional' || 
         u.role === 'doctor' ||
         u.role === 'clinical' || 
-        (u.allowedSectors && (u.allowedSectors.includes('medica') || u.allowedSectors.includes('consultorio')))
+        (u.allowedSectors && (u.allowedSectors.includes('medica') || u.allowedSectors.includes('consultorio') || u.allowedSectors.includes('psicologia')))
       );
       const finalDocs = sortDoctorsByName(docList.length > 0 ? docList : userList || []);
       setDoctors(finalDocs);
-
-      // Seed mock sample appointments if DB is brand new
-      if ((!aptList || aptList.length === 0) && patList && patList.length > 0) {
-        const todayStr = new Date().toISOString().substring(0, 10);
-        const fallbacks = [
-          {
-            patientId: patList[0]?.id || 'pat-1',
-            patientName: patList[0]?.name || 'ADAIR PRAXEDES MORENO',
-            patientPhone: patList[0]?.phone || '31988887777',
-            patientCpf: patList[0]?.cpf || '123.456.789-00',
-            patientBirthDate: patList[0]?.birthDate || '1968-07-21',
-            doctorId: finalDocs[0]?.uid || 'doc-1',
-            doctorName: finalDocs[0]?.name || 'Dr. Carlos (Nefrologista)',
-            date: todayStr,
-            time: '08:30',
-            endTime: '09:00',
-            type: 'Primeira Consulta',
-            room: 'Consultório 1',
-            isEncaixe: false,
-            status: 'Confirmado',
-            whatsappStatus: 'Enviado',
-            notes: 'Acompanhamento trimestral de creatinina',
-            unitId: 'betim',
-            unit: 'Betim'
-          },
-          {
-            patientId: patList[1]?.id || 'pat-2',
-            patientName: patList[1]?.name || 'ADAO LUCIANO DIAS',
-            patientPhone: patList[1]?.phone || '31977776666',
-            patientCpf: patList[1]?.cpf || '987.654.321-11',
-            patientBirthDate: patList[1]?.birthDate || '1972-07-18',
-            doctorId: finalDocs[0]?.uid || 'doc-1',
-            doctorName: finalDocs[0]?.name || 'Dr. Carlos (Nefrologista)',
-            date: todayStr,
-            time: '09:30',
-            endTime: '10:00',
-            type: 'Retorno',
-            room: 'Consultório 1',
-            isEncaixe: false,
-            status: 'Aguardando',
-            whatsappStatus: 'Confirmado',
-            notes: 'Reavaliação de exames pós-hemodiálise',
-            unitId: 'betim',
-            unit: 'Betim'
-          }
-        ];
-        const createdList = [];
-        for (const item of fallbacks) {
-          const res = await dbService.createAppointment(item);
-          createdList.push(res);
-        }
-        setAppointments(createdList);
-      }
     } catch (err) {
       console.error(err);
       showAlert('Erro ao carregar dados da agenda em tempo real.', 'danger');

@@ -725,14 +725,14 @@ export default function DoctorScheduleModal({
                                 <span style={styles.timeSubLabel}>Manhã:</span>
                                 <input 
                                   type="time" 
-                                  value={dayCfg.morningStart || '08:00'} 
+                                  value={dayCfg.morningStart || ''} 
                                   onChange={e => handleDayTimeChange(day, 'morningStart', e.target.value)}
                                   style={styles.timeInput}
                                 />
                                 <span>às</span>
                                 <input 
                                   type="time" 
-                                  value={dayCfg.morningEnd || '12:00'} 
+                                  value={dayCfg.morningEnd || ''} 
                                   onChange={e => handleDayTimeChange(day, 'morningEnd', e.target.value)}
                                   style={styles.timeInput}
                                 />
@@ -742,17 +742,39 @@ export default function DoctorScheduleModal({
                                 <span style={styles.timeSubLabel}>Tarde:</span>
                                 <input 
                                   type="time" 
-                                  value={dayCfg.afternoonStart || '13:30'} 
+                                  value={dayCfg.afternoonStart || ''} 
                                   onChange={e => handleDayTimeChange(day, 'afternoonStart', e.target.value)}
                                   style={styles.timeInput}
                                 />
                                 <span>às</span>
                                 <input 
                                   type="time" 
-                                  value={dayCfg.afternoonEnd || '18:00'} 
+                                  value={dayCfg.afternoonEnd || ''} 
                                   onChange={e => handleDayTimeChange(day, 'afternoonEnd', e.target.value)}
                                   style={styles.timeInput}
                                 />
+                              </div>
+
+                              <div style={styles.timeSubGroup}>
+                                <span style={styles.timeSubLabel}>Frequência:</span>
+                                <select
+                                  value={dayCfg.recurrence || 'weekly'}
+                                  onChange={e => handleDayTimeChange(day, 'recurrence', e.target.value)}
+                                  style={{ ...styles.timeInput, fontSize: '0.78rem', padding: '0.25rem 0.4rem' }}
+                                >
+                                  <option value="weekly">Semanal</option>
+                                  <option value="biweekly">15/15 dias</option>
+                                  <option value="first_two_of_month">2 primeiras/mês</option>
+                                </select>
+                                {dayCfg.recurrence === 'biweekly' && (
+                                  <input
+                                    type="date"
+                                    value={dayCfg.biweeklyAnchorDate || '2026-12-01'}
+                                    onChange={e => handleDayTimeChange(day, 'biweeklyAnchorDate', e.target.value)}
+                                    style={{ ...styles.timeInput, fontSize: '0.75rem' }}
+                                    title="Data de início da quinzena"
+                                  />
+                                )}
                               </div>
                             </div>
                           ) : (
