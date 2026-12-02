@@ -1,3 +1,8 @@
+## [v5.0.71] - 02 de Dezembro, 2026
+### Nex-Ai CLINIC (.CONFIG) — Edição Completa do Usuário (Incluindo E-mail)
+- **Edição de E-mail no Cadastro de Usuário (`ConfigPanel.jsx`):**
+  - Removido o bloqueio (`disabled`) do campo **Email de Login** ao editar um usuário existente, com normalização e validação contra e-mails duplicados.
+
 ## [v5.0.70] - 02 de Dezembro, 2026
 ### Nex-Ai CLINIC (.MED > Profissionais) — CRUD Completo e Vínculo com Usuário do Sistema
 - **CRUD Completo de Profissionais (`MedicalDoctorsTab.jsx`, `MedicalPanel.jsx`, `medicalService.js`):**

@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.71',
+      date: '02/12/2026',
+      title: 'Nex-Ai CLINIC (.CONFIG) — Edição Completa de Cadastro de Usuário (Incluindo E-mail de Login)',
+      description: 'Liberada a edição completa de todos os campos no modal "Editar Usuário" do módulo .CONFIG, incluindo a alteração do Email de Login com validação de duplicidade e atualização direta na nuvem.',
+      changes: [
+        { type: 'Edição Completa', text: 'Campo Email de Login desbloqueado para edição no modal Editar Usuário com proteção contra e-mails duplicados.' }
+      ]
+    },
+    {
       version: 'v5.0.70',
       date: '02/12/2026',
       title: 'Nex-Ai CLINIC (.MED > Profissionais) — CRUD Completo de Profissionais e Vínculo com Usuário do Sistema',

@@ -603,11 +603,18 @@ export default function ConfigPanel() {
     }
     setActionLoading(true);
     try {
+      const cleanEmail = userForm.email.trim().toLowerCase();
       const allowedUnitsToSave = userForm.primaryUnit === 'all' ? ['all', 'betim', 'taguatinga'] : [userForm.primaryUnit || 'betim'];
       if (editingUser) {
+        const duplicateEmail = users.some(u => (u.uid || u.id) !== editingUser.uid && (u.email || '').trim().toLowerCase() === cleanEmail);
+        if (duplicateEmail) {
+          showAlert(`Já existe outro usuário cadastrado com o e-mail "${cleanEmail}".`, 'danger');
+          setActionLoading(false);
+          return;
+        }
         await dbService.updateUser(editingUser.uid, {
-          name: userForm.name,
-          email: userForm.email,
+          name: userForm.name.trim(),
+          email: cleanEmail,
           role: userForm.role,
           employeeId: userForm.employeeId || '',
           primaryUnit: userForm.primaryUnit || 'betim',
@@ -616,11 +623,11 @@ export default function ConfigPanel() {
           mustChangePassword: !!userForm.mustChangePassword
         });
         if (userForm.password) {
-          const identifier = editingUser.email || editingUser.uid;
+          const identifier = editingUser.uid || cleanEmail;
           await dbService.updateUserPassword(identifier, userForm.password);
         }
         showAlert(`Acesso de "${userForm.name}" gravado com sucesso!`, 'success');
-        logAudit('Modificação de Usuário', `Usuário ${userForm.email} editado. Status: ${userForm.status}, Perfil: ${userForm.role}, Filial: ${userForm.primaryUnit}`);
+        logAudit('Modificação de Usuário', `Usuário ${cleanEmail} editado. Status: ${userForm.status}, Perfil: ${userForm.role}, Filial: ${userForm.primaryUnit}`);
         setShowUserModal(false);
       } else {
         const tempPass = userForm.password || Math.random().toString(36).substring(2, 10);
@@ -3039,7 +3046,7 @@ export default function ConfigPanel() {
               
               <div className="form-group" style={{ marginBottom: '0.75rem' }}>
                 <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>Email de Login *</label>
-                <input type="email" className="form-control" required disabled={editingUser !== null} placeholder="usuario@clinica.com" value={userForm.email} onChange={e => setUserForm({ ...userForm, email: e.target.value })} style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: editingUser !== null ? '#f1f5f9' : '#ffffff', color: 'var(--text-primary)', fontSize: '0.875rem' }} />
+                <input type="email" className="form-control" required placeholder="usuario@clinica.com" value={userForm.email} onChange={e => setUserForm({ ...userForm, email: e.target.value })} style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#ffffff', color: 'var(--text-primary)', fontSize: '0.875rem' }} />
               </div>
               
               <div className="form-group" style={{ marginBottom: '0.75rem' }}>
