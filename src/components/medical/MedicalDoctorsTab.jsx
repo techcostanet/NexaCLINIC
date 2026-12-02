@@ -1,20 +1,25 @@
 import React, { useState, useMemo } from 'react';
 import { 
   Users, UserCheck, AlertCircle, Edit2, Search, Filter, 
-  Stethoscope, Save, X, Phone, Mail, CreditCard, Shield, CheckCircle2
+  Stethoscope, Save, X, Phone, Mail, CreditCard, Shield, CheckCircle2,
+  Plus, Trash2, Link2
 } from 'lucide-react';
 import { formatDoctorDisplayName, sortDoctorsByName } from '../../utils/doctorFormatters';
 
 export default function MedicalDoctorsTab({
   doctors = [],
+  systemUsers = [],
   onSaveDoctor,
+  onDeleteDoctor,
   loading = false
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState('all'); // 'all' | 'pending' | 'active' | 'inactive'
 
-  // Doctor Edit Modal State
+  // Doctor Create / Edit Modal State
   const [editingDoctor, setEditingDoctor] = useState(null);
+  const [isCreating, setIsCreating] = useState(false);
+  const [confirmDeleteDoc, setConfirmDeleteDoc] = useState(null);
   const [doctorForm, setDoctorForm] = useState({
     name: '',
     crm: '',
@@ -26,7 +31,8 @@ export default function MedicalDoctorsTab({
     contractType: 'PJ',
     pixKey: '',
     bank: '',
-    active: true
+    active: true,
+    linkedUserId: ''
   });
   const [savingDoctor, setSavingDoctor] = useState(false);
 
@@ -62,7 +68,40 @@ export default function MedicalDoctorsTab({
     return sortDoctorsByName(list);
   }, [doctors, searchTerm, filterStatus]);
 
+  const sortedSystemUsers = useMemo(() => {
+    return [...(systemUsers || [])].sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+  }, [systemUsers]);
+
+  const resolveLinkedUser = (doc) => {
+    const docId = doc.linkedUserId || doc.id || doc.uid;
+    return (systemUsers || []).find(u =>
+      (docId && (u.uid === docId || u.id === docId)) ||
+      (doc.email && u.email && doc.email.trim().toLowerCase() === u.email.trim().toLowerCase())
+    ) || null;
+  };
+
+  const handleOpenNewDoctor = () => {
+    setIsCreating(true);
+    setEditingDoctor({});
+    setDoctorForm({
+      name: '',
+      crm: '',
+      specialty: 'Nefrologia',
+      cpf: '',
+      susCard: '',
+      email: '',
+      phone: '',
+      contractType: 'PJ',
+      pixKey: '',
+      bank: '',
+      active: true,
+      linkedUserId: ''
+    });
+  };
+
   const handleOpenEditDoctor = (doc) => {
+    const linked = resolveLinkedUser(doc);
+    setIsCreating(false);
     setEditingDoctor(doc);
     setDoctorForm({
       name: doc.name || '',
@@ -75,8 +114,20 @@ export default function MedicalDoctorsTab({
       contractType: doc.contractType || 'PJ',
       pixKey: doc.pixKey || '',
       bank: doc.bank || '',
-      active: doc.active !== false
+      active: doc.active !== false,
+      linkedUserId: doc.linkedUserId || (linked ? (linked.uid || linked.id) : '')
     });
+  };
+
+  const handleSelectLinkedUser = (selectedUid) => {
+    const userObj = (systemUsers || []).find(u => (u.uid || u.id) === selectedUid);
+    setDoctorForm(prev => ({
+      ...prev,
+      linkedUserId: selectedUid,
+      name: !prev.name && userObj?.name ? userObj.name : prev.name,
+      email: !prev.email && userObj?.email ? userObj.email : prev.email,
+      phone: !prev.phone && userObj?.phone ? userObj.phone : prev.phone
+    }));
   };
 
   const handleSaveDoctorSubmit = async (e) => {
@@ -84,11 +135,21 @@ export default function MedicalDoctorsTab({
     if (!editingDoctor) return;
     setSavingDoctor(true);
     try {
-      const docId = editingDoctor.id || editingDoctor.uid;
+      const slug = (doctorForm.name || 'profissional')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '');
+      const docId = isCreating
+        ? (doctorForm.linkedUserId || `doc-${slug}-${Date.now().toString(36)}`)
+        : (editingDoctor.id || editingDoctor.uid);
+
       if (onSaveDoctor) {
         await onSaveDoctor(docId, doctorForm);
       }
       setEditingDoctor(null);
+      setIsCreating(false);
     } catch (err) {
       console.error('Erro ao salvar médico:', err);
     } finally {
@@ -96,20 +157,42 @@ export default function MedicalDoctorsTab({
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteDoc) return;
+    const docId = confirmDeleteDoc.id || confirmDeleteDoc.uid;
+    if (onDeleteDoctor && docId) {
+      await onDeleteDoctor(docId, confirmDeleteDoc.name);
+    }
+    setConfirmDeleteDoc(null);
+    if (editingDoctor && (editingDoctor.id || editingDoctor.uid) === docId) {
+      setEditingDoctor(null);
+    }
+  };
+
   return (
     <div style={styles.container}>
       {/* Header & Guia de Fluxo */}
       <div style={styles.header}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div style={styles.iconCircle}>
-            <Stethoscope size={22} color="#0284c7" />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={styles.iconCircle}>
+              <Stethoscope size={22} color="#0284c7" />
+            </div>
+            <div>
+              <h3 style={styles.title}>Profissionais & Corpo Clínico</h3>
+              <p style={styles.subtitle}>
+                Gerencie o cadastro completo, vínculo com usuários do sistema, dados profissionais e chaves financeiras.
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 style={styles.title}>Profissionais & Corpo Clínico</h3>
-            <p style={styles.subtitle}>
-              Gerencie a complementação cadastral de médicos admitidos pelo T.I. com dados sensíveis de CRM, CPF, SUS, Celular e Chaves Financeiras.
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={handleOpenNewDoctor}
+            style={styles.btnNew}
+            title="Cadastrar novo profissional"
+          >
+            <Plus size={15} /> Novo
+          </button>
         </div>
       </div>
 
@@ -199,6 +282,7 @@ export default function MedicalDoctorsTab({
               <th>Vínculo</th>
               <th>PIX</th>
               <th>Banco</th>
+              <th>Usuário</th>
               <th>Status</th>
               <th style={styles.stickyRightTh}>Ações</th>
             </tr>
@@ -206,7 +290,7 @@ export default function MedicalDoctorsTab({
           <tbody>
             {filteredDoctors.length === 0 ? (
               <tr>
-                <td colSpan="12" style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>
+                <td colSpan="13" style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>
                   Nenhum médico encontrado com os filtros aplicados.
                 </td>
               </tr>
@@ -214,6 +298,7 @@ export default function MedicalDoctorsTab({
               filteredDoctors.map(doc => {
                 const isPending = !doc.cpf || !doc.susCard || !doc.phone || !doc.crm;
                 const rowBg = isPending ? '#fffdf7' : '#ffffff';
+                const linkedUser = resolveLinkedUser(doc);
                 return (
                   <tr key={doc.id || doc.uid} style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: rowBg }}>
                     <td style={{ ...styles.stickyLeftTd, backgroundColor: rowBg, fontWeight: '800', color: '#0f172a' }}>
@@ -244,6 +329,15 @@ export default function MedicalDoctorsTab({
                     <td style={{ fontSize: '0.75rem', color: '#0284c7' }}>{doc.pixKey || '-'}</td>
                     <td style={{ fontSize: '0.75rem', color: '#475569' }}>{doc.bank || '-'}</td>
                     <td>
+                      {linkedUser ? (
+                        <span style={styles.linkedBadge} title={linkedUser.email || linkedUser.name}>
+                          <Link2 size={11} /> {linkedUser.name || linkedUser.email}
+                        </span>
+                      ) : (
+                        <span style={styles.unlinkedBadge}>Sem vínculo</span>
+                      )}
+                    </td>
+                    <td>
                       <span style={{
                         fontSize: '0.7rem',
                         fontWeight: '700',
@@ -256,18 +350,28 @@ export default function MedicalDoctorsTab({
                       </span>
                     </td>
                     <td style={{ ...styles.stickyRightTd, backgroundColor: rowBg, textAlign: 'center' }}>
-                      <button 
-                        type="button" 
-                        onClick={() => handleOpenEditDoctor(doc)}
-                        style={{
-                          ...styles.actionBtn,
-                          ...(isPending ? styles.actionBtnPending : styles.actionBtnNormal)
-                        }}
-                        title="Completar dados cadastrais do médico"
-                      >
-                        <Edit2 size={13} />
-                        <span>{isPending ? 'Completar' : 'Editar'}</span>
-                      </button>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <button 
+                          type="button" 
+                          onClick={() => handleOpenEditDoctor(doc)}
+                          style={{
+                            ...styles.actionBtn,
+                            ...(isPending ? styles.actionBtnPending : styles.actionBtnNormal)
+                          }}
+                          title="Editar profissional"
+                        >
+                          <Edit2 size={13} />
+                          <span>{isPending ? 'Completar' : 'Editar'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteDoc(doc)}
+                          style={styles.deleteIconBtn}
+                          title="Excluir profissional"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -289,7 +393,7 @@ export default function MedicalDoctorsTab({
                 </div>
                 <div>
                   <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#0f172a', fontWeight: '800' }}>
-                    Cadastro: {doctorForm.name || 'Médico'}
+                    {isCreating ? 'Novo Profissional' : `Cadastro: ${doctorForm.name || 'Médico'}`}
                   </h3>
                   <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
                     Complementação de dados da prática clínica e honorários
@@ -371,14 +475,13 @@ export default function MedicalDoctorsTab({
                 <span style={styles.sectionHeaderTitle}>Profissionais</span>
                 <div style={styles.formGrid2}>
                   <div>
-                    <label style={styles.fieldLabel}>CRM *</label>
+                    <label style={styles.fieldLabel}>CRM</label>
                     <input 
                       type="text" 
                       className="form-control" 
                       placeholder="Ex: 45892/MG"
                       value={doctorForm.crm} 
                       onChange={e => setDoctorForm({ ...doctorForm, crm: e.target.value })}
-                      required
                       style={styles.input}
                     />
                   </div>
@@ -391,6 +494,7 @@ export default function MedicalDoctorsTab({
                       style={styles.input}
                     >
                       <option value="Nefrologia">Nefrologia</option>
+                      <option value="Psicologia">Psicologia</option>
                       <option value="Cirurgia Vascular">Cirurgia Vascular</option>
                       <option value="Clínica Geral">Clínica Geral</option>
                       <option value="Cardiologia">Cardiologia</option>
@@ -456,16 +560,78 @@ export default function MedicalDoctorsTab({
                 </div>
               </div>
 
+              {/* Bloco 4: Vínculo com Usuário do Sistema */}
+              <div style={styles.formSection}>
+                <span style={styles.sectionHeaderTitle}>Acesso</span>
+                <div>
+                  <label style={styles.fieldLabel}>Usuário</label>
+                  <select
+                    className="form-control"
+                    value={doctorForm.linkedUserId || ''}
+                    onChange={e => handleSelectLinkedUser(e.target.value)}
+                    style={styles.input}
+                  >
+                    <option value="">Sem vínculo</option>
+                    {sortedSystemUsers.map(u => {
+                      const uid = u.uid || u.id;
+                      return (
+                        <option key={uid} value={uid}>
+                          {u.name || 'Usuário'} {u.email ? `(${u.email})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+
               {/* Modal Footer */}
               <div style={styles.modalFooter}>
-                <button type="button" onClick={() => setEditingDoctor(null)} style={styles.btnCancel}>
-                  Cancelar
-                </button>
-                <button type="submit" disabled={savingDoctor} style={styles.btnSave}>
-                  <Save size={15} /> {savingDoctor ? 'Salvando...' : 'Salvar'}
-                </button>
+                {!isCreating && editingDoctor && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteDoc(editingDoctor)}
+                    style={styles.btnDelete}
+                  >
+                    <Trash2 size={14} /> Excluir
+                  </button>
+                )}
+                <div style={{ display: 'flex', gap: '0.5rem', marginLeft: 'auto' }}>
+                  <button type="button" onClick={() => { setEditingDoctor(null); setIsCreating(false); }} style={styles.btnCancel}>
+                    Cancelar
+                  </button>
+                  <button type="submit" disabled={savingDoctor} style={styles.btnSave}>
+                    <Save size={15} /> {savingDoctor ? 'Salvando...' : 'Salvar'}
+                  </button>
+                </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirmar Exclusão */}
+      {confirmDeleteDoc && (
+        <div style={styles.modalOverlay}>
+          <div style={{ ...styles.modalContent, maxWidth: '420px', padding: '1.25rem', gap: '1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <div style={{ width: '36px', height: '36px', borderRadius: '8px', backgroundColor: '#fef2f2', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Trash2 size={18} color="#dc2626" />
+              </div>
+              <div>
+                <h4 style={{ margin: 0, fontSize: '0.98rem', color: '#0f172a', fontWeight: '800' }}>Excluir</h4>
+                <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b' }}>
+                  Confirma a exclusão de <strong>{formatDoctorDisplayName(confirmDeleteDoc.name)}</strong>?
+                </p>
+              </div>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" onClick={() => setConfirmDeleteDoc(null)} style={styles.btnCancel}>
+                Cancelar
+              </button>
+              <button type="button" onClick={handleConfirmDelete} style={styles.btnDeleteSolid}>
+                Excluir
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -629,14 +795,82 @@ const styles = {
     backgroundColor: '#f8fafc',
     boxShadow: '-2px 0 6px -2px rgba(15, 23, 42, 0.08)',
     textAlign: 'center',
-    width: '120px'
+    width: '155px'
   },
   stickyRightTd: {
     position: 'sticky',
     right: 0,
     zIndex: 2,
     boxShadow: '-2px 0 6px -2px rgba(15, 23, 42, 0.08)',
-    width: '120px'
+    width: '155px'
+  },
+  btnNew: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.4rem',
+    padding: '0.55rem 1rem',
+    borderRadius: '8px',
+    border: 'none',
+    backgroundColor: '#0284c7',
+    color: '#ffffff',
+    fontSize: '0.82rem',
+    fontWeight: '800',
+    cursor: 'pointer'
+  },
+  linkedBadge: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.25rem',
+    fontSize: '0.7rem',
+    fontWeight: '700',
+    padding: '0.15rem 0.45rem',
+    borderRadius: '4px',
+    backgroundColor: '#ecfdf5',
+    color: '#065f46',
+    border: '1px solid #a7f3d0',
+    maxWidth: '160px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  },
+  unlinkedBadge: {
+    fontSize: '0.7rem',
+    color: '#94a3b8',
+    fontStyle: 'italic'
+  },
+  deleteIconBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '0.35rem',
+    borderRadius: '6px',
+    border: '1px solid #fecaca',
+    backgroundColor: '#fef2f2',
+    color: '#dc2626',
+    cursor: 'pointer'
+  },
+  btnDelete: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.35rem',
+    padding: '0.5rem 0.9rem',
+    borderRadius: '6px',
+    border: '1px solid #fecaca',
+    backgroundColor: '#fef2f2',
+    color: '#dc2626',
+    fontSize: '0.82rem',
+    fontWeight: '700',
+    cursor: 'pointer'
+  },
+  btnDeleteSolid: {
+    padding: '0.5rem 1rem',
+    borderRadius: '6px',
+    border: 'none',
+    backgroundColor: '#dc2626',
+    color: '#ffffff',
+    fontSize: '0.82rem',
+    fontWeight: '800',
+    cursor: 'pointer'
   },
   incompleteBadge: {
     fontSize: '0.65rem',

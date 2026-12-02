@@ -99,12 +99,14 @@ const mergeDoctorFields = (base = {}, incoming = {}) => {
 
 const findMatchingDoctorIndex = (list, candidate) => {
   const cId = candidate.id || candidate.uid;
+  const cLinked = candidate.linkedUserId;
   const cEmail = String(candidate.email || '').trim().toLowerCase();
   const cCpf = digitsOnly(candidate.cpf);
   const cKey = normalizeDoctorKey(candidate.name);
 
   return list.findIndex(m => {
-    if (cId && (m.id === cId || m.uid === cId)) return true;
+    if (cId && (m.id === cId || m.uid === cId || m.linkedUserId === cId)) return true;
+    if (cLinked && (m.id === cLinked || m.uid === cLinked || m.linkedUserId === cLinked)) return true;
     if (cCpf.length >= 11 && digitsOnly(m.cpf) === cCpf) return true;
     if (cEmail && m.email && m.email.trim().toLowerCase() === cEmail) return true;
     const mKey = normalizeDoctorKey(m.name);
@@ -139,6 +141,7 @@ export const getMedicalDoctors = async () => {
           const docId = docSnap.id;
           const fullDoc = {
             id: docId,
+            linkedUserId: dData.linkedUserId || '',
             name: dData.name || 'Médico',
             crm: dData.crm || '',
             specialty: dData.specialty || 'Nefrologia',
@@ -311,13 +314,56 @@ export const syncMedicalDoctorsDedupV1 = async () => {
 
 export const saveMedicalDoctor = async (doctorId, doctorData) => {
   if (USE_MOCK) return mockFirestore.saveMedicalDoctor(doctorId, doctorData);
-  const { getFirestore, doc, setDoc } = await import('firebase/firestore');
+  const { getFirestore, doc, setDoc, getDoc } = await import('firebase/firestore');
   const db = getFirestore(app);
+  const nowIso = new Date().toISOString();
   await setDoc(doc(db, 'medical_doctors', doctorId), {
     ...doctorData,
-    updatedAt: new Date().toISOString()
+    updatedAt: nowIso
   }, { merge: true });
+
+  // Sincronizar dados básicos e vínculo com o usuário do sistema quando vinculado
+  if (doctorData.linkedUserId) {
+    try {
+      const userRef = doc(db, 'users', doctorData.linkedUserId);
+      const userSnap = await getDoc(userRef);
+      const existingUser = userSnap.exists() ? userSnap.data() : {};
+      const isPsych = doctorData.specialty === 'Psicologia';
+      const existingSectors = Array.isArray(existingUser.allowedSectors) ? existingUser.allowedSectors : [];
+      const mergedSectors = Array.from(new Set([
+        ...existingSectors,
+        ...(isPsych ? ['psicologia', 'consultorio'] : ['medica', 'consultorio'])
+      ]));
+
+      await setDoc(userRef, {
+        uid: doctorData.linkedUserId,
+        name: doctorData.name || existingUser.name || '',
+        specialty: doctorData.specialty || existingUser.specialty || 'Nefrologia',
+        crm: doctorData.crm ?? existingUser.crm ?? '',
+        phone: doctorData.phone ?? existingUser.phone ?? '',
+        cpf: doctorData.cpf ?? existingUser.cpf ?? '',
+        susCard: doctorData.susCard ?? existingUser.susCard ?? '',
+        contractType: doctorData.contractType || existingUser.contractType || 'PJ',
+        pixKey: doctorData.pixKey ?? existingUser.pixKey ?? '',
+        bank: doctorData.bank ?? existingUser.bank ?? '',
+        status: doctorData.active === false ? 'inactive' : 'active',
+        allowedSectors: mergedSectors,
+        updatedAt: nowIso
+      }, { merge: true });
+    } catch (uErr) {
+      console.warn('Aviso ao sincronizar vínculo com usuário:', uErr.message);
+    }
+  }
+
   return { id: doctorId, ...doctorData };
+};
+
+export const deleteMedicalDoctor = async (doctorId) => {
+  if (USE_MOCK) return { deleted: true };
+  const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  await deleteDoc(doc(db, 'medical_doctors', doctorId));
+  return { id: doctorId, deleted: true };
 };
 
 export const getMedicalSettings = async () => {

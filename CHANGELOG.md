@@ -1,3 +1,10 @@
+## [v5.0.70] - 02 de Dezembro, 2026
+### Nex-Ai CLINIC (.MED > Profissionais) — CRUD Completo e Vínculo com Usuário do Sistema
+- **CRUD Completo de Profissionais (`MedicalDoctorsTab.jsx`, `MedicalPanel.jsx`, `medicalService.js`):**
+  - Adicionado botão **Novo** para criação direta de profissionais, edição completa de todos os campos (incluindo especialidade `Psicologia` e CRM opcional) e botão **Excluir** (`deleteMedicalDoctor`) com modal de confirmação.
+- **Vínculo com Usuário do Sistema (`MedicalDoctorsTab.jsx` & `medicalService.js`):**
+  - Adicionada seção **Acesso** (`Usuário`) no modal e coluna **Usuário** na tabela para vincular/desvincular o profissional a qualquer usuário cadastrado no sistema, sincronizando automaticamente nome, especialidade, CRM, contatos, dados financeiros e setores no documento do usuário (`users`).
+
 ## [v5.0.69] - 02 de Dezembro, 2026
 ### Nex-Ai CLINIC (.MED, .CALENDAR & .CONFIG) — Limpeza Geral de Profissionais (Preservando Dra. Francielly) e Cadastro Oficial dos 10 Profissionais
 - **Remoção de Dados Fictícios (`medicalService.js` & `MedicalPanel.jsx`):**

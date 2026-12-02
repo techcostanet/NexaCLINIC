@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.70',
+      date: '02/12/2026',
+      title: 'Nex-Ai CLINIC (.MED > Profissionais) — CRUD Completo de Profissionais e Vínculo com Usuário do Sistema',
+      description: 'Ampliação da aba Profissionais no módulo Médico: 1) CRUD completo permitindo cadastrar novos profissionais ("Novo"), editar todos os campos (Pessoais, Profissionais incluindo Psicologia, e Honorários) e excluir registros com confirmação; 2) Vínculo direto com Usuário do Sistema na seção "Acesso" do modal e coluna "Usuário" na tabela, sincronizando automaticamente perfil, especialidade, contatos e setores no cadastro do usuário vinculado.',
+      changes: [
+        { type: 'CRUD Completo', text: 'Botão Novo para criação, edição completa de todos os campos e exclusão com modal de confirmação.' },
+        { type: 'Vínculo de Usuário', text: 'Seletor de usuário do sistema no cadastro/edição e coluna Usuário na listagem, com sincronização automática.' }
+      ]
+    },
+    {
       version: 'v5.0.69',
       date: '02/12/2026',
       title: 'Nex-Ai CLINIC (.MED, .CALENDAR & .CONFIG) — Limpeza Integral de Profissionais (Preservando Dra. Francielly) + Criação Oficial dos 10 Profissionais',

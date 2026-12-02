@@ -56,8 +56,9 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
   const [currentDoctorId, setCurrentDoctorId] = useState('doc-lucas-uid');
   const [viewMode, setViewMode] = useState('coordination'); // 'coordination' | 'doctor'
 
-  // Data states (initialized with FALLBACK_DOCTORS to prevent blank dropdowns)
+  // Data states
   const [doctors, setDoctors] = useState(FALLBACK_DOCTORS);
+  const [systemUsers, setSystemUsers] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [swaps, setSwaps] = useState([]);
   const [procedures, setProcedures] = useState([]);
@@ -112,7 +113,9 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
         dbService.getProcedures ? dbService.getProcedures().catch(() => INITIAL_PROCEDURES) : Promise.resolve(INITIAL_PROCEDURES)
       ]);
 
-      // Unify doctors from medicalService, users and surgeries (normalized + merged)
+      setSystemUsers((userList || []).filter(u => (u.email || '').trim().toLowerCase() !== 'admin@clinica.com'));
+
+      // Unify doctors from medicalService and users (normalized + merged)
       const normKey = (name) => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^(dr\.?|dra\.?|psi\.?|psicolog[oa]\.?|prof\.?)\s+/i, '').replace(/\s+/g, ' ').trim();
       const baseDocs = Array.isArray(docsData) && docsData.length > 0 ? docsData : FALLBACK_DOCTORS;
       const unifiedDocs = [];
@@ -122,7 +125,8 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
         const iEmail = (incoming.email || '').trim().toLowerCase();
         const iKey = normKey(incoming.name);
         const idx = unifiedDocs.findIndex(d =>
-          (iId && d.id === iId) ||
+          (iId && (d.id === iId || d.linkedUserId === iId)) ||
+          (incoming.linkedUserId && (d.id === incoming.linkedUserId || d.linkedUserId === incoming.linkedUserId)) ||
           (iEmail && d.email && d.email.trim().toLowerCase() === iEmail) ||
           (iKey && normKey(d.name) === iKey)
         );
@@ -495,6 +499,22 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
     }
   };
 
+  const handleDeleteDoctor = async (doctorId, doctorName) => {
+    try {
+      setLoading(true);
+      if (dbService.deleteMedicalDoctor) {
+        await dbService.deleteMedicalDoctor(doctorId);
+      }
+      showToast(`Profissional "${doctorName || 'Médico'}" removido com sucesso.`);
+      await loadAllData();
+    } catch (err) {
+      console.error(err);
+      showToast('Erro ao excluir profissional.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Production Homologation
   const handleHomologateProduction = async (productionData) => {
     try {
@@ -670,7 +690,9 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
         {isClinicalDirector && activeTab === 'Profissionais' && (
           <MedicalDoctorsTab
             doctors={currentDoctors}
+            systemUsers={systemUsers}
             onSaveDoctor={handleSaveDoctor}
+            onDeleteDoctor={handleDeleteDoctor}
             loading={loading}
           />
         )}
