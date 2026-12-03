@@ -1542,5 +1542,119 @@ export const syncFullProfessionalResetV3 = async () => {
   return _fullProfResetV3Promise;
 };
 
+let _exactGradesV4Promise = null;
+export const syncCalendarExactGradesV4 = async () => {
+  if (USE_MOCK) return { alreadySynced: true };
+  if (_exactGradesV4Promise) return _exactGradesV4Promise;
+
+  _exactGradesV4Promise = (async () => {
+    try {
+      const { getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      const sentinelRef = doc(db, 'settings', 'calendar_exact_grades_v4');
+      const sentinelSnap = await getDoc(sentinelRef);
+      if (sentinelSnap.exists()) {
+        return { alreadySynced: true };
+      }
+
+      const normName = (v) =>
+        (v || '')
+          .toString()
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\b(dra?|psi|psicologia)\b\.?/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+      const usersSnap = await getDocs(collection(db, 'users'));
+      const allUsers = usersSnap.docs.map((uDoc) => ({
+        docId: uDoc.id,
+        ...uDoc.data()
+      }));
+
+      const validScheduleIds = new Set();
+      const nowIso = new Date().toISOString();
+      const syncedProfessionals = [];
+
+      for (const spec of CALENDAR_SCHEDULE_SPECS) {
+        const specNorm = normName(spec.name);
+        const specEmail = (spec.email || '').toLowerCase();
+
+        // Encontra o usuário correspondente atual (mesmo que o UID tenha mudado ao editar login/email no .CONFIG)
+        const candidates = allUsers.filter((u) => {
+          const uid = u.uid || u.docId;
+          if (uid === spec.uid || u.docId === spec.uid) return true;
+          if ((u.email || '').toLowerCase() === specEmail) return true;
+          const uNorm = normName(u.name || u.displayName);
+          return uNorm === specNorm || (uNorm && (uNorm.includes(specNorm) || specNorm.includes(uNorm)));
+        });
+
+        // Prefere usuário ativo com UID real (sem prefixo 'doc-') se existir mais de um registro
+        const preferred =
+          candidates.find((c) => c.status !== 'inactive' && !(c.uid || c.docId).startsWith('doc-')) ||
+          candidates.find((c) => c.status !== 'inactive') ||
+          candidates[0];
+
+        const canonicalUid = preferred ? (preferred.uid || preferred.docId) : spec.uid;
+        const canonicalName = preferred?.name || spec.name;
+        const schedDocId = `sched_${canonicalUid}`;
+        validScheduleIds.add(schedDocId);
+
+        await setDoc(doc(db, 'doctor_schedules', schedDocId), {
+          doctorId: canonicalUid,
+          doctorName: canonicalName,
+          specialty: spec.specialty,
+          slotDuration: spec.slotDuration,
+          defaultRoom: spec.defaultRoom,
+          monthlyFirstConsultLimit: 40,
+          monthlyReturnLimit: 60,
+          monthlyProcedureLimit: 20,
+          maxEncaixesPerDay: 2,
+          availableDays: spec.availableDays,
+          dayConfig: spec.dayConfig,
+          unitId: 'all',
+          yearlyConfigs: {},
+          updatedAt: nowIso
+        });
+
+        syncedProfessionals.push({ uid: canonicalUid, name: canonicalName });
+      }
+
+      // Limpa todas as grades de quaisquer outros profissionais (incluindo Dra. Francielly e IDs antigos/órfãos)
+      const schedSnap = await getDocs(collection(db, 'doctor_schedules'));
+      let clearedSchedules = 0;
+      for (const sDoc of schedSnap.docs) {
+        if (validScheduleIds.has(sDoc.id)) continue;
+        try {
+          await deleteDoc(doc(db, 'doctor_schedules', sDoc.id));
+          clearedSchedules++;
+        } catch (delErr) {
+          console.warn(`Aviso ao limpar grade ${sDoc.id}:`, delErr.message);
+        }
+      }
+
+      await setDoc(sentinelRef, {
+        completedAt: nowIso,
+        syncedProfessionals,
+        clearedSchedules
+      });
+
+      return {
+        alreadySynced: false,
+        syncedCount: syncedProfessionals.length,
+        clearedSchedules
+      };
+    } catch (err) {
+      console.warn('Erro ao sincronizar grades exatas v4:', err);
+      return { error: err.message };
+    } finally {
+      _exactGradesV4Promise = null;
+    }
+  })();
+
+  return _exactGradesV4Promise;
+};
+
 
 

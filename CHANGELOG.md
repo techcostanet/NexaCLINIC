@@ -1,3 +1,10 @@
+## [v5.0.80] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.CALENDAR) — Conferência Exata das 10 Grades e Limpeza dos Demais Profissionais
+- **Sincronização Exata de Grades (`clinicalService.js`, `CalendarPanel.jsx`):**
+  - Implementada `syncCalendarExactGradesV4` (sentinela `settings/calendar_exact_grades_v4`), que localiza os 10 profissionais na base atual de `users` (inclusive se o UID ou e-mail tiver sido atualizado pelo `.CONFIG`), grava exatamente suas grades em `doctor_schedules` e exclui todas as grades de quaisquer outros profissionais.
+- **Fallback Vazio no Modal de Grade (`DoctorScheduleModal.jsx`, `CalendarPanel.jsx`):**
+  - Substituído `defaultDayConfig` (Seg–Sex 08:00–18:00) por `emptyDayConfig` (`availableDays: []` e todos os dias inativos), garantindo que profissionais sem grade apareçam totalmente limpos.
+
 ## [v5.0.79] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CONFIG) — Correção ReferenceError (`usersList` / `AlertCircle`) na Edição de Usuário
 - **Edição de Usuário e E-mail (`ConfigPanel.jsx`):**

@@ -25,14 +25,14 @@ export default function DoctorScheduleModal({
   const [doctorSearch, setDoctorSearch] = useState('');
   const mainContentRef = useRef(null);
 
-  // Default day configuration
-  const defaultDayConfig = {
-    '1': { active: true, morningStart: '08:00', morningEnd: '12:00', afternoonStart: '13:30', afternoonEnd: '18:00' },
-    '2': { active: true, morningStart: '08:00', morningEnd: '12:00', afternoonStart: '13:30', afternoonEnd: '18:00' },
-    '3': { active: true, morningStart: '08:00', morningEnd: '12:00', afternoonStart: '13:30', afternoonEnd: '18:00' },
-    '4': { active: true, morningStart: '08:00', morningEnd: '12:00', afternoonStart: '13:30', afternoonEnd: '18:00' },
-    '5': { active: true, morningStart: '08:00', morningEnd: '12:00', afternoonStart: '13:30', afternoonEnd: '17:00' },
-    '6': { active: false, morningStart: '08:00', morningEnd: '12:00', afternoonStart: '', afternoonEnd: '' },
+  // Empty day configuration for professionals without a configured grade
+  const emptyDayConfig = {
+    '1': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+    '2': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+    '3': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+    '4': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+    '5': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
+    '6': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' },
     '0': { active: false, morningStart: '', morningEnd: '', afternoonStart: '', afternoonEnd: '' }
   };
 
@@ -44,8 +44,8 @@ export default function DoctorScheduleModal({
     slotDuration: 30,
     maxEncaixesPerDay: 2,
     defaultRoom: 'Consultório 1',
-    availableDays: [1, 2, 3, 4, 5],
-    dayConfig: defaultDayConfig,
+    availableDays: [],
+    dayConfig: emptyDayConfig,
     yearlyConfigs: {} // { [year]: { months: { '01': { ... } }, annualDefault: { ... } } }
   });
 
@@ -117,8 +117,8 @@ export default function DoctorScheduleModal({
           slotDuration: docSched.slotDuration ?? 30,
           maxEncaixesPerDay: docSched.maxEncaixesPerDay ?? 2,
           defaultRoom: docSched.defaultRoom || 'Consultório 1',
-          availableDays: docSched.availableDays || [1, 2, 3, 4, 5],
-          dayConfig: docSched.dayConfig || defaultDayConfig,
+          availableDays: docSched.availableDays || [],
+          dayConfig: docSched.dayConfig || emptyDayConfig,
           yearlyConfigs: docSched.yearlyConfigs || {}
         });
       } else {
@@ -129,8 +129,8 @@ export default function DoctorScheduleModal({
           slotDuration: 30,
           maxEncaixesPerDay: 2,
           defaultRoom: 'Consultório 1',
-          availableDays: [1, 2, 3, 4, 5],
-          dayConfig: defaultDayConfig,
+          availableDays: [],
+          dayConfig: emptyDayConfig,
           yearlyConfigs: {}
         });
       }

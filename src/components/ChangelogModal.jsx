@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.80',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.CALENDAR) — Conferência e Sincronização Exata das 10 Grades + Limpeza dos Demais Profissionais',
+      description: 'Aplicada a rotina idempotente syncCalendarExactGradesV4 para garantir em doctor_schedules exatamente as 10 grades especificadas (vinculando pelo UID real atual caso o login/e-mail tenha sido editado no .CONFIG) e excluir as grades de todos os demais profissionais. Também alterado o fallback de DoctorScheduleModal.jsx para grade vazia (availableDays: [] e dias inativos) para que profissionais sem grade apareçam integralmente limpos.',
+      changes: [
+        { type: 'Grades Oficiais', text: 'Conferidas e aplicadas as 10 grades exatas: Isabela, João Pedro, Felipe Calvo, Danrley, Raquel, Maria Tereza, Vitoria Baldaia, Giullia Hanna, Luis Henrique e Camila Duque.' },
+        { type: 'Grades Limpas', text: 'Excluídas quaisquer grades residuais de outros profissionais em doctor_schedules e removido o fallback padrão Seg-Sex no modal de grade.' }
+      ]
+    },
+    {
       version: 'v5.0.79',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.CONFIG) — Correção ReferenceError (usersList e AlertCircle) ao Alterar E-mail de Usuário',

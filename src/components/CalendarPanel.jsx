@@ -156,6 +156,9 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
       if (dbService.syncFullProfessionalResetV3) {
         await dbService.syncFullProfessionalResetV3();
       }
+      if (dbService.syncCalendarExactGradesV4) {
+        await dbService.syncCalendarExactGradesV4();
+      }
 
       const [aptList, patList, userList, schedList, blockList, tenantData, recentCalls] = await Promise.all([
         dbService.getAppointments(),
@@ -328,7 +331,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
     const parts = aptForm.date.split('-');
     if (parts.length !== 3) return null;
     const dayOfWeek = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])).getDay();
-    const isDayActive = (sched.availableDays || [1, 2, 3, 4, 5]).includes(dayOfWeek);
+    const isDayActive = (sched.availableDays || []).includes(dayOfWeek);
 
     return {
       isDayActive,
