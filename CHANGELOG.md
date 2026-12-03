@@ -1,3 +1,8 @@
+## [v5.0.76] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT) — Correção ReferenceError compressing na Aba Resíduos
+- **Botão de Envio (`DailyWasteChecklist.jsx`):**
+  - Removida a referência residual a `compressing` em `disabled` e `opacity` do botão de salvamento, além de validação `no-undef` em todo o módulo SESMT.
+
 ## [v5.0.75] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT) — Correção ReferenceError em EPI e Resíduos
 - **Remoção de Inputs Legados (`DailyEPIChecklist.jsx` & `DailyWasteChecklist.jsx`):**

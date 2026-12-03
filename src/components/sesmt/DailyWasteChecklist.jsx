@@ -595,10 +595,10 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
         <div style={styles.submitContainer}>
           <button 
             type="submit" 
-            disabled={loading || compressing}
+            disabled={loading}
             style={{
               ...styles.submitBtn,
-              opacity: (loading || compressing) ? 0.7 : 1
+              opacity: loading ? 0.7 : 1
             }}
           >
             <Save size={18} />

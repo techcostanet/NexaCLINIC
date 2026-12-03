@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.76',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT) — Correção ReferenceError compressing na Aba Resíduos',
+      description: 'Removida a referência residual à variável compressing no botão de envio de DailyWasteChecklist.jsx e validada ausência de referências indefinidas via oxlint (no-undef) em todos os arquivos do módulo SESMT.',
+      changes: [
+        { type: 'Correção Crítica', text: 'Corrigido erro ReferenceError: compressing is not defined ao abrir a aba Resíduos.' }
+      ]
+    },
+    {
       version: 'v5.0.75',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT) — Correção ReferenceError cameraInputRef nas Abas EPI e Resíduos',
