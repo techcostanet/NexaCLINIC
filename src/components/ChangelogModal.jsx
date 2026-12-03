@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.73',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT) — Até 5 Fotos + Vídeo de até 15s nas Não Conformidades e PDF em Todo o Histórico',
+      description: 'Evolução das vistorias no tablet e geração de documentos no SESMT: 1) Multi-evidências nas Não Conformidades (EPI, Resíduos e Copa) permitindo anexar até 5 fotos comprimidas e/ou gravar/enviar 1 vídeo de até 15 segundos armazenado no Firebase Storage com links diretos para visualizar e baixar (exigindo ao menos 1 foto ou 1 vídeo por item reprovado); 2) Botão PDF liberado para todos os 5 tipos de histórico (EPI, Copa, Resíduos, Extintores e Hidrantes) gerando arquivo .pdf com todas as fotos embutidas e link clicável para assistir/baixar o vídeo.',
+      changes: [
+        { type: 'Multi-Evidências (Tablet)', text: 'Suporte a até 5 fotos comprimidas + gravação/envio de vídeo até 15s por não conformidade com upload econômico no Firebase Storage.' },
+        { type: 'PDF Completo no Histórico', text: 'Geração de PDF em todos os históricos do SESMT com fotos embutidas e link clicável para assistir ou baixar o vídeo.' }
+      ]
+    },
+    {
       version: 'v5.0.72',
       date: '02/12/2026',
       title: 'Nex-Ai CLINIC (.CONFIG) — Correção no Botão Gravar Acesso ao Editar Usuário/E-mail',

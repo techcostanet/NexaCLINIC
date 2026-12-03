@@ -12,8 +12,13 @@ import {
   LayoutGrid,
   Table,
   Printer,
-  RefreshCw
+  RefreshCw,
+  FileText,
+  ExternalLink,
+  Download
 } from 'lucide-react';
+import { generateSesmtHistoryPdf } from '../../utils/sesmtPdfGenerator';
+import { normalizeEvidencePhotos } from './NonConformityEvidenceBox';
 
 export default function SesmtHistory({ epiData = [], copaData = [], wasteData = [], extinguisherData = [], hydrantData = [], onRefresh }) {
   const [selectedType, setSelectedType] = useState('ALL');
@@ -23,7 +28,21 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
   const [selectedShift, setSelectedShift] = useState('ALL');
   const [selectedItem, setSelectedItem] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [generatingPdfId, setGeneratingPdfId] = useState(null);
   const [viewMode, setViewMode] = useState('cards');
+
+  const handleGeneratePdf = async (record) => {
+    if (!record) return;
+    setGeneratingPdfId(record.id);
+    try {
+      await generateSesmtHistoryPdf(record);
+    } catch (err) {
+      console.error('Erro ao gerar PDF:', err);
+      alert('Falha ao gerar PDF deste registro.');
+    } finally {
+      setGeneratingPdfId(null);
+    }
+  };
 
   useEffect(() => {
     if (window.innerWidth >= 1024) {
@@ -667,6 +686,14 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
                     >
                       <Eye size={15} /> Detalhes
                     </button>
+                    <button 
+                      style={styles.pdfBtn} 
+                      onClick={() => handleGeneratePdf(record)}
+                      disabled={generatingPdfId === record.id}
+                      title="Gerar PDF com fotos e link do vídeo"
+                    >
+                      <FileText size={15} /> {generatingPdfId === record.id ? 'Gerando...' : 'PDF'}
+                    </button>
                     {(record.recordType === 'EPI' || record.recordType === 'COPA') && (
                       <button 
                         style={styles.printBtn} 
@@ -778,6 +805,14 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
                             title="Visualizar Detalhes"
                           >
                             <Eye size={15} /> Detalhes
+                          </button>
+                          <button 
+                            style={styles.pdfBtn} 
+                            onClick={() => handleGeneratePdf(record)}
+                            disabled={generatingPdfId === record.id}
+                            title="Gerar PDF com fotos e link do vídeo"
+                          >
+                            <FileText size={15} /> {generatingPdfId === record.id ? 'Gerando...' : 'PDF'}
                           </button>
                           {(record.recordType === 'EPI' || record.recordType === 'COPA') && (
                             <button 
@@ -937,53 +972,107 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
                     </tbody>
                   </table>
 
-                  {/* Evidências Fotográficas por Item de EPI */}
+                  {/* Evidências (até 5 fotos + vídeo) por Item de EPI */}
                   {(() => {
-                    const ncWithPhotos = Object.entries(selectedItem.evaluations || {})
-                      .filter(([_, ev]) => ev.status === 'NC' && ev.photo);
+                    const epiItemLabels = {
+                      uso_epi: 'Uso adequado do EPI',
+                      higienizacao: 'Higienização das mãos',
+                      descarte: 'Descarte de resíduos',
+                      conservacao: 'Conservação e armazenamento de EPI',
+                      limpeza_ralos: 'Condições e limpeza dos ralos',
+                      ausencia_adornos: 'Ausência de adornos durante as atividades',
+                      uso_cilios: 'Uso adequado de cílios, sem comprometer as condições de higiene e segurança',
+                      bancadas_superficies: 'Bancadas e superfícies limpas e organizadas',
+                      produtos_quimicos: 'Produtos químicos identificados e armazenados corretamente',
+                      fds_quimicos: 'FDS disponíveis para os produtos químicos aplicáveis',
+                      condicoes_unhas: 'Condições e comprimento das unhas, conforme os requisitos de higiene'
+                    };
+                    const ncWithEvidence = Object.entries(selectedItem.evaluations || {})
+                      .filter(([_, ev]) => ev?.status === 'NC' && (normalizeEvidencePhotos(ev).length > 0 || ev?.videoUrl));
 
-                    if (ncWithPhotos.length > 0) {
+                    if (ncWithEvidence.length > 0) {
                       return (
                         <div style={{ marginTop: '1.25rem' }}>
                           <h5 style={{ fontSize: '0.85rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.75rem' }}>
-                            Evidências Fotográficas por Item Reprovado:
+                            Evidências por Item Reprovado:
                           </h5>
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem' }}>
-                            {ncWithPhotos.map(([k, ev]) => (
-                              <div key={k} style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }}>
-                                <strong style={{ fontSize: '0.8rem', color: '#b91c1c', display: 'block', marginBottom: '0.5rem' }}>
-                                  ❌ {labels[k] || k}
-                                </strong>
-                                <img 
-                                  src={ev.photo} 
-                                  alt={labels[k] || k} 
-                                  style={{ width: '100%', height: '140px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #e2e8f0', cursor: 'pointer' }}
-                                  onClick={() => window.open(ev.photo, '_blank')}
-                                  title="Clique para ampliar em tela cheia"
-                                />
-                                {ev.observation && (
-                                  <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginTop: '0.35rem' }}>
-                                    {ev.observation}
-                                  </span>
-                                )}
-                              </div>
-                            ))}
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '1rem' }}>
+                            {ncWithEvidence.map(([k, ev]) => {
+                              const evPhotos = normalizeEvidencePhotos(ev);
+                              return (
+                                <div key={k} style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                  <strong style={{ fontSize: '0.8rem', color: '#b91c1c' }}>
+                                    ❌ {epiItemLabels[k] || k}
+                                  </strong>
+                                  {evPhotos.length > 0 && (
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(90px, 1fr))', gap: '0.4rem' }}>
+                                      {evPhotos.map((p, pIdx) => (
+                                        <div key={pIdx}>
+                                          <img
+                                            src={p.url}
+                                            alt={`${epiItemLabels[k] || k} ${pIdx + 1}`}
+                                            style={{ width: '100%', height: '85px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #e2e8f0', cursor: 'pointer' }}
+                                            onClick={() => window.open(p.url, '_blank')}
+                                            title="Clique para ampliar"
+                                          />
+                                          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px', fontSize: '0.7rem' }}>
+                                            <a href={p.url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', textDecoration: 'none' }}>Ver</a>
+                                            <a href={p.url} download={`epi_${k}_${pIdx + 1}.jpg`} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', textDecoration: 'none' }}>Baixar</a>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {ev.videoUrl && (
+                                    <div style={{ padding: '0.5rem', borderRadius: '6px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
+                                      <video src={ev.videoUrl} controls playsInline style={{ width: '100%', maxHeight: '150px', borderRadius: '4px', backgroundColor: '#000' }} />
+                                      <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.35rem', fontSize: '0.75rem' }}>
+                                        <a href={ev.videoUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                          <ExternalLink size={12} /> Ver
+                                        </a>
+                                        <a href={ev.videoUrl} download={`epi_${k}.mp4`} target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                          <Download size={12} /> Baixar
+                                        </a>
+                                      </div>
+                                    </div>
+                                  )}
+                                  {ev.observation && (
+                                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                                      {ev.observation}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       );
                     }
 
-                    if (selectedItem.photo) {
+                    if (selectedItem.photo || selectedItem.videoUrl) {
                       return (
-                        <div style={{ marginTop: '1.25rem' }}>
-                          <h5 style={{ fontSize: '0.85rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.5rem' }}>Evidência Fotográfica de EPI</h5>
-                          <img 
-                            src={selectedItem.photo} 
-                            alt="Evidência Fotográfica EPI" 
-                            style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '8px', border: '1px solid #cbd5e1', cursor: 'pointer' }}
-                            onClick={() => window.open(selectedItem.photo, '_blank')}
-                            title="Clique para ampliar"
-                          />
+                        <div style={{ marginTop: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                          {selectedItem.photo && (
+                            <div>
+                              <h5 style={{ fontSize: '0.85rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.5rem' }}>Evidência Fotográfica de EPI</h5>
+                              <img 
+                                src={selectedItem.photo} 
+                                alt="Evidência Fotográfica EPI" 
+                                style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '8px', border: '1px solid #cbd5e1', cursor: 'pointer' }}
+                                onClick={() => window.open(selectedItem.photo, '_blank')}
+                                title="Clique para ampliar"
+                              />
+                            </div>
+                          )}
+                          {selectedItem.videoUrl && (
+                            <div style={{ padding: '0.6rem', borderRadius: '8px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
+                              <video src={selectedItem.videoUrl} controls playsInline style={{ maxWidth: '100%', maxHeight: '220px', borderRadius: '6px', backgroundColor: '#000' }} />
+                              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.4rem', fontSize: '0.78rem' }}>
+                                <a href={selectedItem.videoUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none' }}>Ver vídeo</a>
+                                <a href={selectedItem.videoUrl} download target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none' }}>Baixar vídeo</a>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     }
@@ -1046,53 +1135,99 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
                     </tbody>
                   </table>
 
-                  {/* Evidências Fotográficas por Item de EPI */}
+                  {/* Evidências (até 5 fotos + vídeo) por Item da Copa */}
                   {(() => {
-                    const ncWithPhotos = Object.entries(selectedItem.evaluations || {})
-                      .filter(([_, ev]) => ev.status === 'NC' && ev.photo);
+                    const copaItemLabels = {
+                      uso_epi: 'Uso adequado do EPI',
+                      higienizacao: 'Higienização das mãos',
+                      descarte: 'Descarte de resíduos',
+                      conservacao: 'Conservação e armazenamento de EPI',
+                      ausencia_adornos: 'Ausência de adornos durante as atividades',
+                      bancadas_superficies: 'Bancadas e superfícies limpas e organizadas',
+                      condicoes_unhas: 'Condições e comprimento das unhas, conforme os requisitos de higiene'
+                    };
+                    const ncWithEvidence = Object.entries(selectedItem.evaluations || {})
+                      .filter(([_, ev]) => ev?.status === 'NC' && (normalizeEvidencePhotos(ev).length > 0 || ev?.videoUrl));
 
-                    if (ncWithPhotos.length > 0) {
+                    if (ncWithEvidence.length > 0) {
                       return (
                         <div style={{ marginTop: '1.25rem' }}>
                           <h5 style={{ fontSize: '0.85rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.75rem' }}>
-                            Evidências Fotográficas por Item Reprovado:
+                            Evidências por Item Reprovado:
                           </h5>
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem' }}>
-                            {ncWithPhotos.map(([k, ev]) => (
-                              <div key={k} style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }}>
-                                <strong style={{ fontSize: '0.8rem', color: '#b91c1c', display: 'block', marginBottom: '0.5rem' }}>
-                                  ❌ {labels[k] || k}
-                                </strong>
-                                <img 
-                                  src={ev.photo} 
-                                  alt={labels[k] || k} 
-                                  style={{ width: '100%', height: '140px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #e2e8f0', cursor: 'pointer' }}
-                                  onClick={() => window.open(ev.photo, '_blank')}
-                                  title="Clique para ampliar em tela cheia"
-                                />
-                                {ev.observation && (
-                                  <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginTop: '0.35rem' }}>
-                                    {ev.observation}
-                                  </span>
-                                )}
-                              </div>
-                            ))}
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '1rem' }}>
+                            {ncWithEvidence.map(([k, ev]) => {
+                              const evPhotos = normalizeEvidencePhotos(ev);
+                              return (
+                                <div key={k} style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                  <strong style={{ fontSize: '0.8rem', color: '#b91c1c' }}>
+                                    ❌ {copaItemLabels[k] || k}
+                                  </strong>
+                                  {evPhotos.length > 0 && (
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(90px, 1fr))', gap: '0.4rem' }}>
+                                      {evPhotos.map((p, pIdx) => (
+                                        <div key={pIdx}>
+                                          <img
+                                            src={p.url}
+                                            alt={`${copaItemLabels[k] || k} ${pIdx + 1}`}
+                                            style={{ width: '100%', height: '85px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #e2e8f0', cursor: 'pointer' }}
+                                            onClick={() => window.open(p.url, '_blank')}
+                                            title="Clique para ampliar"
+                                          />
+                                          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px', fontSize: '0.7rem' }}>
+                                            <a href={p.url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', textDecoration: 'none' }}>Ver</a>
+                                            <a href={p.url} download={`copa_${k}_${pIdx + 1}.jpg`} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', textDecoration: 'none' }}>Baixar</a>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {ev.videoUrl && (
+                                    <div style={{ padding: '0.5rem', borderRadius: '6px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
+                                      <video src={ev.videoUrl} controls playsInline style={{ width: '100%', maxHeight: '150px', borderRadius: '4px', backgroundColor: '#000' }} />
+                                      <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.35rem', fontSize: '0.75rem' }}>
+                                        <a href={ev.videoUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                          <ExternalLink size={12} /> Ver
+                                        </a>
+                                        <a href={ev.videoUrl} download={`copa_${k}.mp4`} target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                          <Download size={12} /> Baixar
+                                        </a>
+                                      </div>
+                                    </div>
+                                  )}
+                                  {ev.observation && (
+                                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                                      {ev.observation}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       );
                     }
 
-                    if (selectedItem.photo) {
+                    if (selectedItem.photo || selectedItem.videoUrl) {
                       return (
                         <div style={{ marginTop: '1.25rem' }}>
-                          <h5 style={{ fontSize: '0.85rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.5rem' }}>Evidência Fotográfica de EPI</h5>
-                          <img 
-                            src={selectedItem.photo} 
-                            alt="Evidência Fotográfica EPI" 
-                            style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '8px', border: '1px solid #cbd5e1', cursor: 'pointer' }}
-                            onClick={() => window.open(selectedItem.photo, '_blank')}
-                            title="Clique para ampliar"
-                          />
+                          {selectedItem.photo && (
+                            <img 
+                              src={selectedItem.photo} 
+                              alt="Evidência Copa" 
+                              style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '8px', border: '1px solid #cbd5e1', cursor: 'pointer' }}
+                              onClick={() => window.open(selectedItem.photo, '_blank')}
+                            />
+                          )}
+                          {selectedItem.videoUrl && (
+                            <div style={{ marginTop: '0.75rem', padding: '0.6rem', borderRadius: '8px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
+                              <video src={selectedItem.videoUrl} controls playsInline style={{ maxWidth: '100%', maxHeight: '220px', borderRadius: '6px', backgroundColor: '#000' }} />
+                              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.4rem', fontSize: '0.78rem' }}>
+                                <a href={selectedItem.videoUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none' }}>Ver vídeo</a>
+                                <a href={selectedItem.videoUrl} download target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none' }}>Baixar vídeo</a>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     }
@@ -1284,55 +1419,90 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
                     </div>
                   )}
 
-                  {/* Evidências Fotográficas por Item de Resíduos */}
+                  {/* Evidências (até 5 fotos + vídeo) por Item de Resíduos */}
                   {(() => {
-                    const ncItemsWithPhotos = (selectedItem.items || []).filter(it => it.status === 'NC' && it.photo);
+                    const ncItemsWithEvidence = (selectedItem.items || []).filter(
+                      it => it.status === 'NC' && (normalizeEvidencePhotos(it).length > 0 || it.videoUrl)
+                    );
 
-                    if (ncItemsWithPhotos.length > 0) {
+                    if (ncItemsWithEvidence.length > 0) {
                       return (
                         <div style={{ marginBottom: '1.25rem' }}>
                           <h5 style={{ fontSize: '0.85rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.75rem' }}>
-                            Evidências Fotográficas por Item Reprovado:
+                            Evidências por Item Reprovado:
                           </h5>
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '1rem' }}>
-                            {ncItemsWithPhotos.map(it => (
-                              <div key={it.id || it.label} style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc' }}>
-                                <strong style={{ fontSize: '0.8rem', color: '#b91c1c', display: 'block', marginBottom: '0.5rem' }}>
-                                  ❌ {it.label}
-                                </strong>
-                                <img 
-                                  src={it.photo} 
-                                  alt={it.label} 
-                                  style={{ width: '100%', height: '140px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #e2e8f0', cursor: 'pointer' }}
-                                  onClick={() => window.open(it.photo, '_blank')}
-                                  title="Clique para ampliar em tela cheia"
-                                />
-                                <span style={{ display: 'block', fontSize: '0.72rem', color: '#64748b', marginTop: '0.35rem' }}>
-                                  {it.photoSize ? `${Math.round(it.photoSize / 1024)} KB` : 'Foto tablet'} (clique para ampliar)
-                                </span>
-                              </div>
-                            ))}
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: '1rem' }}>
+                            {ncItemsWithEvidence.map(it => {
+                              const itPhotos = normalizeEvidencePhotos(it);
+                              return (
+                                <div key={it.id || it.label} style={{ padding: '0.75rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                  <strong style={{ fontSize: '0.8rem', color: '#b91c1c' }}>
+                                    ❌ {it.label}
+                                  </strong>
+                                  {itPhotos.length > 0 && (
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(90px, 1fr))', gap: '0.4rem' }}>
+                                      {itPhotos.map((p, pIdx) => (
+                                        <div key={pIdx}>
+                                          <img
+                                            src={p.url}
+                                            alt={`${it.label} ${pIdx + 1}`}
+                                            style={{ width: '100%', height: '85px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #e2e8f0', cursor: 'pointer' }}
+                                            onClick={() => window.open(p.url, '_blank')}
+                                            title="Clique para ampliar"
+                                          />
+                                          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px', fontSize: '0.7rem' }}>
+                                            <a href={p.url} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', textDecoration: 'none' }}>Ver</a>
+                                            <a href={p.url} download={`residuo_${pIdx + 1}.jpg`} target="_blank" rel="noopener noreferrer" style={{ color: '#0284c7', textDecoration: 'none' }}>Baixar</a>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {it.videoUrl && (
+                                    <div style={{ padding: '0.5rem', borderRadius: '6px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
+                                      <video src={it.videoUrl} controls playsInline style={{ width: '100%', maxHeight: '150px', borderRadius: '4px', backgroundColor: '#000' }} />
+                                      <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.35rem', fontSize: '0.75rem' }}>
+                                        <a href={it.videoUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                          <ExternalLink size={12} /> Ver
+                                        </a>
+                                        <a href={it.videoUrl} download={`residuo_${it.id || 'video'}.mp4`} target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                          <Download size={12} /> Baixar
+                                        </a>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       );
                     }
 
-                    if (selectedItem.photo) {
+                    if (selectedItem.photo || selectedItem.videoUrl) {
                       return (
-                        <div style={{ marginBottom: '1.25rem' }}>
-                          <h5 style={{ fontSize: '0.85rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.5rem' }}>Evidência Fotográfica</h5>
-                          <div style={{ display: 'inline-block' }}>
-                            <img 
-                              src={selectedItem.photo} 
-                              alt="Evidência Fotográfica" 
-                              style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '8px', border: '1px solid #cbd5e1', cursor: 'pointer' }}
-                              onClick={() => window.open(selectedItem.photo, '_blank')}
-                              title="Clique para ampliar"
-                            />
-                            <span style={{ display: 'block', fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>
-                              Foto registrada no tablet durante a auditoria (clique para ampliar)
-                            </span>
-                          </div>
+                        <div style={{ marginBottom: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                          {selectedItem.photo && (
+                            <div>
+                              <h5 style={{ fontSize: '0.85rem', fontWeight: '700', color: '#0f172a', marginBottom: '0.5rem' }}>Evidência Fotográfica</h5>
+                              <img 
+                                src={selectedItem.photo} 
+                                alt="Evidência Fotográfica" 
+                                style={{ maxWidth: '100%', maxHeight: '240px', borderRadius: '8px', border: '1px solid #cbd5e1', cursor: 'pointer' }}
+                                onClick={() => window.open(selectedItem.photo, '_blank')}
+                                title="Clique para ampliar"
+                              />
+                            </div>
+                          )}
+                          {selectedItem.videoUrl && (
+                            <div style={{ padding: '0.6rem', borderRadius: '8px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
+                              <video src={selectedItem.videoUrl} controls playsInline style={{ maxWidth: '100%', maxHeight: '220px', borderRadius: '6px', backgroundColor: '#000' }} />
+                              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.4rem', fontSize: '0.78rem' }}>
+                                <a href={selectedItem.videoUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none' }}>Ver vídeo</a>
+                                <a href={selectedItem.videoUrl} download target="_blank" rel="noopener noreferrer" style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'none' }}>Baixar vídeo</a>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     }
@@ -1368,13 +1538,21 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
             </div>
 
             <div style={{ ...styles.modalFooter, gap: '0.75rem', alignItems: 'center' }}>
+              <button 
+                style={styles.btnPdfPrimary} 
+                onClick={() => handleGeneratePdf(selectedItem)}
+                disabled={generatingPdfId === selectedItem.id}
+                title="Gerar PDF com fotos e link do vídeo"
+              >
+                <FileText size={16} /> {generatingPdfId === selectedItem.id ? 'Gerando...' : 'PDF'}
+              </button>
               {(selectedItem.recordType === 'EPI' || selectedItem.recordType === 'COPA') && (
                 <button 
                   style={styles.btnPrintPrimary} 
                   onClick={() => handlePrintOfficialSheet(selectedItem)}
                   title="Imprimir Ficha Oficial"
                 >
-                  <Printer size={16} /> Imprimir Ficha
+                  <Printer size={16} /> Imprimir
                 </button>
               )}
               <button style={styles.btnSecondary} onClick={() => setSelectedItem(null)}>
@@ -1914,5 +2092,31 @@ const styles = {
     cursor: 'pointer',
     flex: 1,
     justifyContent: 'center'
+  },
+  pdfBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.3rem',
+    padding: '0.45rem 0.75rem',
+    backgroundColor: '#eff6ff',
+    color: '#1d4ed8',
+    borderRadius: '6px',
+    border: '1px solid #bfdbfe',
+    fontSize: '0.8rem',
+    fontWeight: '700',
+    cursor: 'pointer'
+  },
+  btnPdfPrimary: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.4rem',
+    padding: '0.55rem 1.05rem',
+    backgroundColor: '#1d4ed8',
+    color: '#ffffff',
+    borderRadius: '8px',
+    border: 'none',
+    fontSize: '0.85rem',
+    fontWeight: '700',
+    cursor: 'pointer'
   }
 };

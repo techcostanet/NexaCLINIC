@@ -22,9 +22,14 @@ function sanitizeForFirestore(obj) {
 function stripHeavyPhotosForCache(item, keepPhotos = false) {
   if (!item || typeof item !== 'object') return item;
   if (keepPhotos) return item;
+  const isHeavy = (v) => typeof v === 'string' && v.length > 2000;
+  const cleanPhotoArray = (arr) => Array.isArray(arr) ? arr.map(v => (isHeavy(v) ? '' : v)).filter(Boolean) : arr;
   const copy = { ...item };
-  if (typeof copy.photo === 'string' && copy.photo.length > 2000) {
+  if (isHeavy(copy.photo)) {
     copy.photo = '';
+  }
+  if (Array.isArray(copy.photos)) {
+    copy.photos = cleanPhotoArray(copy.photos);
   }
   if (copy.evaluations && typeof copy.evaluations === 'object') {
     const cleanEvals = {};
@@ -32,7 +37,8 @@ function stripHeavyPhotosForCache(item, keepPhotos = false) {
       if (ev && typeof ev === 'object') {
         cleanEvals[k] = {
           ...ev,
-          photo: (typeof ev.photo === 'string' && ev.photo.length > 2000) ? '' : ev.photo
+          photo: isHeavy(ev.photo) ? '' : ev.photo,
+          photos: cleanPhotoArray(ev.photos)
         };
       } else {
         cleanEvals[k] = ev;
@@ -42,8 +48,12 @@ function stripHeavyPhotosForCache(item, keepPhotos = false) {
   }
   if (Array.isArray(copy.items)) {
     copy.items = copy.items.map(it => (
-      it && typeof it === 'object' && typeof it.photo === 'string' && it.photo.length > 2000
-        ? { ...it, photo: '' }
+      it && typeof it === 'object'
+        ? {
+            ...it,
+            photo: isHeavy(it.photo) ? '' : it.photo,
+            photos: cleanPhotoArray(it.photos)
+          }
         : it
     ));
   }
@@ -177,19 +187,28 @@ export const saveEpiInspection = async (item) => {
             const ncEntries = Object.entries(item.evaluations || {}).filter(([_, ev]) => ev.status === 'NC');
             const ncItemsHtml = ncEntries.map(([k, ev]) => {
                 const label = EPI_LABELS[k] || k;
-                const photo = ev.photo || (ncEntries.length === 1 ? item.photo : null);
+                const photoList = Array.isArray(ev.photos) && ev.photos.length > 0
+                  ? ev.photos
+                  : (ev.photo ? [ev.photo] : (ncEntries.length === 1 && item.photo ? [item.photo] : []));
+                const photosHtml = photoList.map((pUrl, idx) => `
+                  <div style="margin-top: 6px;">
+                    <img src="${pUrl}" alt="${label} ${idx + 1}" style="max-width: 100%; max-height: 280px; border-radius: 6px; border: 1px solid #cbd5e1; display: block;" />
+                    ${pUrl.startsWith('http') ? `<a href="${pUrl}" target="_blank" style="font-size: 0.75rem; color: #0284c7;">Abrir / Baixar Foto ${idx + 1}</a>` : ''}
+                  </div>
+                `).join('');
+                const videoHtml = ev.videoUrl ? `
+                  <div style="margin-top: 8px; padding: 8px 10px; background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 6px;">
+                    <a href="${ev.videoUrl}" target="_blank" style="font-weight: 700; color: #6d28d9; text-decoration: none; font-size: 0.82rem;">🎬 Assistir / Baixar Vídeo da Evidência${ev.videoDuration ? ` (${ev.videoDuration}s)` : ''}</a>
+                  </div>
+                ` : '';
                 return `
                   <div style="margin-bottom: 14px; padding: 12px; background-color: #ffffff; border-radius: 8px; border: 1px solid #fca5a5;">
                     <div style="font-weight: 700; color: #b91c1c; font-size: 0.9rem; margin-bottom: 4px;">
                       ❌ ${label}
                     </div>
                     ${ev.observation ? `<div style="font-size: 0.85rem; color: #7f1d1d; margin-bottom: 8px;"><strong>Obs:</strong> ${ev.observation}</div>` : ''}
-                    ${photo ? `
-                      <div style="margin-top: 8px;">
-                        <strong style="color: #475569; font-size: 0.75rem; display: block; margin-bottom: 4px;">Evidência Fotográfica do Item:</strong>
-                        <img src="${photo}" alt="${label}" style="max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid #cbd5e1; display: block;" />
-                      </div>
-                    ` : ''}
+                    ${photosHtml}
+                    ${videoHtml}
                   </div>
                 `;
             }).join('');
@@ -857,19 +876,29 @@ export const saveWasteInspection = async (item) => {
                 }));
             }
 
-            const ncItemsHtml = ncWasteList.map(it => `
-              <div style="margin-bottom: 14px; padding: 12px; background-color: #ffffff; border-radius: 8px; border: 1px solid #fca5a5;">
-                <div style="font-weight: 700; color: #b91c1c; font-size: 0.9rem; margin-bottom: 6px;">
-                  ❌ ${it.label}
+            const ncItemsHtml = ncWasteList.map(it => {
+              const photoList = Array.isArray(it.photos) && it.photos.length > 0 ? it.photos : (it.photo ? [it.photo] : []);
+              const photosHtml = photoList.map((pUrl, idx) => `
+                <div style="margin-top: 6px;">
+                  <img src="${pUrl}" alt="${it.label} ${idx + 1}" style="max-width: 100%; max-height: 280px; border-radius: 6px; border: 1px solid #cbd5e1; display: block;" />
+                  ${pUrl.startsWith('http') ? `<a href="${pUrl}" target="_blank" style="font-size: 0.75rem; color: #0284c7;">Abrir / Baixar Foto ${idx + 1}</a>` : ''}
                 </div>
-                ${it.photo ? `
-                  <div style="margin-top: 8px;">
-                    <strong style="color: #475569; font-size: 0.75rem; display: block; margin-bottom: 4px;">Evidência Fotográfica do Item:</strong>
-                    <img src="${it.photo}" alt="${it.label}" style="max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid #cbd5e1; display: block;" />
+              `).join('');
+              const videoHtml = it.videoUrl ? `
+                <div style="margin-top: 8px; padding: 8px 10px; background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 6px;">
+                  <a href="${it.videoUrl}" target="_blank" style="font-weight: 700; color: #6d28d9; text-decoration: none; font-size: 0.82rem;">🎬 Assistir / Baixar Vídeo da Evidência${it.videoDuration ? ` (${it.videoDuration}s)` : ''}</a>
+                </div>
+              ` : '';
+              return `
+                <div style="margin-bottom: 14px; padding: 12px; background-color: #ffffff; border-radius: 8px; border: 1px solid #fca5a5;">
+                  <div style="font-weight: 700; color: #b91c1c; font-size: 0.9rem; margin-bottom: 6px;">
+                    ❌ ${it.label}
                   </div>
-                ` : ''}
-              </div>
-            `).join('');
+                  ${photosHtml}
+                  ${videoHtml}
+                </div>
+              `;
+            }).join('');
 
             const devsSummary = ncWasteList.map(it => `• ${it.label}`).join('<br>') || (item.deviations || []).map(d => `• ${d}`).join('<br>');
 

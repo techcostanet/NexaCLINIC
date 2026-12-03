@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { dbService } from '../../firebase';
 import { Save, CheckCircle2, AlertTriangle, LayoutGrid, Table, Coffee, CheckCheck } from 'lucide-react';
 import SignaturePad from './SignaturePad';
+import NonConformityEvidenceBox, { normalizeEvidencePhotos } from './NonConformityEvidenceBox';
 
 const SHIFTS = [
   '1º Turno (Manhã)',
@@ -30,7 +31,7 @@ export default function DailyCopaChecklist({ onSuccess }) {
     signature: '',
     evaluations: ITEMS.reduce((acc, item) => ({
       ...acc,
-      [item.id]: { status: 'C', observation: '' }
+      [item.id]: { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
     }), {})
   });
 
@@ -52,13 +53,32 @@ export default function DailyCopaChecklist({ onSuccess }) {
   };
 
   const handleEvaluationChange = (itemId, field, value) => {
+    setFormData(prev => {
+      const currentItem = prev.evaluations[itemId] || { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
+      const isStatusChange = field === 'status';
+      const isNowNotNC = isStatusChange && value !== 'NC';
+      return {
+        ...prev,
+        evaluations: {
+          ...prev.evaluations,
+          [itemId]: {
+            ...currentItem,
+            [field]: value,
+            ...(isNowNotNC ? { photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 } : {})
+          }
+        }
+      };
+    });
+  };
+
+  const handleItemEvidenceChange = (itemId, evidencePayload) => {
     setFormData(prev => ({
       ...prev,
       evaluations: {
         ...prev.evaluations,
         [itemId]: {
           ...prev.evaluations[itemId],
-          [field]: value
+          ...evidencePayload
         }
       }
     }));
@@ -70,10 +90,12 @@ export default function DailyCopaChecklist({ onSuccess }) {
       ...prev,
       evaluations: ITEMS.reduce((acc, item) => ({
         ...acc,
-        [item.id]: { ...prev.evaluations[item.id], status: 'C' }
+        [item.id]: { ...prev.evaluations[item.id], status: 'C', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
       }), {})
     }));
   };
+
+  const hasItemEvidence = (ev) => normalizeEvidencePhotos(ev).length > 0 || !!ev?.videoUrl;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -81,11 +103,31 @@ export default function DailyCopaChecklist({ onSuccess }) {
       setMessage('Erro: informe ao menos um responsável (Nutricionista ou Técnico).');
       return;
     }
+
+    const unphotographedNCs = ITEMS.filter(item => {
+      const ev = formData.evaluations[item.id];
+      return ev?.status === 'NC' && !hasItemEvidence(ev);
+    });
+
+    if (unphotographedNCs.length > 0) {
+      const names = unphotographedNCs.map(it => `"${it.label}"`).join(', ');
+      setMessage(`Erro: evidência obrigatória pendente nos itens não conformes: ${names}. Anexe ao menos 1 foto (até 5) ou 1 vídeo (até 15s).`);
+      return;
+    }
+
     setLoading(true);
     setMessage('');
     try {
+      const ncEvalValues = Object.values(formData.evaluations || {}).filter(ev => ev.status === 'NC');
+      const allNcPhotos = ncEvalValues.flatMap(ev => normalizeEvidencePhotos(ev).map(p => p.url));
+      const firstNcPhoto = allNcPhotos[0] || '';
+      const firstNcVideo = ncEvalValues.find(ev => ev.videoUrl)?.videoUrl || '';
+
       await dbService.saveCopaInspection({
         ...formData,
+        photo: firstNcPhoto,
+        photos: allNcPhotos.slice(0, 5),
+        videoUrl: firstNcVideo,
         createdAt: new Date().toISOString()
       });
       setMessage('Checklist da Copa salvo com sucesso!');
@@ -99,7 +141,7 @@ export default function DailyCopaChecklist({ onSuccess }) {
         signature: '',
         evaluations: ITEMS.reduce((acc, item) => ({
           ...acc,
-          [item.id]: { status: 'C', observation: '' }
+          [item.id]: { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
         }), {})
       });
       if (onSuccess) onSuccess();
@@ -301,6 +343,19 @@ export default function DailyCopaChecklist({ onSuccess }) {
                       style={styles.inputObservation}
                     />
                   </div>
+
+                  {isNC && (
+                    <NonConformityEvidenceBox
+                      photos={evalData.photos}
+                      photo={evalData.photo}
+                      photoSize={evalData.photoSize}
+                      videoUrl={evalData.videoUrl}
+                      videoDuration={evalData.videoDuration}
+                      videoSize={evalData.videoSize}
+                      inspectionType="copa"
+                      onChange={(payload) => handleItemEvidenceChange(item.id, payload)}
+                    />
+                  )}
                 </div>
               );
             })}
@@ -359,13 +414,28 @@ export default function DailyCopaChecklist({ onSuccess }) {
                       </div>
                     </td>
                     <td style={styles.td}>
-                      <input 
-                        type="text" 
-                        value={formData.evaluations[item.id].observation}
-                        onChange={(e) => handleEvaluationChange(item.id, 'observation', e.target.value)}
-                        placeholder="Observações..."
-                        style={styles.input}
-                      />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        <input 
+                          type="text" 
+                          value={formData.evaluations[item.id].observation}
+                          onChange={(e) => handleEvaluationChange(item.id, 'observation', e.target.value)}
+                          placeholder="Observações..."
+                          style={styles.input}
+                        />
+                        {formData.evaluations[item.id].status === 'NC' && (
+                          <NonConformityEvidenceBox
+                            photos={formData.evaluations[item.id].photos}
+                            photo={formData.evaluations[item.id].photo}
+                            photoSize={formData.evaluations[item.id].photoSize}
+                            videoUrl={formData.evaluations[item.id].videoUrl}
+                            videoDuration={formData.evaluations[item.id].videoDuration}
+                            videoSize={formData.evaluations[item.id].videoSize}
+                            inspectionType="copa"
+                            compact
+                            onChange={(payload) => handleItemEvidenceChange(item.id, payload)}
+                          />
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

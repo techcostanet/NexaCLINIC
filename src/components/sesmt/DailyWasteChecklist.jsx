@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { dbService } from '../../firebase';
 import { 
   Save, 
@@ -9,16 +9,12 @@ import {
   AlertOctagon, 
   Send, 
   Check, 
-  Camera, 
-  Paperclip, 
-  X, 
   Mail, 
-  RotateCcw,
-  Loader2
+  RotateCcw
 } from 'lucide-react';
 import SignaturePad from './SignaturePad';
+import NonConformityEvidenceBox, { normalizeEvidencePhotos } from './NonConformityEvidenceBox';
 import { SESMT_SECTORS, getSectorDefaultEmails } from '../../data/sesmtConstants';
-import { compressImage } from '../../utils/imageCompressor';
 
 const SECTORS = SESMT_SECTORS;
 
@@ -58,13 +54,8 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
   });
 
   const [loading, setLoading] = useState(false);
-  const [compressing, setCompressing] = useState(false);
-  const [activePhotoItemId, setActivePhotoItemId] = useState(null);
   const [message, setMessage] = useState('');
   const [emailFallbackUrl, setEmailFallbackUrl] = useState('');
-
-  const cameraInputRef = useRef(null);
-  const fileInputRef = useRef(null);
 
   // Calcula estatística do setor selecionado no mês da data atual (SM-015)
   const currentMonth = (formData.date || '').substring(0, 7);
@@ -141,60 +132,20 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
     }));
   };
 
-  const triggerCamera = (itemId) => {
-    setActivePhotoItemId(itemId);
-    setTimeout(() => {
-      if (cameraInputRef.current) cameraInputRef.current.click();
-    }, 50);
-  };
-
-  const triggerGallery = (itemId) => {
-    setActivePhotoItemId(itemId);
-    setTimeout(() => {
-      if (fileInputRef.current) fileInputRef.current.click();
-    }, 50);
-  };
-
-  // Captura e compressão de foto atrelada a cada item não conforme
-  const handlePhotoUpload = async (e) => {
-    const file = e.target.files?.[0];
-    const targetItemId = activePhotoItemId;
-    if (!file || !targetItemId) return;
-
-    setCompressing(true);
-    setMessage('');
-    try {
-      const compressed = await compressImage(file, 1280, 1280, 0.75);
-      setFormData(prev => ({
-        ...prev,
-        itemPhotos: {
-          ...prev.itemPhotos,
-          [targetItemId]: {
-            photo: compressed.dataUrl,
-            photoSize: compressed.sizeBytes
-          }
+  const handleItemEvidenceChange = (itemId, evidencePayload) => {
+    setFormData(prev => ({
+      ...prev,
+      itemPhotos: {
+        ...prev.itemPhotos,
+        [itemId]: {
+          ...prev.itemPhotos[itemId],
+          ...evidencePayload
         }
-      }));
-    } catch (err) {
-      console.error('Erro ao processar imagem:', err);
-      setMessage('Falha ao processar a foto. Tente novamente.');
-    } finally {
-      setCompressing(false);
-      if (cameraInputRef.current) cameraInputRef.current.value = '';
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
+      }
+    }));
   };
 
-  const handleRemoveItemPhoto = (itemId) => {
-    setFormData(prev => {
-      const updatedPhotos = { ...prev.itemPhotos };
-      delete updatedPhotos[itemId];
-      return {
-        ...prev,
-        itemPhotos: updatedPhotos
-      };
-    });
-  };
+  const hasItemEvidence = (entry) => normalizeEvidencePhotos(entry).length > 0 || !!entry?.videoUrl;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -203,7 +154,7 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
       return;
     }
 
-    // Regra Obrigatória: Foto comprovatória exigida para CADA item de Não Conformidade
+    // Regra Obrigatória: Ao menos 1 foto (até 5) OU 1 vídeo (até 15s) para CADA item de Não Conformidade
     if (formData.status === 'NAO_CONFORME' || formData.deviations.length > 0) {
       if (formData.deviations.length === 0) {
         setMessage('Selecione ao menos um item reprovado para registrar a Não Conformidade.');
@@ -211,12 +162,12 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
       }
 
       const missingPhotos = WASTE_ITEMS.filter(it => 
-        formData.deviations.includes(it.label) && (!formData.itemPhotos?.[it.id]?.photo)
+        formData.deviations.includes(it.label) && !hasItemEvidence(formData.itemPhotos?.[it.id])
       );
 
       if (missingPhotos.length > 0) {
         const itemNames = missingPhotos.map(it => `"${it.label}"`).join(', ');
-        setMessage(`Foto pendente nos itens não conformes: ${itemNames}. Anexe uma foto para cada desvio antes de salvar.`);
+        setMessage(`Evidência pendente nos itens não conformes: ${itemNames}. Anexe ao menos 1 foto (até 5) ou 1 vídeo (até 15s) para cada desvio antes de salvar.`);
         return;
       }
     }
@@ -224,26 +175,35 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
     setLoading(true);
     setMessage('');
     try {
-      // Mapeia os itens avaliados com as fotos específicas de cada um
+      // Mapeia os itens avaliados com as fotos (até 5) e vídeo (até 15s) específicos de cada um
       const itemsData = WASTE_ITEMS.map(it => {
         const isNC = formData.deviations.includes(it.label);
         const pData = formData.itemPhotos?.[it.id];
+        const normPhotos = isNC ? normalizeEvidencePhotos(pData) : [];
         return {
           id: it.id,
           label: it.label,
           status: isNC ? 'NC' : 'C',
-          photo: isNC ? (pData?.photo || '') : '',
-          photoSize: isNC ? (pData?.photoSize || 0) : 0
+          photo: normPhotos[0]?.url || '',
+          photoSize: normPhotos[0]?.sizeBytes || 0,
+          photos: normPhotos.map(p => p.url),
+          photoSizes: normPhotos.map(p => p.sizeBytes || 0),
+          videoUrl: isNC ? (pData?.videoUrl || '') : '',
+          videoDuration: isNC ? (pData?.videoDuration || 0) : 0,
+          videoSize: isNC ? (pData?.videoSize || 0) : 0
         };
       });
 
-      // Foto principal (primeira encontrada) para compatibilidade com visualizadores legados
-      const firstPhoto = Object.values(formData.itemPhotos || {}).find(p => p?.photo)?.photo || '';
+      const allPhotos = itemsData.flatMap(it => it.photos || []);
+      const firstPhoto = allPhotos[0] || '';
+      const firstVideo = itemsData.find(it => it.videoUrl)?.videoUrl || '';
 
       const res = await dbService.saveWasteInspection({
         ...formData,
         items: itemsData,
         photo: firstPhoto,
+        photos: allPhotos.slice(0, 5),
+        videoUrl: firstVideo,
         unitId: 'betim'
       });
 
@@ -469,7 +429,7 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
               {formData.status === 'NAO_CONFORME' ? 'Desvios Identificados (Selecione)' : 'Requisitos Inspecionados'}
             </label>
             {formData.status === 'NAO_CONFORME' && (
-              <span style={styles.subtextWarning}>Marque os itens reprovados. Cada item reprovado exige sua foto.</span>
+              <span style={styles.subtextWarning}>Marque os itens reprovados. Cada item exige ao menos 1 foto (até 5) ou 1 vídeo (até 15s).</span>
             )}
           </div>
 
@@ -477,7 +437,7 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
             {WASTE_ITEMS.map((item) => {
               const isChecked = formData.deviations.includes(item.label);
               const itemPhotoData = formData.itemPhotos?.[item.id];
-              const hasPhoto = !!itemPhotoData?.photo;
+              const hasEvidence = hasItemEvidence(itemPhotoData);
 
               return (
                 <div 
@@ -517,81 +477,26 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
                     {isChecked && (
                       <span style={{
                         ...styles.badgeItemStatus,
-                        backgroundColor: hasPhoto ? '#dcfce7' : '#fee2e2',
-                        color: hasPhoto ? '#15803d' : '#b91c1c'
+                        backgroundColor: hasEvidence ? '#dcfce7' : '#fee2e2',
+                        color: hasEvidence ? '#15803d' : '#b91c1c'
                       }}>
-                        {hasPhoto ? '✓ Foto Anexada' : '⚠️ Foto Obrigatória'}
+                        {hasEvidence ? '✓ Evidência OK' : '⚠️ Evidência Obrigatória'}
                       </span>
                     )}
                   </div>
 
-                  {/* Bloco de Foto Específico deste Item Não Conforme */}
+                  {/* Bloco de Evidências (até 5 fotos + vídeo até 15s) deste Item Não Conforme */}
                   {isChecked && (
-                    <div style={styles.itemPhotoCard}>
-                      <div style={styles.itemPhotoHeader}>
-                        <span style={styles.itemPhotoTitle}>
-                          Evidência Fotográfica do Desvio:
-                        </span>
-                        <div style={styles.iconButtonsGroup}>
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); triggerCamera(item.id); }}
-                            disabled={compressing}
-                            style={styles.iconActionBtn}
-                            title="Tirar foto deste desvio com a câmera do tablet"
-                          >
-                            <Camera size={20} color="#059669" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => { e.stopPropagation(); triggerGallery(item.id); }}
-                            disabled={compressing}
-                            style={styles.iconActionBtn}
-                            title="Anexar foto deste desvio da galeria"
-                          >
-                            <Paperclip size={20} color="#0284c7" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {compressing && activePhotoItemId === item.id && (
-                        <div style={styles.compressingBox}>
-                          <Loader2 size={16} className="animate-spin" color="#059669" />
-                          <span>Otimizando imagem para alta velocidade...</span>
-                        </div>
-                      )}
-
-                      {hasPhoto ? (
-                        <div style={styles.photoPreviewCard}>
-                          <div style={styles.photoWrapper}>
-                            <img 
-                              src={itemPhotoData.photo} 
-                              alt={item.label} 
-                              style={styles.photoImg} 
-                            />
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); handleRemoveItemPhoto(item.id); }}
-                              style={styles.photoRemoveBtn}
-                              title="Excluir foto deste item"
-                            >
-                              <X size={14} color="#ffffff" />
-                            </button>
-                          </div>
-                          <div style={styles.photoMeta}>
-                            <span style={styles.photoBadgeSuccess}>✓ Evidência Registrada</span>
-                            <span style={styles.photoSizeText}>
-                              Tamanho: {Math.round((itemPhotoData.photoSize || 0) / 1024)} KB
-                            </span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div style={styles.photoRequiredAlert}>
-                          <AlertTriangle size={16} color="#dc2626" />
-                          <span>Foto comprobatória deste item pendente. Clique na <strong>Câmera</strong> ou no <strong>Anexo</strong> para cumprir o requisito.</span>
-                        </div>
-                      )}
-                    </div>
+                    <NonConformityEvidenceBox
+                      photos={itemPhotoData?.photos}
+                      photo={itemPhotoData?.photo}
+                      photoSize={itemPhotoData?.photoSize}
+                      videoUrl={itemPhotoData?.videoUrl}
+                      videoDuration={itemPhotoData?.videoDuration}
+                      videoSize={itemPhotoData?.videoSize}
+                      inspectionType="waste"
+                      onChange={(payload) => handleItemEvidenceChange(item.id, payload)}
+                    />
                   )}
                 </div>
               );

@@ -3268,8 +3268,16 @@ export const MODULE_GUIDES = {
         desc: 'Cadastro e controle de extintores e hidrantes com alertas de validade de carga, recarga e teste hidrostático de 5 anos.'
       },
       {
+        title: 'Evidências de Não Conformidade: Até 5 Fotos e Vídeo de 15s (Tablet)',
+        desc: 'Ao marcar um item como Não Conforme em EPI, Copa ou Resíduos, o sistema exige ao menos 1 evidência — podendo anexar até 5 fotos (comprimidas automaticamente no navegador) e/ou gravar/enviar 1 vídeo de até 15 segundos com link direto para visualizar e baixar.'
+      },
+      {
+        title: 'Geração de PDF Individual em Todo o Histórico',
+        desc: 'Todos os tipos de inspeção no Histórico do SESMT (EPI, Copa, Resíduos, Extintores e Hidrantes) possuem botão direto para gerar arquivo PDF completo contendo os dados, imagens das evidências e link clicável do vídeo para visualização ou download.'
+      },
+      {
         title: 'Histórico Centralizado e Auditoria',
-        desc: 'Consulta completa de inspeções com filtros por tipo (EPI, Copa, Resíduos, Extintores, Hidrantes), período, setor e turno, visualização de detalhes e histórico de assinaturas colhidas.'
+        desc: 'Consulta completa de inspeções com filtros por tipo (EPI, Copa, Resíduos, Extintores, Hidrantes), período, setor e turno, visualização de detalhes, player de vídeo e histórico de assinaturas colhidas.'
       }
     ],
     tutorial: [
@@ -3279,7 +3287,7 @@ export const MODULE_GUIDES = {
           'Acesse o módulo SESMT e clique na aba "Resíduos" (ou no botão "+ Vistoria" no card de descarte).',
           'Selecione a data, horário, turno e o setor auditado (D.P, Salão 1, Salão 2, Salão 3 ou outro setor).',
           'Avalie os 6 itens regulamentares (saco branco, pedal da lixeira, limite 2/3, rótulo biológico, ausência de perfurocortante indevido e uso de EPI) como Conforme (C) ou Não Conforme (NC).',
-          'Se houver desvios, descreva a observação. O sistema automaticamente emitirá um aviso no Mural da Assistência (.ASSIST) para o setor.',
+          'Se houver desvios, descreva a observação e anexe ao menos 1 foto (até 5) ou 1 vídeo de até 15 segundos para cada item reprovado. O sistema automaticamente emitirá um aviso no Mural da Assistência (.ASSIST) e enviará alertas com os links das evidências.',
           'Preencha o responsável técnico, colha a assinatura digital touch e clique em "Salvar". Os indicadores do BI do mês serão recalculados imediatamente.'
         ]
       },

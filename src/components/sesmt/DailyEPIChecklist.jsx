@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { dbService } from '../../firebase';
 import { 
   Save, 
@@ -8,16 +8,12 @@ import {
   Table, 
   ShieldCheck, 
   CheckCheck,
-  Camera,
-  Paperclip,
-  X,
   Mail,
-  RotateCcw,
-  Loader2
+  RotateCcw
 } from 'lucide-react';
 import SignaturePad from './SignaturePad';
+import NonConformityEvidenceBox, { normalizeEvidencePhotos } from './NonConformityEvidenceBox';
 import { SESMT_SECTORS, getSectorDefaultEmails } from '../../data/sesmtConstants';
-import { compressImage } from '../../utils/imageCompressor';
 
 const SECTORS = SESMT_SECTORS;
 
@@ -56,19 +52,14 @@ export default function DailyEPIChecklist({ onSuccess }) {
     sendEmailAlert: true,
     evaluations: ITEMS.reduce((acc, item) => ({
       ...acc,
-      [item.id]: { status: 'C', observation: '', photo: '', photoSize: 0 }
+      [item.id]: { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
     }), {})
   });
 
   const [loading, setLoading] = useState(false);
-  const [compressing, setCompressing] = useState(false);
-  const [activePhotoItemId, setActivePhotoItemId] = useState(null);
   const [message, setMessage] = useState('');
   const [emailFallbackUrl, setEmailFallbackUrl] = useState('');
   const [viewMode, setViewMode] = useState('cards');
-
-  const cameraInputRef = useRef(null);
-  const fileInputRef = useRef(null);
 
   useEffect(() => {
     if (window.innerWidth >= 1024) {
@@ -95,7 +86,7 @@ export default function DailyEPIChecklist({ onSuccess }) {
 
   const handleEvaluationChange = (itemId, field, value) => {
     setFormData(prev => {
-      const currentItem = prev.evaluations[itemId] || { status: 'C', observation: '', photo: '', photoSize: 0 };
+      const currentItem = prev.evaluations[itemId] || { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
       const isStatusChange = field === 'status';
       const isNowNotNC = isStatusChange && value !== 'NC';
 
@@ -106,12 +97,25 @@ export default function DailyEPIChecklist({ onSuccess }) {
           [itemId]: {
             ...currentItem,
             [field]: value,
-            // Se mudou de NC para Conforme ou NA, remove foto
-            ...(isNowNotNC ? { photo: '', photoSize: 0 } : {})
+            // Se mudou de NC para Conforme ou NA, limpa evidências
+            ...(isNowNotNC ? { photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 } : {})
           }
         }
       };
     });
+  };
+
+  const handleItemEvidenceChange = (itemId, evidencePayload) => {
+    setFormData(prev => ({
+      ...prev,
+      evaluations: {
+        ...prev.evaluations,
+        [itemId]: {
+          ...prev.evaluations[itemId],
+          ...evidencePayload
+        }
+      }
+    }));
   };
 
   // Marcar todos os itens como Conforme
@@ -120,7 +124,7 @@ export default function DailyEPIChecklist({ onSuccess }) {
       ...prev,
       evaluations: ITEMS.reduce((acc, item) => ({
         ...acc,
-        [item.id]: { ...prev.evaluations[item.id], status: 'C', photo: '', photoSize: 0 }
+        [item.id]: { ...prev.evaluations[item.id], status: 'C', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
       }), {})
     }));
   };
@@ -134,81 +138,25 @@ export default function DailyEPIChecklist({ onSuccess }) {
     }));
   };
 
-  const triggerCamera = (itemId) => {
-    setActivePhotoItemId(itemId);
-    setTimeout(() => {
-      if (cameraInputRef.current) cameraInputRef.current.click();
-    }, 50);
-  };
-
-  const triggerGallery = (itemId) => {
-    setActivePhotoItemId(itemId);
-    setTimeout(() => {
-      if (fileInputRef.current) fileInputRef.current.click();
-    }, 50);
-  };
-
-  const handlePhotoUpload = async (e) => {
-    const file = e.target.files?.[0];
-    const targetItemId = activePhotoItemId;
-    if (!file || !targetItemId) return;
-
-    setCompressing(true);
-    setMessage('');
-    try {
-      const compressed = await compressImage(file, 1280, 1280, 0.75);
-      setFormData(prev => ({
-        ...prev,
-        evaluations: {
-          ...prev.evaluations,
-          [targetItemId]: {
-            ...prev.evaluations[targetItemId],
-            photo: compressed.dataUrl,
-            photoSize: compressed.sizeBytes
-          }
-        }
-      }));
-    } catch (err) {
-      console.error('Erro ao processar imagem de EPI:', err);
-      setMessage('Falha ao processar a foto. Tente novamente.');
-    } finally {
-      setCompressing(false);
-      if (cameraInputRef.current) cameraInputRef.current.value = '';
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
-
-  const handleRemoveItemPhoto = (itemId) => {
-    setFormData(prev => ({
-      ...prev,
-      evaluations: {
-        ...prev.evaluations,
-        [itemId]: {
-          ...prev.evaluations[itemId],
-          photo: '',
-          photoSize: 0
-        }
-      }
-    }));
-  };
-
   let totalNC = 0;
   Object.values(formData.evaluations || {}).forEach(ev => {
     if (ev.status === 'NC') totalNC++;
   });
 
+  const hasItemEvidence = (ev) => normalizeEvidencePhotos(ev).length > 0 || !!ev?.videoUrl;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Validação obrigatória: Foto para CADA item marcado como Não Conforme
+    // Validação obrigatória: Ao menos 1 foto (até 5) OU 1 vídeo (até 15s) para CADA item Não Conforme
     const unphotographedNCs = ITEMS.filter(item => {
       const ev = formData.evaluations[item.id];
-      return ev?.status === 'NC' && !ev?.photo;
+      return ev?.status === 'NC' && !hasItemEvidence(ev);
     });
 
     if (unphotographedNCs.length > 0) {
       const names = unphotographedNCs.map(it => `"${it.label}"`).join(', ');
-      setMessage(`Foto pendente nos seguintes itens não conformes: ${names}. É obrigatório anexar foto para cada item reprovado.`);
+      setMessage(`Evidência pendente nos seguintes itens não conformes: ${names}. É obrigatório anexar ao menos 1 foto (até 5) ou 1 vídeo (até 15s) para cada item reprovado.`);
       return;
     }
 
@@ -216,11 +164,16 @@ export default function DailyEPIChecklist({ onSuccess }) {
     setMessage('');
     setEmailFallbackUrl('');
     try {
-      const firstNcPhoto = Object.values(formData.evaluations || {}).find(ev => ev.status === 'NC' && ev.photo)?.photo || '';
+      const ncEvalValues = Object.values(formData.evaluations || {}).filter(ev => ev.status === 'NC');
+      const allNcPhotos = ncEvalValues.flatMap(ev => normalizeEvidencePhotos(ev).map(p => p.url));
+      const firstNcPhoto = allNcPhotos[0] || '';
+      const firstNcVideo = ncEvalValues.find(ev => ev.videoUrl)?.videoUrl || '';
 
       const res = await dbService.saveEpiInspection({
         ...formData,
         photo: firstNcPhoto, // compatibilidade com históricos legados
+        photos: allNcPhotos.slice(0, 5),
+        videoUrl: firstNcVideo,
         createdAt: new Date().toISOString()
       });
       
@@ -252,7 +205,7 @@ export default function DailyEPIChecklist({ onSuccess }) {
         signature: '',
         evaluations: ITEMS.reduce((acc, item) => ({
           ...acc,
-          [item.id]: { status: 'C', observation: '', photo: '', photoSize: 0 }
+          [item.id]: { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
         }), {})
       }));
 
@@ -425,11 +378,11 @@ export default function DailyEPIChecklist({ onSuccess }) {
         {viewMode === 'cards' && (
           <div style={styles.cardsGrid}>
             {ITEMS.map(item => {
-              const evalData = formData.evaluations[item.id] || { status: 'C', observation: '', photo: '', photoSize: 0 };
+              const evalData = formData.evaluations[item.id] || { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
               const isC = evalData.status === 'C';
               const isNC = evalData.status === 'NC';
               const isNA = evalData.status === 'NA';
-              const hasPhoto = !!evalData.photo;
+              const hasEvidence = hasItemEvidence(evalData);
 
               return (
                 <div 
@@ -447,7 +400,7 @@ export default function DailyEPIChecklist({ onSuccess }) {
                       backgroundColor: isC ? '#dcfce7' : isNC ? '#fee2e2' : '#f1f5f9',
                       color: isC ? '#15803d' : isNC ? '#b91c1c' : '#475569'
                     }}>
-                      {isC ? 'Conforme' : isNC ? (hasPhoto ? 'NC (Foto Anexada)' : 'NC (Foto Pendente)') : 'Não Avaliado'}
+                      {isC ? 'Conforme' : isNC ? (hasEvidence ? 'NC (Evidência OK)' : 'NC (Evidência Pendente)') : 'Não Avaliado'}
                     </span>
                   </div>
 
@@ -496,69 +449,18 @@ export default function DailyEPIChecklist({ onSuccess }) {
                     />
                   </div>
 
-                  {/* Bloco de Foto Específico deste Item de EPI quando Não Conforme */}
+                  {/* Bloco de Evidências (até 5 fotos + vídeo até 15s) para EPI Não Conforme */}
                   {isNC && (
-                    <div style={styles.itemPhotoCard}>
-                      <div style={styles.itemPhotoHeader}>
-                        <span style={styles.itemPhotoTitle}>
-                          Evidência Fotográfica do EPI:
-                        </span>
-                        <div style={styles.iconButtonsGroup}>
-                          <button
-                            type="button"
-                            onClick={() => triggerCamera(item.id)}
-                            disabled={compressing}
-                            style={styles.iconActionBtn}
-                            title="Tirar foto deste EPI com a câmera do tablet"
-                          >
-                            <Camera size={20} color="#0891b2" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => triggerGallery(item.id)}
-                            disabled={compressing}
-                            style={styles.iconActionBtn}
-                            title="Anexar foto deste EPI da galeria"
-                          >
-                            <Paperclip size={20} color="#0284c7" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {compressing && activePhotoItemId === item.id && (
-                        <div style={styles.compressingBox}>
-                          <Loader2 size={16} className="animate-spin" color="#0891b2" />
-                          <span>Otimizando imagem para alta velocidade...</span>
-                        </div>
-                      )}
-
-                      {hasPhoto ? (
-                        <div style={styles.photoPreviewCard}>
-                          <div style={styles.photoWrapper}>
-                            <img src={evalData.photo} alt={item.label} style={styles.photoImg} />
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveItemPhoto(item.id)}
-                              style={styles.photoRemoveBtn}
-                              title="Excluir foto deste item"
-                            >
-                              <X size={14} color="#ffffff" />
-                            </button>
-                          </div>
-                          <div style={styles.photoMeta}>
-                            <span style={styles.photoBadgeSuccess}>✓ Evidência Registrada</span>
-                            <span style={styles.photoSizeText}>
-                              Tamanho: {Math.round((evalData.photoSize || 0) / 1024)} KB
-                            </span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div style={styles.photoRequiredAlert}>
-                          <AlertTriangle size={15} color="#dc2626" />
-                          <span>Foto comprobatória deste item pendente. Clique na <strong>Câmera</strong> ou no <strong>Anexo</strong> para cumprir o requisito.</span>
-                        </div>
-                      )}
-                    </div>
+                    <NonConformityEvidenceBox
+                      photos={evalData.photos}
+                      photo={evalData.photo}
+                      photoSize={evalData.photoSize}
+                      videoUrl={evalData.videoUrl}
+                      videoDuration={evalData.videoDuration}
+                      videoSize={evalData.videoSize}
+                      inspectionType="epi"
+                      onChange={(payload) => handleItemEvidenceChange(item.id, payload)}
+                    />
                   )}
                 </div>
               );
@@ -579,9 +481,8 @@ export default function DailyEPIChecklist({ onSuccess }) {
               </thead>
               <tbody>
                 {ITEMS.map(item => {
-                  const evalData = formData.evaluations[item.id] || { status: 'C', observation: '', photo: '', photoSize: 0 };
+                  const evalData = formData.evaluations[item.id] || { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
                   const isNC = evalData.status === 'NC';
-                  const hasPhoto = !!evalData.photo;
 
                   return (
                     <tr key={item.id} style={{ ...styles.tr, backgroundColor: isNC ? '#fffaf0' : '#ffffff' }}>
@@ -632,50 +533,17 @@ export default function DailyEPIChecklist({ onSuccess }) {
                             style={styles.input}
                           />
                           {isNC && (
-                            <div style={styles.tablePhotoActions}>
-                              <div style={styles.iconButtonsGroup}>
-                                <button
-                                  type="button"
-                                  onClick={() => triggerCamera(item.id)}
-                                  disabled={compressing}
-                                  style={styles.iconActionBtnSm}
-                                  title="Tirar foto deste EPI com a câmera do tablet"
-                                >
-                                  <Camera size={16} color="#0891b2" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => triggerGallery(item.id)}
-                                  disabled={compressing}
-                                  style={styles.iconActionBtnSm}
-                                  title="Anexar foto deste EPI da galeria"
-                                >
-                                  <Paperclip size={16} color="#0284c7" />
-                                </button>
-                              </div>
-                              {hasPhoto ? (
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                  <img 
-                                    src={evalData.photo} 
-                                    alt="Foto" 
-                                    style={{ width: '40px', height: '30px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #cbd5e1' }} 
-                                  />
-                                  <span style={{ fontSize: '0.75rem', color: '#15803d', fontWeight: '600' }}>✓ Foto Anexada</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveItemPhoto(item.id)}
-                                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444' }}
-                                    title="Remover foto"
-                                  >
-                                    <X size={14} />
-                                  </button>
-                                </div>
-                              ) : (
-                                <span style={{ fontSize: '0.75rem', color: '#dc2626', fontWeight: '600' }}>
-                                  ⚠️ Foto obrigatória pendente
-                                </span>
-                              )}
-                            </div>
+                            <NonConformityEvidenceBox
+                              photos={evalData.photos}
+                              photo={evalData.photo}
+                              photoSize={evalData.photoSize}
+                              videoUrl={evalData.videoUrl}
+                              videoDuration={evalData.videoDuration}
+                              videoSize={evalData.videoSize}
+                              inspectionType="epi"
+                              compact
+                              onChange={(payload) => handleItemEvidenceChange(item.id, payload)}
+                            />
                           )}
                         </div>
                       </td>
@@ -778,8 +646,8 @@ export default function DailyEPIChecklist({ onSuccess }) {
         <div style={styles.actions}>
           <button 
             type="submit" 
-            disabled={loading || compressing}
-            style={(loading || compressing) ? {...styles.btnPrimary, opacity: 0.7} : styles.btnPrimary}
+            disabled={loading}
+            style={loading ? {...styles.btnPrimary, opacity: 0.7} : styles.btnPrimary}
           >
             <Save size={18} />
             <span>{loading ? 'Salvando...' : 'Salvar'}</span>

@@ -1,3 +1,11 @@
+## [v5.0.73] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT) — Até 5 Fotos + Vídeo até 15s nas Não Conformidades e PDF em Todos os Históricos
+- **Evidências Múltiplas nas Não Conformidades (`NonConformityEvidenceBox.jsx`, `DailyEPIChecklist.jsx`, `DailyWasteChecklist.jsx`, `DailyCopaChecklist.jsx`, `storageService.ts`):**
+  - Cada item não conforme agora aceita **até 5 fotos** (comprimidas automaticamente no navegador antes do envio) e/ou **1 vídeo de até 15 segundos** (gravação direta pela câmera do tablet com contador regressivo ou anexo de vídeo validado até 15s), exigindo ao menos **1 foto ou 1 vídeo** por item reprovado.
+  - Armazenamento econômico no Firebase Storage (`sesmt_evidence/...`) salvando apenas URLs HTTPS permanentes no Firestore, com botões **Ver** e **Baixar** nos checklists, detalhes do histórico e e-mails de alerta (`sesmtService.js`).
+- **PDF em Todos os Históricos (`SesmtHistory.jsx` & `sesmtPdfGenerator.js`):**
+  - Liberado botão **PDF** para todos os 5 tipos de histórico (`Resíduos`, `EPI`, `Copa`, `Extintores` e `Hidrantes`), gerando documento `.pdf` direto com as fotos incorporadas e links clicáveis para visualizar/baixar o vídeo quando houver.
+
 ## [v5.0.72] - 02 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CONFIG) — Correção no Botão Gravar Acesso (Edição de Usuário e E-mail)
 - **Correção de Submissão e ID de Documento (`ConfigPanel.jsx` & `authService.js`):**
