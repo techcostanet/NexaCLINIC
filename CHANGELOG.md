@@ -1,3 +1,8 @@
+## [v5.0.84] - 03 de Dezembro, 2026
+### Publicação de Produção & Sincronização
+- **Deploy (`package.json`, `ChangelogModal.jsx`, `CHANGELOG.md`):**
+  - Recompilação completa de produção (`v5.0.84`), sincronização com o repositório `origin/main` no GitHub e publicação no Firebase Hosting.
+
 ## [v5.0.83] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.MULTI & .RH — Marmitas) — Limpeza de Testes, Bloqueio de Cancelamento e Mobile
 - **Limpeza Automática de Testes (`mealService.js`, `FoodMealsTab.jsx`, `MealDeductionsTab.jsx`, `EmployeeMealPortal.jsx`):**

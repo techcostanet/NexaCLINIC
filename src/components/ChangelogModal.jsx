@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.84',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC — Publicação de Produção e Sincronização de Build',
+      description: 'Nova compilação de produção, sincronização no GitHub e republicação integral no Firebase Hosting mantendo todas as atualizações recentes dos módulos .CALENDAR, .CONFIG, .MULTI e .RH.',
+      changes: [
+        { type: 'Deploy', text: 'Build validado, versionado e publicado em produção no Firebase Hosting.' }
+      ]
+    },
+    {
       version: 'v5.0.83',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.MULTI & .RH — Marmitas) — Limpeza de Testes (Pablo/Adrian), Bloqueio de Cancelamento e Ajuste Mobile do Portal',
