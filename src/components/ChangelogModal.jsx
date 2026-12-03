@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.77',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT & .RH) — Aba Exames (ASO) Unificada no SESMT e Restrição de Acesso do SESMT ao RH',
+      description: 'Transferência operacional dos Exames Ocupacionais (ASO) mantendo sincronização entre módulos e isolamento de dados financeiros: 1) Extração da aba Exames para o componente compartilhado OccupationalExamsTab (Total, Vencidos, 7d, 14d, 30d, Em Dia, filtros, ordenação, Lançar ASO, Renovar, Editar, Visualizar/Baixar da nuvem e Excluir) presente tanto no .SESMT quanto no .RH; 2) Sanitização dos colaboradores no .SESMT removendo qualquer campo de salário/remuneração; 3) Bloqueio automático do acesso do perfil SESMT ao módulo .RH (hr: none).',
+      changes: [
+        { type: 'Exames no SESMT', text: 'Aba Exames (ASO) integrada ao .SESMT com 100% das funcionalidades do .RH e alerta de vencimentos.' },
+        { type: 'Privacidade Salarial', text: 'Perfil SESMT bloqueado no módulo .RH (hr: none) e dados financeiros filtrados antes da exibição.' }
+      ]
+    },
+    {
       version: 'v5.0.76',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT) — Correção ReferenceError compressing na Aba Resíduos',

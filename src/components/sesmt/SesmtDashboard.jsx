@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { dbService } from '../../firebase';
+import { useUnit } from '../../contexts/UnitContext';
 import { 
   ShieldAlert, 
   ShieldCheck, 
@@ -22,7 +23,8 @@ import {
   UserCheck,
   CheckCheck,
   Trash2,
-  ArrowRight
+  ArrowRight,
+  Stethoscope
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import DailyEPIChecklist from './DailyEPIChecklist';
@@ -33,6 +35,7 @@ import WeeklyFireHydrantForm from './WeeklyFireHydrantForm';
 import SesmtHistory from './SesmtHistory';
 import SesmtEquipmentManager from './SesmtEquipmentManager';
 import SesmtReportsModal from './SesmtReportsModal';
+import OccupationalExamsTab, { computeEmployeesExamOverview, sanitizeEmployeesForExams } from '../common/OccupationalExamsTab';
 import ModuleHeader from '../common/ModuleHeader';
 
 const COLORS = ['#10b981', '#f59e0b', '#ef4444'];
@@ -70,6 +73,7 @@ const SHIFT_OPTIONS = [
 ];
 
 export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReportsOpen }) {
+  const { activeUnitId, filterByActiveUnit } = useUnit();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [epiData, setEpiData] = useState([]);
   const [copaData, setCopaData] = useState([]);
@@ -77,6 +81,9 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
   const [extinguisherData, setExtinguisherData] = useState([]);
   const [hydrantData, setHydrantData] = useState([]);
   const [equipmentData, setEquipmentData] = useState([]);
+  const [safeEmployees, setSafeEmployees] = useState([]);
+  const [occupationalExams, setOccupationalExams] = useState([]);
+  const [sectors, setSectors] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // Controle do Modal de Relatórios (suporta prop global e estado local)
@@ -100,7 +107,10 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
         dbService.getFireHydrantInspections(),
         (dbService.getSesmtEquipment ? dbService.getSesmtEquipment() : dbService.getEquipment()),
         dbService.getCopaInspections(),
-        dbService.getWasteInspections()
+        dbService.getWasteInspections(),
+        dbService.getEmployees ? dbService.getEmployees() : Promise.resolve([]),
+        dbService.getOccupationalExams ? dbService.getOccupationalExams() : Promise.resolve([]),
+        dbService.getSectors ? dbService.getSectors() : Promise.resolve([])
       ]);
 
       const val = (idx) => (results[idx].status === 'fulfilled' && Array.isArray(results[idx].value)) ? results[idx].value : [];
@@ -116,6 +126,10 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
       setEquipmentData(val(3));
       setCopaData(val(4));
       setWasteData(val(5));
+      // Sanitiza os colaboradores para remover salários/dados financeiros no SESMT
+      setSafeEmployees(sanitizeEmployeesForExams(val(6)));
+      setOccupationalExams(val(7));
+      setSectors(val(8));
     } catch (err) {
       console.error('Failed to fetch SESMT data', err);
     } finally {
@@ -126,6 +140,13 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
   useEffect(() => {
     fetchData();
   }, []);
+
+  const currentUnitEmployees = useMemo(() => filterByActiveUnit(safeEmployees), [safeEmployees, activeUnitId]);
+  const currentUnitExams = useMemo(() => filterByActiveUnit(occupationalExams), [occupationalExams, activeUnitId]);
+  const examAlertMetrics = useMemo(
+    () => computeEmployeesExamOverview(currentUnitEmployees, currentUnitExams).metrics,
+    [currentUnitEmployees, currentUnitExams]
+  );
 
   // Lógica de verificação de período de datas
   const isDateInPeriod = (dateStr) => {
@@ -569,6 +590,26 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
           onClick={() => { setActiveTab('historico'); fetchData(); }}
         >
           <ClipboardList size={16} /> Histórico
+        </button>
+        <button
+          style={{ ...styles.tabButton, ...(activeTab === 'exams' ? styles.tabActive : {}) }}
+          onClick={() => setActiveTab('exams')}
+        >
+          <Stethoscope size={16} /> Exames
+          {examAlertMetrics.totalPendingOrAlert > 0 && (
+            <span style={{
+              marginLeft: '0.2rem',
+              backgroundColor: examAlertMetrics.expired > 0 ? '#ef4444' : '#f59e0b',
+              color: '#ffffff',
+              fontSize: '0.68rem',
+              fontWeight: '800',
+              padding: '0.1rem 0.4rem',
+              borderRadius: '9999px',
+              lineHeight: 1.2
+            }}>
+              {examAlertMetrics.totalPendingOrAlert}
+            </span>
+          )}
         </button>
       </div>
 
@@ -1126,6 +1167,20 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
           extinguisherData={extinguisherData} 
           hydrantData={hydrantData} 
           onRefresh={fetchData} 
+        />
+      )}
+      {activeTab === 'exams' && (
+        <OccupationalExamsTab
+          employees={currentUnitEmployees}
+          occupationalExams={currentUnitExams}
+          sectors={sectors}
+          activeUnitId={activeUnitId}
+          onRefreshExams={async () => {
+            if (dbService.getOccupationalExams) {
+              const updated = await dbService.getOccupationalExams();
+              setOccupationalExams(updated || []);
+            }
+          }}
         />
       )}
 

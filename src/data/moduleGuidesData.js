@@ -3276,6 +3276,10 @@ export const MODULE_GUIDES = {
         desc: 'Todos os tipos de inspeção no Histórico do SESMT (EPI, Copa, Resíduos, Extintores e Hidrantes) possuem botão direto para gerar arquivo PDF completo contendo os dados, imagens das evidências e link clicável do vídeo para visualização ou download.'
       },
       {
+        title: 'Exames Ocupacionais (ASO / NR-7)',
+        desc: 'Controle completo de exames admissionais, periódicos, demissionais, retorno ao trabalho e mudança de função com alertas de vencimento (Vencidos, 7d, 14d, 30d e Em Dia), upload em nuvem (Cloud Storage), renovação e filtros sem exposição de dados salariais do RH.'
+      },
+      {
         title: 'Histórico Centralizado e Auditoria',
         desc: 'Consulta completa de inspeções com filtros por tipo (EPI, Copa, Resíduos, Extintores, Hidrantes), período, setor e turno, visualização de detalhes, player de vídeo e histórico de assinaturas colhidas.'
       }

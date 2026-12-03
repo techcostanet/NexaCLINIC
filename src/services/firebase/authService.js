@@ -652,7 +652,7 @@ export const DEFAULT_USER_PROFILES = [
   { id: 'reception', name: 'Recepção / Atendimento', permissions: { assist: 'read', medical: 'none', index: 'read', reception: 'write', clinical: 'none', calendar: 'write', stock: 'none', maintenance: 'read', purchasing: 'none', requisitions: 'none', apac: 'read', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
   { id: 'financial', name: 'Gestão Financeira', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'none', maintenance: 'read', purchasing: 'read', requisitions: 'none', apac: 'write', finance: 'write', hr: 'none', sesmt: 'none', config: 'none' } },
   { id: 'hr', name: 'Recursos Humanos (RH)', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'none', maintenance: 'read', purchasing: 'read', requisitions: 'none', apac: 'none', finance: 'none', hr: 'write', sesmt: 'read', config: 'none' } },
-  { id: 'sesmt', name: 'SESMT & Segurança', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'none', maintenance: 'read', purchasing: 'none', requisitions: 'none', apac: 'none', finance: 'none', hr: 'read', sesmt: 'write', config: 'none' } },
+  { id: 'sesmt', name: 'SESMT & Segurança', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'none', maintenance: 'read', purchasing: 'none', requisitions: 'none', apac: 'none', finance: 'none', hr: 'none', sesmt: 'write', config: 'none' } },
   { id: 'stock_keeper', name: 'Almoxarifado & Farmácia', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'read', calendar: 'none', stock: 'write', maintenance: 'read', purchasing: 'write', requisitions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
   { id: 'technician', name: 'Manutenção & Engenharia Clínica', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'read', maintenance: 'write', purchasing: 'read', requisitions: 'read', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
   { id: 'apac', name: 'Faturamento & APACs', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'read', clinical: 'none', calendar: 'none', stock: 'none', maintenance: 'none', purchasing: 'none', requisitions: 'none', apac: 'write', finance: 'read', hr: 'none', sesmt: 'none', config: 'none' } },
@@ -662,7 +662,7 @@ export const DEFAULT_USER_PROFILES = [
 export const getUserProfiles = async () => {
     if (USE_MOCK) return mockFirestore.getUserProfiles();
     try {
-      const { getFirestore, collection, getDocs, doc, setDoc } = await import('firebase/firestore');
+      const { getFirestore, collection, getDocs, doc, getDoc, setDoc } = await import('firebase/firestore');
       const db = getFirestore(app);
       const snap = await getDocs(collection(db, 'user_profiles'));
       let existingProfiles = snap.empty ? [] : snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -676,6 +676,25 @@ export const getUserProfiles = async () => {
           existingProfiles.push(defProf);
         }
       }
+
+      // Migração única: restringe acesso do perfil SESMT ao módulo RH (para isolar salários)
+      try {
+        const sentinelRef = doc(db, 'settings', 'sesmt_hr_restriction_v1');
+        const sentinelSnap = await getDoc(sentinelRef);
+        if (!sentinelSnap.exists()) {
+          const sesmtIdx = existingProfiles.findIndex(p => p.id === 'sesmt');
+          if (sesmtIdx >= 0) {
+            const sesmtProf = existingProfiles[sesmtIdx];
+            const updatedPerms = { ...(sesmtProf.permissions || {}), hr: 'none', sesmt: sesmtProf.permissions?.sesmt || 'write' };
+            await setDoc(doc(db, 'user_profiles', 'sesmt'), { permissions: updatedPerms }, { merge: true });
+            existingProfiles[sesmtIdx] = { ...sesmtProf, permissions: updatedPerms };
+          }
+          await setDoc(sentinelRef, { completedAt: new Date().toISOString() });
+        }
+      } catch (migErr) {
+        console.warn('Aviso na migração de permissão SESMT:', migErr.message);
+      }
+
       return existingProfiles;
     } catch (e) {
       console.error('Erro ao ler user_profiles do Firestore:', e);

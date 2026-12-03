@@ -10,6 +10,7 @@ import {
   Activity, FileCheck, Clock
 } from 'lucide-react';
 import { getTrainings, getTrainingSubmissions } from '../../../services/firebase/hrService';
+import { computeEmployeesExamOverview } from '../../common/OccupationalExamsTab';
 
 export const DEFAULT_DASHBOARD_LAYOUT = [
   { id: 'total_employees', title: 'Colaboradores', size: 'small' },
@@ -1083,120 +1084,10 @@ export function useHRLogic(currentUser) {
     }
   };
 
-  const employeesExamOverview = useMemo(() => {
-    const activeEmps = currentEmployees.filter(e => e.status !== 'Inativo');
-    
-    return activeEmps.map(emp => {
-      const empExams = currentOccupationalExams.filter(
-        x => x.employeeId === emp.id || (x.cpf && emp.cpf && x.cpf.replace(/\D/g, '') === emp.cpf.replace(/\D/g, ''))
-      ).sort((a, b) => new Date(b.examDate || b.createdAt || 0) - new Date(a.examDate || a.createdAt || 0));
-
-      const lastExam = empExams.length > 0 ? empExams[0] : null;
-      
-      let nextDueDate = '';
-      let isAutomaticFromAdmission = false;
-
-      if (lastExam && lastExam.nextDueDate) {
-        nextDueDate = lastExam.nextDueDate;
-      } else if (lastExam && lastExam.examDate) {
-        nextDueDate = addOneYear(lastExam.examDate);
-      } else if (emp.admissionDate) {
-        nextDueDate = addOneYear(emp.admissionDate);
-        isAutomaticFromAdmission = true;
-      }
-
-      const daysRemaining = calculateDaysRemaining(nextDueDate);
-
-      let urgencyLevel = 'none'; // 'expired' | '7d' | '14d' | '30d' | 'ok' | 'no_date'
-      let statusLabel = 'Sem Data';
-      let statusColor = '#94a3b8';
-      let badgeBg = '#f1f5f9';
-
-      if (daysRemaining !== null) {
-        if (daysRemaining < 0) {
-          urgencyLevel = 'expired';
-          statusLabel = `Vencido há ${Math.abs(daysRemaining)}d`;
-          statusColor = '#ef4444';
-          badgeBg = '#fee2e2';
-        } else if (daysRemaining <= 7) {
-          urgencyLevel = '7d';
-          statusLabel = daysRemaining === 0 ? 'Vence Hoje' : `Vence em ${daysRemaining}d`;
-          statusColor = '#dc2626';
-          badgeBg = '#fecaca';
-        } else if (daysRemaining <= 14) {
-          urgencyLevel = '14d';
-          statusLabel = `Vence em ${daysRemaining}d`;
-          statusColor = '#ea580c';
-          badgeBg = '#ffedd5';
-        } else if (daysRemaining <= 30) {
-          urgencyLevel = '30d';
-          statusLabel = `Vence em ${daysRemaining}d`;
-          statusColor = '#d97706';
-          badgeBg = '#fef3c7';
-        } else {
-          urgencyLevel = 'ok';
-          statusLabel = `Em dia (${daysRemaining}d)`;
-          statusColor = '#10b981';
-          badgeBg = '#d1fae5';
-        }
-      }
-
-      return {
-        employee: emp,
-        employeeId: emp.id,
-        employeeName: emp.name,
-        cpf: emp.cpf || '',
-        role: emp.role || '',
-        sectorId: emp.sectorId || '',
-        contractType: emp.contractType || 'CLT',
-        admissionDate: emp.admissionDate || '',
-        lastExam,
-        lastExamDate: lastExam ? lastExam.examDate : (isAutomaticFromAdmission ? emp.admissionDate : ''),
-        lastExamType: lastExam ? lastExam.examType : (isAutomaticFromAdmission ? 'Admissional (Estimado)' : 'Pendente'),
-        lastExamResult: lastExam ? (lastExam.result || 'Apto') : (isAutomaticFromAdmission ? 'Pendente ASO' : '-'),
-        nextDueDate,
-        daysRemaining,
-        urgencyLevel,
-        statusLabel,
-        statusColor,
-        badgeBg,
-        isAutomaticFromAdmission,
-        examsCount: empExams.length,
-        examsHistory: empExams
-      };
-    });
-  }, [currentEmployees, currentOccupationalExams]);
-
-  const examAlertMetrics = useMemo(() => {
-    let expired = 0;
-    let upTo7 = 0;
-    let upTo14 = 0;
-    let upTo30 = 0;
-    let upToDate = 0;
-
-    employeesExamOverview.forEach(item => {
-      if (item.urgencyLevel === 'expired') expired++;
-      else if (item.urgencyLevel === '7d') upTo7++;
-      else if (item.urgencyLevel === '14d') upTo14++;
-      else if (item.urgencyLevel === '30d') upTo30++;
-      else if (item.urgencyLevel === 'ok') upToDate++;
-    });
-
-    const urgentAlertsList = employeesExamOverview
-      .filter(item => ['expired', '7d', '14d', '30d'].includes(item.urgencyLevel))
-      .sort((a, b) => (a.daysRemaining ?? 9999) - (b.daysRemaining ?? 9999));
-
-    return {
-      total: employeesExamOverview.length,
-      expired,
-      upTo7,
-      upTo14,
-      upTo30,
-      upToDate,
-      totalPendingOrAlert: expired + upTo7 + upTo14 + upTo30,
-      urgentAlertsList
-    };
-  }, [employeesExamOverview]);
+  const { overview: employeesExamOverview, metrics: examAlertMetrics } = useMemo(
+    () => computeEmployeesExamOverview(currentEmployees, currentOccupationalExams),
+    [currentEmployees, currentOccupationalExams]
+  );
 
   const filteredExamOverview = useMemo(() => {
     return employeesExamOverview.filter(item => {
@@ -2106,6 +1997,9 @@ export function useHRLogic(currentUser) {
     absenteeism,
     recentAbsences,
     // Occupational Exams Exports
+    activeUnitId,
+    currentEmployees,
+    currentOccupationalExams,
     occupationalExams,
     setOccupationalExams,
     showExamModal,

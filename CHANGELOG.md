@@ -1,3 +1,11 @@
+## [v5.0.77] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT & .RH) — Aba Exames (ASO) Compartilhada no SESMT + Bloqueio de Acesso ao RH
+- **Componente Compartilhado de Exames Ocupacionais (`OccupationalExamsTab.jsx`, `SesmtDashboard.jsx`, `HRPanel.jsx`, `useHRLogic.jsx`):**
+  - Extraída toda a aba **Exames (ASO)** para componente compartilhado presente tanto no **.SESMT** quanto no **.RH**, mantendo sincronização em tempo real na coleção `occupational_exams` com todas as funcionalidades (cards de vencimento, busca, filtros, ordenação, Lançar ASO, Renovar, Editar, Visualizar/Baixar laudo na nuvem e Excluir).
+- **Isolamento de Salários e Permissões (`SesmtDashboard.jsx` & `authService.js`):**
+  - Dados dos colaboradores carregados no `.SESMT` passam por `sanitizeEmployeesForExams` removendo campos salariais/financeiros.
+  - Perfil `sesmt` atualizado para `hr: 'none'` em `DEFAULT_USER_PROFILES` com migração automática única (`settings/sesmt_hr_restriction_v1`) para perfis existentes no Firestore.
+
 ## [v5.0.76] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT) — Correção ReferenceError compressing na Aba Resíduos
 - **Botão de Envio (`DailyWasteChecklist.jsx`):**
