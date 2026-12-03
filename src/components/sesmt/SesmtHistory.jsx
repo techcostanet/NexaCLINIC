@@ -680,34 +680,38 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
 
                   <div style={styles.historyCardActions}>
                     <button 
-                      style={styles.viewCardBtn} 
+                      style={styles.iconBtnPrimary} 
                       onClick={() => setSelectedItem(record)}
-                      title="Visualizar Detalhes"
+                      title="Detalhes"
+                      aria-label="Detalhes"
                     >
-                      <Eye size={15} /> Detalhes
+                      <Eye size={15} />
                     </button>
                     <button 
-                      style={styles.pdfBtn} 
+                      style={styles.iconBtnPdf} 
                       onClick={() => handleGeneratePdf(record)}
                       disabled={generatingPdfId === record.id}
-                      title="Gerar PDF com fotos e link do vídeo"
+                      title="PDF"
+                      aria-label="PDF"
                     >
-                      <FileText size={15} /> {generatingPdfId === record.id ? 'Gerando...' : 'PDF'}
+                      <FileText size={15} />
                     </button>
                     {(record.recordType === 'EPI' || record.recordType === 'COPA') && (
                       <button 
-                        style={styles.printBtn} 
+                        style={styles.iconBtnPrint} 
                         onClick={() => handlePrintOfficialSheet(record)}
-                        title="Imprimir Ficha Oficial"
+                        title="Imprimir"
+                        aria-label="Imprimir"
                       >
-                        <Printer size={15} /> Imprimir
+                        <Printer size={15} />
                       </button>
                     )}
                     <button 
-                      style={styles.deleteBtn}
+                      style={styles.iconBtnDelete}
                       disabled={deletingId === record.id}
                       onClick={() => handleDelete(record)}
-                      title="Excluir Registro"
+                      title="Excluir"
+                      aria-label="Excluir"
                     >
                       <Trash2 size={15} />
                     </button>
@@ -800,34 +804,38 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
                       <td style={{ ...styles.td, textAlign: 'center' }}>
                         <div style={styles.actionsBox}>
                           <button 
-                            style={styles.viewBtn} 
+                            style={styles.iconBtnPrimary} 
                             onClick={() => setSelectedItem(record)}
-                            title="Visualizar Detalhes"
+                            title="Detalhes"
+                            aria-label="Detalhes"
                           >
-                            <Eye size={15} /> Detalhes
+                            <Eye size={15} />
                           </button>
                           <button 
-                            style={styles.pdfBtn} 
+                            style={styles.iconBtnPdf} 
                             onClick={() => handleGeneratePdf(record)}
                             disabled={generatingPdfId === record.id}
-                            title="Gerar PDF com fotos e link do vídeo"
+                            title="PDF"
+                            aria-label="PDF"
                           >
-                            <FileText size={15} /> {generatingPdfId === record.id ? 'Gerando...' : 'PDF'}
+                            <FileText size={15} />
                           </button>
                           {(record.recordType === 'EPI' || record.recordType === 'COPA') && (
                             <button 
-                              style={styles.printBtn} 
+                              style={styles.iconBtnPrint} 
                               onClick={() => handlePrintOfficialSheet(record)}
-                              title="Imprimir Ficha Oficial"
+                              title="Imprimir"
+                              aria-label="Imprimir"
                             >
-                              <Printer size={15} /> Imprimir
+                              <Printer size={15} />
                             </button>
                           )}
                           <button 
-                            style={styles.deleteBtn}
+                            style={styles.iconBtnDelete}
                             disabled={deletingId === record.id}
                             onClick={() => handleDelete(record)}
-                            title="Excluir Registro"
+                            title="Excluir"
+                            aria-label="Excluir"
                           >
                             <Trash2 size={15} />
                           </button>
@@ -2073,10 +2081,66 @@ const styles = {
   historyCardActions: {
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: '0.5rem',
+    justifyContent: 'flex-end',
+    gap: '0.45rem',
     paddingTop: '0.5rem',
     borderTop: '1px solid #f1f5f9'
+  },
+  iconBtnPrimary: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '32px',
+    height: '32px',
+    padding: 0,
+    backgroundColor: '#0891b2',
+    color: '#ffffff',
+    borderRadius: '6px',
+    border: 'none',
+    cursor: 'pointer',
+    transition: 'opacity 0.15s'
+  },
+  iconBtnPdf: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '32px',
+    height: '32px',
+    padding: 0,
+    backgroundColor: '#eff6ff',
+    color: '#1d4ed8',
+    borderRadius: '6px',
+    border: '1px solid #bfdbfe',
+    cursor: 'pointer',
+    transition: 'opacity 0.15s'
+  },
+  iconBtnPrint: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '32px',
+    height: '32px',
+    padding: 0,
+    backgroundColor: '#ecfeff',
+    color: '#0891b2',
+    borderRadius: '6px',
+    border: '1px solid #a5f3fc',
+    cursor: 'pointer',
+    transition: 'opacity 0.15s'
+  },
+  iconBtnDelete: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '32px',
+    height: '32px',
+    padding: 0,
+    backgroundColor: '#fee2e2',
+    color: '#dc2626',
+    borderRadius: '6px',
+    border: '1px solid #fca5a5',
+    cursor: 'pointer',
+    transition: 'opacity 0.15s'
   },
   viewCardBtn: {
     display: 'inline-flex',

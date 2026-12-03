@@ -1,3 +1,8 @@
+## [v5.0.74] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT > Histórico) — Botões de Ação Compactos (Somente Ícones)
+- **Refinamento Visual UX (`SesmtHistory.jsx`):**
+  - Substituídos os rótulos de texto pelos botões compactos somente com ícones (`Detalhes`, `PDF`, `Imprimir` e `Excluir`, 32x32px) com alinhamento uniforme na coluna **Ações** e nos cartões.
+
 ## [v5.0.73] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT) — Até 5 Fotos + Vídeo até 15s nas Não Conformidades e PDF em Todos os Históricos
 - **Evidências Múltiplas nas Não Conformidades (`NonConformityEvidenceBox.jsx`, `DailyEPIChecklist.jsx`, `DailyWasteChecklist.jsx`, `DailyCopaChecklist.jsx`, `storageService.ts`):**

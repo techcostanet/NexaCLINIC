@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.74',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT > Histórico) — Botões Compactos com Ícones na Coluna Ações',
+      description: 'Refinamento visual UX na listagem do histórico do SESMT: os botões de ação (Detalhes, PDF, Imprimir e Excluir) agora são exibidos apenas com ícones compactos e alinhados uniformemente (32x32px) com dicas ao passar o mouse.',
+      changes: [
+        { type: 'Visual UX', text: 'Botões da coluna Ações e dos cartões simplificados para ícones padronizados e alinhados.' }
+      ]
+    },
+    {
       version: 'v5.0.73',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT) — Até 5 Fotos + Vídeo de até 15s nas Não Conformidades e PDF em Todo o Histórico',
