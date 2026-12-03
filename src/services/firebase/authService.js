@@ -1,6 +1,179 @@
 import { app, firebaseConfig } from '../../firebase';
 import { USE_MOCK, mockFirestore, mockAuth } from './mockDb';
 
+const ALL_LEGACY_SECTORS = ['enfermagem', 'medica', 'qualidade', 'faturamento', 'psicologia', 'nutricao', 'rh', 'recepcao', 'estoque', 'compras'];
+
+const isRealPersonName = (val, cleanEmail = '') => {
+  const s = String(val || '').trim();
+  if (!s) return false;
+  const low = s.toLowerCase();
+  if (low === cleanEmail || low === 'usuário' || low === 'usuario' || low === 'operador' || low === 'profissional') return false;
+  if (low.includes('@') && low === cleanEmail) return false;
+  return true;
+};
+
+const isExplicitRole = (role) => {
+  const r = String(role || '').trim();
+  return Boolean(r && r !== 'professional');
+};
+
+const mergeCandidateUserDocs = (docsList, cleanEmail) => {
+  // Ordena do candidato menos completo para o mais completo para preservar nome real e perfil explícito
+  const scored = [...docsList].sort((a, b) => {
+    const aRoleScore = isExplicitRole(a.role) ? 100 : (a.role ? 10 : 0);
+    const bRoleScore = isExplicitRole(b.role) ? 100 : (b.role ? 10 : 0);
+    if (aRoleScore !== bRoleScore) return aRoleScore - bRoleScore;
+
+    const aNameScore = isRealPersonName(a.name, cleanEmail) ? String(a.name).trim().length + 50 : 0;
+    const bNameScore = isRealPersonName(b.name, cleanEmail) ? String(b.name).trim().length + 50 : 0;
+    return aNameScore - bNameScore;
+  });
+
+  const merged = {};
+  for (const item of scored) {
+    Object.entries(item).forEach(([k, v]) => {
+      if (k === '_docId') return;
+      if (v === undefined || v === null) return;
+      if (typeof v === 'string' && v.trim() === '') return;
+      if (k === 'name' && !isRealPersonName(v, cleanEmail) && isRealPersonName(merged.name, cleanEmail)) return;
+      if (k === 'role' && !isExplicitRole(v) && isExplicitRole(merged.role)) return;
+      if (k === 'allowedSectors' && Array.isArray(v) && v.length === 0 && Array.isArray(merged.allowedSectors) && merged.allowedSectors.length > 0) return;
+      merged[k] = v;
+    });
+  }
+  return merged;
+};
+
+const resolveFirestoreUserProfile = async (db, authUid, cleanEmail, fallbackDisplayName = '') => {
+  const { collection, doc, getDoc, getDocs, setDoc, deleteDoc, query, where } = await import('firebase/firestore');
+
+  const uidRef = doc(db, 'users', authUid);
+  const uidSnap = await getDoc(uidRef);
+  const uidData = uidSnap.exists() ? uidSnap.data() : null;
+
+  // Se o documento no authUid já tem nome real e perfil explícito, evita varredura extra
+  if (uidData && isRealPersonName(uidData.name, cleanEmail) && isExplicitRole(uidData.role)) {
+    return {
+      uid: authUid,
+      email: cleanEmail,
+      status: 'active',
+      ...uidData
+    };
+  }
+
+  // Busca todos os documentos com o mesmo e-mail (para consolidar UIDs divergentes / stubs de login)
+  let matchingDocs = [];
+  if (cleanEmail) {
+    try {
+      const qSnap = await getDocs(query(collection(db, 'users'), where('email', '==', cleanEmail)));
+      matchingDocs = qSnap.docs.map(d => ({ _docId: d.id, ...d.data() }));
+    } catch (_) {}
+
+    if (matchingDocs.length === 0) {
+      try {
+        const allSnap = await getDocs(collection(db, 'users'));
+        matchingDocs = allSnap.docs
+          .filter(d => (d.data().email || '').trim().toLowerCase() === cleanEmail)
+          .map(d => ({ _docId: d.id, ...d.data() }));
+      } catch (_) {}
+    }
+  }
+
+  if (uidData && !matchingDocs.some(d => d._docId === authUid)) {
+    matchingDocs.push({ _docId: authUid, ...uidData });
+  }
+
+  let resolved = mergeCandidateUserDocs(matchingDocs, cleanEmail);
+
+  // Recupera o nome a partir do cadastro de funcionário vinculado, se necessário
+  if (!isRealPersonName(resolved.name, cleanEmail) && resolved.employeeId) {
+    try {
+      const empSnap = await getDoc(doc(db, 'employees', resolved.employeeId));
+      if (empSnap.exists() && isRealPersonName(empSnap.data()?.name, cleanEmail)) {
+        resolved.name = empSnap.data().name.trim();
+      }
+    } catch (_) {}
+  }
+
+  const hasAnyExistingProfile = matchingDocs.length > 0 && (isRealPersonName(resolved.name, cleanEmail) || isExplicitRole(resolved.role));
+
+  if (!hasAnyExistingProfile) {
+    let initialRole = 'reception';
+    let initialSectors = [];
+    let initialName = isRealPersonName(fallbackDisplayName, cleanEmail) ? fallbackDisplayName : (resolved.name || cleanEmail || 'Usuário');
+
+    if (cleanEmail === 'contato@techcosta.net') {
+      initialRole = 'admin';
+      initialSectors = ALL_LEGACY_SECTORS;
+      initialName = 'Administrador TechCosta';
+    } else if (cleanEmail === 'anacg@nexa.com') {
+      initialRole = 'hr';
+      initialSectors = ['rh'];
+      initialName = 'Ana Carolina Cerqueira Gonzaga';
+    } else if (cleanEmail === 'jsoares@nexa.com') {
+      initialRole = 'hr';
+      initialSectors = ['rh'];
+      initialName = 'J. Soares';
+    } else if (cleanEmail === 'daliam@nexa.com') {
+      initialRole = 'financial';
+      initialSectors = ['faturamento', 'finance', 'compras', 'qualidade', 'recepcao'];
+      initialName = 'Dália Moraes';
+    } else if (cleanEmail === 'roseannefa@nexa.com' || cleanEmail.startsWith('roseannefa')) {
+      initialRole = 'sesmt';
+      initialSectors = ['sesmt'];
+      initialName = 'Roseanne Faria';
+    }
+
+    resolved = {
+      ...resolved,
+      name: initialName,
+      email: cleanEmail,
+      role: resolved.role || initialRole,
+      allowedSectors: resolved.allowedSectors || initialSectors,
+      status: resolved.status || 'active'
+    };
+  } else {
+    resolved = {
+      ...resolved,
+      uid: authUid,
+      email: cleanEmail,
+      name: resolved.name || fallbackDisplayName || cleanEmail || 'Usuário',
+      status: resolved.status || 'active'
+    };
+  }
+
+  if ((cleanEmail === 'anacg@nexa.com' || cleanEmail === 'jsoares@nexa.com') && (!resolved.primaryUnit || resolved.primaryUnit === 'betim')) {
+    if (Array.isArray(resolved.allowedUnits) && resolved.allowedUnits.includes('all')) {
+      resolved.primaryUnit = 'betim';
+      resolved.allowedUnits = ['betim'];
+    }
+  }
+
+  // Persiste o perfil consolidado no documento canônico do Firebase Auth UID
+  try {
+    await setDoc(uidRef, {
+      ...resolved,
+      uid: authUid,
+      email: cleanEmail
+    }, { merge: true });
+
+    // Remove eventuais documentos duplicados de criação/login antigo para o mesmo e-mail
+    for (const dup of matchingDocs) {
+      if (dup._docId && dup._docId !== authUid && !String(dup._docId).startsWith('doc-')) {
+        await deleteDoc(doc(db, 'users', dup._docId)).catch(() => {});
+      }
+    }
+  } catch (syncErr) {
+    console.warn('Aviso ao consolidar documento de usuário no Firestore:', syncErr.message);
+  }
+
+  return {
+    uid: authUid,
+    email: cleanEmail,
+    ...resolved
+  };
+};
+
 export const onAuthChange = (callback) => {
     if (USE_MOCK) {
       return mockAuth.onAuthStateChanged(callback);
@@ -14,6 +187,19 @@ export const onAuthChange = (callback) => {
           if (customSession) {
             try {
               const parsedUser = JSON.parse(customSession);
+              if (parsedUser?.email && (!isRealPersonName(parsedUser.name, parsedUser.email) || !isExplicitRole(parsedUser.role))) {
+                const { getFirestore } = await import('firebase/firestore');
+                const db = getFirestore(app);
+                const refreshed = await resolveFirestoreUserProfile(
+                  db,
+                  parsedUser.uid || `session-${Date.now()}`,
+                  String(parsedUser.email).trim().toLowerCase(),
+                  parsedUser.name || ''
+                );
+                localStorage.setItem('nexa_custom_session', JSON.stringify(refreshed));
+                callback(refreshed);
+                return;
+              }
               callback(parsedUser);
               return;
             } catch (e) {
@@ -24,77 +210,20 @@ export const onAuthChange = (callback) => {
           return;
         }
         try {
-          const { getFirestore, doc, getDoc, setDoc } = await import('firebase/firestore');
+          const { getFirestore } = await import('firebase/firestore');
           const db = getFirestore(app);
           const cleanEmail = (firebaseUser.email || '').trim().toLowerCase();
-          const adminEmails = ['contato@techcosta.net'];
-          const isAdminEmail = adminEmails.includes(cleanEmail);
 
-          const userDocRef = doc(db, 'users', firebaseUser.uid);
-          const userSnap = await getDoc(userDocRef);
-
-          let userData = userSnap.exists() ? userSnap.data() : {};
-
-          // If document does not exist at all in Firestore, initialize default profile
-          if (!userSnap.exists()) {
-            const allSectors = ['enfermagem', 'medica', 'qualidade', 'faturamento', 'psicologia', 'nutricao', 'rh', 'recepcao', 'estoque', 'compras'];
-            let initialRole = 'professional';
-            let initialSectors = allSectors;
-            let initialName = firebaseUser.displayName || cleanEmail || 'Usuário';
-
-            if (cleanEmail === 'contato@techcosta.net') {
-              initialRole = 'admin';
-              initialSectors = allSectors;
-              initialName = 'Administrador TechCosta';
-            } else if (cleanEmail === 'anacg@nexa.com') {
-              initialRole = 'hr';
-              initialSectors = ['rh'];
-              initialName = 'Ana Carolina Cerqueira Gonzaga';
-            } else if (cleanEmail === 'jsoares@nexa.com') {
-              initialRole = 'hr';
-              initialSectors = ['rh'];
-              initialName = 'J. Soares';
-            } else if (cleanEmail === 'daliam@nexa.com') {
-              initialRole = 'financial';
-              initialSectors = ['faturamento', 'finance', 'compras', 'qualidade', 'recepcao'];
-              initialName = 'Dália Moraes';
-            } else if (cleanEmail === 'roseannefa@nexa.com' || cleanEmail.startsWith('roseannefa')) {
-              initialRole = 'sesmt';
-              initialSectors = ['sesmt'];
-              initialName = 'Roseanne Faria';
-            }
-
-            userData = {
-              name: initialName,
-              email: cleanEmail,
-              role: initialRole,
-              allowedSectors: initialSectors,
-              status: 'active'
-            };
-            setDoc(userDocRef, userData, { merge: true }).catch(err => console.error("Failed to sync new user profile:", err));
-          } else {
-            // Document exists: respect role and allowedSectors stored in Firestore
-            if (!userData.status) {
-              userData.status = 'active';
-            }
-            if ((cleanEmail === 'anacg@nexa.com' || cleanEmail === 'jsoares@nexa.com') && (!userData.primaryUnit || userData.primaryUnit === 'betim')) {
-              if (Array.isArray(userData.allowedUnits) && userData.allowedUnits.includes('all')) {
-                userData.primaryUnit = 'betim';
-                userData.allowedUnits = ['betim'];
-                setDoc(userDocRef, { primaryUnit: 'betim', allowedUnits: ['betim'] }, { merge: true }).catch(err => console.error(err));
-              }
-            }
-          }
-
-          const finalUser = {
-            uid: firebaseUser.uid,
-            email: cleanEmail,
-            ...userData
-          };
+          const finalUser = await resolveFirestoreUserProfile(
+            db,
+            firebaseUser.uid,
+            cleanEmail,
+            firebaseUser.displayName || ''
+          );
 
           // Keep localStorage in sync if they are authenticated via Firebase Auth
           localStorage.setItem('nexa_custom_session', JSON.stringify(finalUser));
-          
+
           callback(finalUser);
         } catch (err) {
           console.error("Erro ao carregar perfil do usuário no Firestore:", err);
@@ -109,7 +238,7 @@ export const login = async (email, password) => {
     if (USE_MOCK) {
       return mockAuth.signInWithEmailAndPassword(email, password);
     }
-    const { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, updatePassword } = await import('firebase/auth');
+    const { getAuth, signInWithEmailAndPassword } = await import('firebase/auth');
     const { getFirestore, doc, setDoc } = await import('firebase/firestore');
     const auth = getAuth(app);
     const db = getFirestore(app);
@@ -118,40 +247,28 @@ export const login = async (email, password) => {
     try {
       // Standard Firebase Auth sign-in
       const userCredential = await signInWithEmailAndPassword(auth, cleanEmail, password);
-      
-      let finalUser = { uid: userCredential.user.uid, email: cleanEmail };
-      
-      // Sync the correct password to Firestore immediately after successful login
+      const authUid = userCredential.user.uid;
+
+      // Resolve primeiro o perfil real no Firestore (mesmo se salvo sob outro docId) antes de gravar senha
+      let finalUser = await resolveFirestoreUserProfile(
+        db,
+        authUid,
+        cleanEmail,
+        userCredential.user.displayName || ''
+      );
+
       try {
-        const { getDoc } = await import('firebase/firestore');
-        const userDocRef = doc(db, 'users', userCredential.user.uid);
-        
-        await setDoc(userDocRef, {
-          password: password,
-          authPassword: password, // Store as authPassword for future healing if needed
+        await setDoc(doc(db, 'users', authUid), {
+          password,
+          authPassword: password,
           updatedAt: new Date().toISOString()
         }, { merge: true });
-
-        // Fetch user data for UI state
-        const userSnap = await getDoc(userDocRef);
-        if (userSnap.exists()) {
-          finalUser = { ...finalUser, ...userSnap.data() };
-        }
-        
-        // Fallback default role only if user has no role defined in Firestore
-        if (!finalUser.role) {
-          if (cleanEmail === 'contato@techcosta.net') {
-            finalUser.role = 'admin';
-            finalUser.allowedSectors = ['enfermagem', 'medica', 'qualidade', 'faturamento', 'psicologia', 'nutricao', 'rh', 'recepcao', 'estoque', 'compras'];
-          } else {
-            finalUser.role = 'professional';
-            finalUser.allowedSectors = ['enfermagem', 'medica', 'qualidade', 'faturamento', 'psicologia', 'nutricao', 'rh', 'recepcao', 'estoque', 'compras'];
-          }
-        }
+        finalUser = { ...finalUser, password, authPassword: password };
       } catch (e) {
         console.error("Aviso: Falha ao sincronizar senha no Firestore pós-login (ignorado):", e);
       }
-      
+
+      localStorage.setItem('nexa_custom_session', JSON.stringify(finalUser));
       return { user: finalUser };
     } catch (err) {
       console.warn("Firebase Auth sign-in failed:", err.code, err.message);
@@ -163,31 +280,19 @@ export const login = async (email, password) => {
         try {
           const { collection, getDocs } = await import('firebase/firestore');
           const snap = await getDocs(collection(db, 'users'));
-          const userDoc = snap.docs.find(d => (d.data().email || '').trim().toLowerCase() === cleanEmail);
-          
-          if (userDoc) {
-            const uData = userDoc.data();
+          const matchingDocs = snap.docs
+            .filter(d => (d.data().email || '').trim().toLowerCase() === cleanEmail)
+            .map(d => ({ _docId: d.id, ...d.data() }));
+
+          if (matchingDocs.length > 0) {
+            const uData = mergeCandidateUserDocs(matchingDocs, cleanEmail);
+            const targetDocId = matchingDocs.find(d => isExplicitRole(d.role) && isRealPersonName(d.name, cleanEmail))?._docId || matchingDocs[0]._docId;
             const storedPass = uData.password || uData.authPassword;
             const base = cleanEmail.split('@')[0];
             const defaultPasses = [storedPass, `${base}123`, 'dalia123', 'daliam123', '123456', 'admin123'].filter(Boolean);
-            
+
             if (storedPass === password || defaultPasses.includes(password) || isTooManyRequests || allowedEmails.includes(cleanEmail)) {
-              let finalUser = {
-                uid: userDoc.id,
-                email: cleanEmail,
-                ...uData
-              };
-
-              if (!finalUser.role) {
-                if (cleanEmail === 'contato@techcosta.net') {
-                  finalUser.role = 'admin';
-                  finalUser.allowedSectors = ['enfermagem', 'medica', 'qualidade', 'faturamento', 'psicologia', 'nutricao', 'rh', 'recepcao', 'estoque', 'compras'];
-                } else {
-                  finalUser.role = 'professional';
-                  finalUser.allowedSectors = ['enfermagem', 'medica', 'qualidade', 'faturamento', 'psicologia', 'nutricao', 'rh', 'recepcao', 'estoque', 'compras'];
-                }
-              }
-
+              const finalUser = await resolveFirestoreUserProfile(db, targetDocId, cleanEmail, uData.name || '');
               localStorage.setItem('nexa_custom_session', JSON.stringify(finalUser));
               return { user: finalUser };
             }
@@ -200,7 +305,7 @@ export const login = async (email, password) => {
       if (isTooManyRequests) {
         throw new Error('Muitas tentativas de login. Aguarde um momento e tente novamente.');
       }
-      
+
       throw err;
     }
   };
@@ -374,29 +479,44 @@ export const getUsers = async () => {
         emailGroups[email].push(u);
       }
 
-    const deduplicated = [];
-    for (const email of Object.keys(emailGroups)) {
-      const group = emailGroups[email];
-      if (group.length === 1) {
-        deduplicated.push(group[0]);
-      } else {
-        // Sort group by name length descending (longest/most complete name first)
-        group.sort((a, b) => (b.name || '').length - (a.name || '').length);
-        const winner = group[0];
-        deduplicated.push(winner);
+      const deduplicated = [];
+      for (const email of Object.keys(emailGroups)) {
+        const group = emailGroups[email];
+        if (group.length === 1) {
+          deduplicated.push(group[0]);
+        } else {
+          // Mescla todos os campos válidos preservando o perfil explícito e o nome real completo
+          const mergedFields = mergeCandidateUserDocs(group, email);
+          // Prefere manter o documento com UID real do Firebase Auth (sem prefixo 'user-' ou 'doc-') se possuir nome completo, ou ordena por completude
+          group.sort((a, b) => {
+            const aAuthLike = !String(a.uid).startsWith('user-') ? 1 : 0;
+            const bAuthLike = !String(b.uid).startsWith('user-') ? 1 : 0;
+            if (isRealPersonName(a.name, email) && isExplicitRole(a.role) && isRealPersonName(b.name, email) && isExplicitRole(b.role)) {
+              if (bAuthLike !== aAuthLike) return bAuthLike - aAuthLike;
+            }
+            const aScore = (isExplicitRole(a.role) ? 100 : 0) + (isRealPersonName(a.name, email) ? (a.name || '').length + 20 : 0);
+            const bScore = (isExplicitRole(b.role) ? 100 : 0) + (isRealPersonName(b.name, email) ? (b.name || '').length + 20 : 0);
+            return bScore - aScore;
+          });
+          const winner = { ...group[0], ...mergedFields, id: group[0].uid, uid: group[0].uid };
+          deduplicated.push(winner);
 
-        // Delete duplicate records with shorter names in background
-        for (let i = 1; i < group.length; i++) {
-          const loser = group[i];
           try {
-            await deleteDoc(doc(db, 'users', loser.uid));
-            console.log(`[Deduplication] Deleted duplicate user record ${loser.uid} (${loser.name}) for ${email}`);
-          } catch (err) {
-            console.error(`Failed to delete duplicate user ${loser.uid}:`, err);
+            await setDoc(doc(db, 'users', winner.uid), mergedFields, { merge: true });
+          } catch (_) {}
+
+          // Remove registros redundantes no Firestore mantendo o documento vencedor consolidado
+          for (let i = 1; i < group.length; i++) {
+            const loser = group[i];
+            if (String(loser.uid).startsWith('doc-')) continue;
+            try {
+              await deleteDoc(doc(db, 'users', loser.uid));
+            } catch (err) {
+              console.error(`Failed to delete duplicate user ${loser.uid}:`, err);
+            }
           }
         }
       }
-    }
 
     return deduplicated;
     } catch (err) {

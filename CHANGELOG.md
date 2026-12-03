@@ -1,3 +1,11 @@
+## [v5.0.85] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.AUTH & .CONFIG) — Consolidação de Perfil/Nome no Login e Bloqueio de Fallback Indevido
+- **Resolução Canônica de Usuário no Login e Sessão (`authService.js`):**
+  - Implementados `resolveFirestoreUserProfile` e `mergeCandidateUserDocs` dentro de `onAuthChange` e `login` (e no fallback de credenciais do Firestore): localiza todos os registros pelo e-mail caso o documento sob `firebaseUser.uid` esteja ausente ou contenha apenas dados parciais de senha, preserva o nome real completo (com fallback para `employees` via `employeeId`) e o perfil explícito (`role`), consolida no documento do UID real e limpa duplicidades.
+  - Aprimorada a deduplicação de `getUsers()` para mesclar campos completos antes de remover registros redundantes.
+- **Seletor de Módulos (`ModuleSelector.jsx`):**
+  - Inicialização imediata do estado `profiles` com `DEFAULT_USER_PROFILES` e normalização de `professional`/`receptionist`, evitando exibição indevida de módulos durante o carregamento inicial.
+
 ## [v5.0.84] - 03 de Dezembro, 2026
 ### Publicação de Produção & Sincronização
 - **Deploy (`package.json`, `ChangelogModal.jsx`, `CHANGELOG.md`):**

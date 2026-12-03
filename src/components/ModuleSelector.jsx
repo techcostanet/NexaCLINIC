@@ -10,6 +10,7 @@ import NexAiBrand from './common/NexAiBrand';
 import ThemeToggle from './common/ThemeToggle';
 import ChangePasswordModal from './common/ChangePasswordModal';
 import { shouldForcePasswordChange, checkPasswordExpiration } from '../utils/passwordPolicy';
+import { DEFAULT_USER_PROFILES } from '../services/firebase/authService';
 
 export default function ModuleSelector({ user, onSelectModule }) {
   const [viewMode, setViewMode] = React.useState('grid'); // 'grid' (padrão), 'list', 'compact', 'expanded'
@@ -210,7 +211,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
     }
   ];
 
-  const [profiles, setProfiles] = React.useState([]);
+  const [profiles, setProfiles] = React.useState(DEFAULT_USER_PROFILES);
 
   React.useEffect(() => {
     const fetchProfiles = async () => {
@@ -227,10 +228,10 @@ export default function ModuleSelector({ user, onSelectModule }) {
     fetchProfiles();
   }, []);
 
-  const userRole = user?.role || 'professional';
+  const userRole = user?.role || 'reception';
   
   const isRhRole = userRole === 'rh' || userRole === 'hr';
-  const normalizedUserRole = isRhRole ? 'hr' : userRole;
+  const normalizedUserRole = isRhRole ? 'hr' : (userRole === 'receptionist' ? 'reception' : (userRole === 'professional' ? 'clinical' : userRole));
 
   // Find current user profile configuration from stored RBAC profiles
   const userProfileConfig = profiles.find((p) => p.id === userRole || p.id === normalizedUserRole || (isRhRole && (p.id === 'hr' || p.id === 'rh')));

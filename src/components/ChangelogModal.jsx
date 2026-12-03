@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.85',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.AUTH & .CONFIG) — Correção de Vínculo UID/E-mail, Nome do Usuário e Perfil RBAC no Login',
+      description: 'Corrigido o bug crítico onde usuários cujo documento no Firestore estava gravado sob outro ID ou com stub incompleto de autenticação perdiam o nome exibido no cabeçalho/boas-vindas e recebiam o perfil fallback "professional" (exibindo módulos não autorizados). Implementada resolução canônica por UID + e-mail (resolveFirestoreUserProfile) e pré-carregamento síncrono de DEFAULT_USER_PROFILES no ModuleSelector.',
+      changes: [
+        { type: 'Autenticação & Perfil', text: 'Login e onAuthChange consolidam o perfil real por UID e e-mail (recuperando inclusive nome via employeeId se necessário) e eliminam sobrescritas indevidas com fallback "professional".' },
+        { type: 'Controle de Módulos', text: 'ModuleSelector carrega DEFAULT_USER_PROFILES imediatamente no primeiro render, bloqueando exibição indevida de módulos fora do perfil.' }
+      ]
+    },
+    {
       version: 'v5.0.84',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC — Publicação de Produção e Sincronização de Build',
