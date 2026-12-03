@@ -1,3 +1,8 @@
+## [v5.0.79] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.CONFIG) — Correção ReferenceError (`usersList` / `AlertCircle`) na Edição de Usuário
+- **Edição de Usuário e E-mail (`ConfigPanel.jsx`):**
+  - Corrigida a referência `users` → `usersList` na checagem de e-mail duplicado dentro de `handleSaveUser` e importado `AlertCircle` de `lucide-react`.
+
 ## [v5.0.78] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT > Exames) — Correção de Base Única e Filtro de Unidade
 - **Correção de Filtro de Unidade (`OccupationalExamsTab.jsx` & `SesmtDashboard.jsx`):**

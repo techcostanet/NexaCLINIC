@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.79',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.CONFIG) — Correção ReferenceError (usersList e AlertCircle) ao Alterar E-mail de Usuário',
+      description: 'Corrigida a referência de estado (usersList) na validação de e-mail duplicado e adicionado o import do ícone AlertCircle no modal de edição de usuário do ConfigPanel.jsx.',
+      changes: [
+        { type: 'Correção Crítica', text: 'Alteração de e-mail e salvamento de usuário no .CONFIG corrigidos definitivamente (0 erros no-undef via oxlint).' }
+      ]
+    },
+    {
       version: 'v5.0.78',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT > Exames) — Correção na Sincronização de Base Única (Colaboradores e ASOs)',

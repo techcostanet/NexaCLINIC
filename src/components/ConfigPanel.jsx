@@ -4,7 +4,7 @@ import {
   Settings, Users, Shield, Globe, Database, Key, Check, Plus, X, 
   Trash2, ShieldAlert, ShieldCheck, CheckCircle2, Copy, Download, Upload, Palette,
   ListFilter, Edit, Warehouse, KeyRound, RefreshCw, Clock, Mail, Activity, Calendar, Sparkles,
-  DollarSign, AlertTriangle, FileText, Sliders
+  DollarSign, AlertTriangle, AlertCircle, FileText, Sliders
 } from 'lucide-react';
 import EmailSettingsTab from './config/EmailSettingsTab';
 import ThemeToggle from './common/ThemeToggle';
@@ -614,7 +614,7 @@ export default function ConfigPanel() {
       const allowedUnitsToSave = userForm.primaryUnit === 'all' ? ['all', 'betim', 'taguatinga'] : [userForm.primaryUnit || 'betim'];
       if (editingUser) {
         const targetUid = editingUser.id || editingUser.uid;
-        const duplicateEmail = users.some(u => (u.id || u.uid) !== targetUid && (u.email || '').trim().toLowerCase() === cleanEmail);
+        const duplicateEmail = (usersList || []).some(u => (u.id || u.uid) !== targetUid && (u.email || '').trim().toLowerCase() === cleanEmail);
         if (duplicateEmail) {
           setUserModalError(`Já existe outro usuário cadastrado com o e-mail "${cleanEmail}".`);
           showAlert(`Já existe outro usuário cadastrado com o e-mail "${cleanEmail}".`, 'danger');
