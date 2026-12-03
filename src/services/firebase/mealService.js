@@ -391,8 +391,8 @@ export async function cancelMealOrder(orderId, employeeId) {
   }
 
   const order = snap.data();
-  if (employeeId && order.employeeId !== employeeId) {
-    throw new Error('Permissão negada para cancelar este pedido.');
+  if (employeeId) {
+    throw new Error('Não é possível cancelar depois de confirmada a reserva.');
   }
 
   const settings = await getMealSettings();
@@ -715,4 +715,73 @@ export function getTomorrowDateStr() {
   const month = (d.getMonth() + 1).toString().padStart(2, '0');
   const day = d.getDate().toString().padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+let _pabloAdrianMealCleanupPromise = null;
+
+/**
+ * Limpeza idempotente única dos testes de marmita (pedidos e pacotes) de Pablo e Adrian
+ * tanto para o módulo .MULTI (Nutrição > Marmitas) quanto para o .RH (Descontos/Pacotes).
+ */
+export async function cleanupMealTestOrdersPabloAdrianV1() {
+  if (_pabloAdrianMealCleanupPromise) return _pabloAdrianMealCleanupPromise;
+
+  _pabloAdrianMealCleanupPromise = (async () => {
+    try {
+      const sentinelRef = doc(db, 'settings', 'meal_cleanup_pablo_adrian_v1');
+      const sentinelSnap = await getDoc(sentinelRef);
+      if (sentinelSnap.exists()) {
+        return { alreadySynced: true };
+      }
+
+      const norm = (v) =>
+        String(v || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim();
+
+      const isTargetTestPerson = (name) => {
+        const n = norm(name);
+        if (!n) return false;
+        return /\bpablo\b/.test(n) || /\badrian\b/.test(n);
+      };
+
+      let deletedOrders = 0;
+      let deletedPackages = 0;
+
+      const ordersSnap = await getDocs(collection(db, ORDERS_COL));
+      for (const oDoc of ordersSnap.docs) {
+        const data = oDoc.data();
+        if (isTargetTestPerson(data?.employeeName)) {
+          await deleteDoc(doc(db, ORDERS_COL, oDoc.id));
+          deletedOrders++;
+        }
+      }
+
+      const pkgsSnap = await getDocs(collection(db, PACKAGES_COL));
+      for (const pDoc of pkgsSnap.docs) {
+        const data = pDoc.data();
+        if (isTargetTestPerson(data?.employeeName)) {
+          await deleteDoc(doc(db, PACKAGES_COL, pDoc.id));
+          deletedPackages++;
+        }
+      }
+
+      await setDoc(sentinelRef, {
+        completedAt: new Date().toISOString(),
+        deletedOrders,
+        deletedPackages
+      });
+
+      return { alreadySynced: false, deletedOrders, deletedPackages };
+    } catch (err) {
+      console.warn('Erro na limpeza de testes de marmita (Pablo e Adrian):', err);
+      return { error: err.message };
+    } finally {
+      _pabloAdrianMealCleanupPromise = null;
+    }
+  })();
+
+  return _pabloAdrianMealCleanupPromise;
 }

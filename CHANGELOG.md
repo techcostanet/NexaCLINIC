@@ -1,3 +1,12 @@
+## [v5.0.83] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.MULTI & .RH — Marmitas) — Limpeza de Testes, Bloqueio de Cancelamento e Mobile
+- **Limpeza Automática de Testes (`mealService.js`, `FoodMealsTab.jsx`, `MealDeductionsTab.jsx`, `EmployeeMealPortal.jsx`):**
+  - Implementada `cleanupMealTestOrdersPabloAdrianV1` (`settings/meal_cleanup_pablo_adrian_v1`) que remove pedidos e pacotes de teste para `Pablo` e `Adrian` em `meal_orders` e `meal_packages`.
+- **Bloqueio de Cancelamento Pós-Confirmação (`EmployeeMealPortal.jsx`, `mealService.js`):**
+  - Removido o botão de cancelamento das reservas de hoje e amanhã no Portal, substituído pela mensagem curta `"Não é possível cancelar depois de confirmada a reserva."` e bloqueio de autoatendimento em `cancelMealOrder`.
+- **Responsividade Mobile no Portal (`EmployeeMealPortal.jsx`):**
+  - Compactação do cabeçalho, saldo, abas (`Hoje`/`Amanhã`), cartões e modal de assinatura (`maxHeight: 92dvh` com rolagem interna no corpo) garantindo visibilidade do botão **Confirmar** no celular.
+
 ## [v5.0.82] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CONFIG) — Permissão do Módulo Multidisciplinar (.MULTI) na Matriz de Perfis
 - **Matriz RBAC no `.CONFIG` (`ConfigPanel.jsx`):**

@@ -35,11 +35,11 @@ import {
   employeeMealLogin,
   registerOutsourcedWorker,
   createMealOrder,
-  cancelMealOrder,
   getEmployeeOrders,
   getEmployeeMealPackages,
   acceptMealPackage,
   rejectMealPackage,
+  cleanupMealTestOrdersPabloAdrianV1,
   isTimeCutoffPassed,
   getTodayDateStr,
   getTomorrowDateStr
@@ -242,6 +242,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     if (!session?.id) return;
     setLoadingOrders(true);
     try {
+      await cleanupMealTestOrdersPabloAdrianV1();
       const [sets, ords, pkgs] = await Promise.all([
         getMealSettings(),
         getEmployeeOrders(session.id),
@@ -409,26 +410,10 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         targetDate
       });
       const dayLabel = targetDate === todayStr ? 'hoje' : 'amanhã';
-      setFeedbackMsg({ type: 'success', text: `Almoço de ${dayLabel} solicitado com sucesso!` });
+      setFeedbackMsg({ type: 'success', text: `Almoço de ${dayLabel} confirmado com sucesso!` });
       await loadData();
     } catch (err) {
       setFeedbackMsg({ type: 'error', text: err.message || 'Erro ao registrar pedido.' });
-    } finally {
-      setActionLoading('');
-    }
-  };
-
-  const handleCancelMeal = async (orderId, targetDate) => {
-    if (!window.confirm('Deseja realmente cancelar este pedido de almoço?')) return;
-    setActionLoading(`cancel_${orderId}`);
-    setFeedbackMsg(null);
-
-    try {
-      await cancelMealOrder(orderId, session.id);
-      setFeedbackMsg({ type: 'info', text: 'Pedido de almoço cancelado.' });
-      await loadData();
-    } catch (err) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Não foi possível cancelar o pedido.' });
     } finally {
       setActionLoading('');
     }
@@ -1004,18 +989,18 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         <section style={{
           backgroundColor: remainingMeals > 0 ? '#f0fdf4' : '#fffbeb',
           border: `1.5px solid ${remainingMeals > 0 ? '#86efac' : '#fde68a'}`,
-          borderRadius: '14px',
-          padding: '14px 16px',
+          borderRadius: '12px',
+          padding: '10px 12px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '12px'
+          gap: '10px'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             <div style={{
-              width: '42px',
-              height: '42px',
-              borderRadius: '10px',
+              width: '36px',
+              height: '36px',
+              borderRadius: '9px',
               backgroundColor: remainingMeals > 0 ? '#dcfce7' : '#fef3c7',
               color: remainingMeals > 0 ? '#059669' : '#d97706',
               display: 'flex',
@@ -1023,26 +1008,26 @@ export default function EmployeeMealPortal({ onExitPortal }) {
               justifyContent: 'center',
               flexShrink: 0
             }}>
-              <Ticket size={22} />
+              <Ticket size={18} />
             </div>
-            <div>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', color: remainingMeals > 0 ? '#166534' : '#92400e' }}>
-                {remainingMeals > 0 ? 'Pacote' : 'Sem Saldo'}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', color: remainingMeals > 0 ? '#166534' : '#92400e' }}>
+                {remainingMeals > 0 ? 'Saldo do Pacote' : 'Sem Saldo'}
               </div>
-              <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#0f172a' }}>
+              <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0f172a' }}>
                 {remainingMeals > 0
                   ? `${remainingMeals} ${remainingMeals === 1 ? 'refeição disponível' : 'refeições disponíveis'}`
                   : 'Nenhuma refeição disponível'}
               </div>
-              <div style={{ fontSize: '0.76rem', color: '#475569' }}>
+              <div style={{ fontSize: '0.72rem', color: '#475569', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {remainingMeals > 0
                   ? activePackages.map(p => `Pacote ${p.quantity} (${p.remainingMeals}/${p.quantity})`).join(' • ')
-                  : 'Procure o RH para adquirir um pacote de 15, 22 ou 26 refeições.'}
+                  : 'Procure o RH para adquirir um pacote.'}
               </div>
             </div>
           </div>
           <div style={{
-            fontSize: '1.5rem',
+            fontSize: '1.35rem',
             fontWeight: 800,
             color: remainingMeals > 0 ? '#059669' : '#d97706',
             flexShrink: 0
@@ -1063,8 +1048,8 @@ export default function EmployeeMealPortal({ onExitPortal }) {
               borderColor: targetTab === 'hoje' ? '#0284c7' : '#cbd5e1'
             }}
           >
-            <Calendar size={16} />
-            <span>Hoje ({formatDateBR(todayStr)})</span>
+            <Calendar size={15} />
+            <span>Hoje ({formatDateBR(todayStr).slice(0, 5)})</span>
             {todayOrder && (
               <span style={{
                 ...styles.miniBadge,
@@ -1086,8 +1071,8 @@ export default function EmployeeMealPortal({ onExitPortal }) {
               borderColor: targetTab === 'amanha' ? '#0284c7' : '#cbd5e1'
             }}
           >
-            <Clock size={16} />
-            <span>Amanhã ({formatDateBR(tomorrowStr)})</span>
+            <Clock size={15} />
+            <span>Amanhã ({formatDateBR(tomorrowStr).slice(0, 5)})</span>
             {tomorrowOrder && (
               <span style={{
                 ...styles.miniBadge,
@@ -1108,17 +1093,19 @@ export default function EmployeeMealPortal({ onExitPortal }) {
             backgroundColor: todayOrder ? '#f0fdf4' : '#ffffff'
           }}>
             <div style={styles.mealCardHeader}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ ...styles.mealIconBox, backgroundColor: '#fef3c7', color: '#d97706' }}>
-                  <Sun size={24} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <div style={{ ...styles.mealIconBox, backgroundColor: '#fef3c7', color: '#d97706', flexShrink: 0 }}>
+                  <Sun size={22} />
                 </div>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <h3 style={styles.mealTitle}>Almoço de Hoje</h3>
                   <span style={styles.mealCutoff}>
-                    <Clock size={13} style={{ marginRight: '4px' }} />
-                    {allowSameDay
-                      ? `Limite para hoje: até ${settings?.lunchCutoff || '09:30'}`
-                      : `Pedidos encerraram ontem às ${settings?.advanceCutoff || '16:00'}`}
+                    <Clock size={12} style={{ marginRight: '4px', flexShrink: 0 }} />
+                    <span>
+                      {allowSameDay
+                        ? `Limite até ${settings?.lunchCutoff || '09:30'}`
+                        : `Encerrou ontem às ${settings?.advanceCutoff || '16:00'}`}
+                    </span>
                   </span>
                 </div>
               </div>
@@ -1129,7 +1116,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                   backgroundColor: todayOrder.status === 'entregue' ? '#dcfce7' : '#e0f2fe',
                   color: todayOrder.status === 'entregue' ? '#166534' : '#0369a1'
                 }}>
-                  {todayOrder.status === 'entregue' ? 'Entregue' : 'Solicitado'}
+                  {todayOrder.status === 'entregue' ? 'Entregue' : 'Confirmado'}
                 </span>
               ) : isTodayCutoff ? (
                 <span style={{ ...styles.badge, backgroundColor: '#f1f5f9', color: '#64748b' }}>
@@ -1145,46 +1132,32 @@ export default function EmployeeMealPortal({ onExitPortal }) {
             <div style={styles.mealCardBody}>
               {todayOrder ? (
                 <div style={styles.confirmedBox}>
-                  <CheckCircle2 size={24} color="#10b981" />
+                  <CheckCircle2 size={22} color="#10b981" style={{ flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontWeight: 700, color: '#065f46', fontSize: '0.95rem' }}>Almoço Confirmado</div>
-                    <div style={{ fontSize: '0.8rem', color: '#047857' }}>
+                    <div style={{ fontWeight: 700, color: '#065f46', fontSize: '0.92rem' }}>Almoço Confirmado</div>
+                    <div style={{ fontSize: '0.78rem', color: '#047857' }}>
                       {todayOrder.status === 'entregue'
-                        ? 'Refeição entregue/retirada na cozinha.'
+                        ? 'Refeição entregue na cozinha.'
                         : 'Aguardando entrega na cozinha no horário de almoço.'}
                     </div>
                   </div>
                 </div>
               ) : !allowSameDay ? (
                 <p style={styles.mealDesc}>
-                  As solicitações para hoje encerraram ontem às <strong>{settings?.advanceCutoff || '16:00'}</strong>. Utilize a aba <strong>Amanhã</strong> para reservar a sua próxima refeição.
+                  Solicitações para hoje encerraram ontem às <strong>{settings?.advanceCutoff || '16:00'}</strong>. Use a aba <strong>Amanhã</strong> para reservar.
                 </p>
               ) : (
                 <p style={styles.mealDesc}>
-                  Solicite sua marmita de almoço para hoje. O pedido será encaminhado ao fornecedor terceirizado.
+                  Solicite sua marmita para o almoço de hoje.
                 </p>
               )}
             </div>
 
             <div style={styles.mealCardFooter}>
               {todayOrder ? (
-                todayOrder.status !== 'entregue' && !isTodayCutoff ? (
-                  <button
-                    onClick={() => handleCancelMeal(todayOrder.id, todayStr)}
-                    disabled={actionLoading === `cancel_${todayOrder.id}`}
-                    style={styles.cancelBtn}
-                  >
-                    {actionLoading === `cancel_${todayOrder.id}` ? 'Cancelando...' : 'Cancelar Almoço'}
-                  </button>
-                ) : (
-                  <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                    {todayOrder.status === 'entregue'
-                      ? 'Refeição entregue'
-                      : allowSameDay
-                        ? `Horário limite expirado (${settings?.lunchCutoff || '09:30'})`
-                        : `Reserva confirmada ontem até as ${settings?.advanceCutoff || '16:00'}`}
-                  </span>
-                )
+                <div style={styles.noCancelNotice}>
+                  Não é possível cancelar depois de confirmada a reserva.
+                </div>
               ) : !allowSameDay ? (
                 <button
                   type="button"
@@ -1195,10 +1168,11 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     cursor: 'pointer'
                   }}
                 >
-                  Reservar Amanhã
+                  Reservar para Amanhã
                 </button>
               ) : (
                 <button
+                  type="button"
                   onClick={() => handleOrderMeal(todayStr)}
                   disabled={isTodayCutoff || blockedByNoPackage || actionLoading === `order_${todayStr}`}
                   style={{
@@ -1208,13 +1182,13 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                   }}
                 >
                   {actionLoading === `order_${todayStr}` ? (
-                    'Solicitando...'
+                    'Confirmando...'
                   ) : isTodayCutoff ? (
-                    `Encerrado hoje às ${settings?.lunchCutoff || '09:30'}`
+                    `Encerrado às ${settings?.lunchCutoff || '09:30'}`
                   ) : blockedByNoPackage ? (
                     'Sem saldo de pacote'
                   ) : (
-                    'Solicitar Almoço de Hoje'
+                    'Confirmar Marmita de Hoje'
                   )}
                 </button>
               )}
@@ -1230,22 +1204,22 @@ export default function EmployeeMealPortal({ onExitPortal }) {
             backgroundColor: tomorrowOrder ? '#f0fdf4' : '#ffffff'
           }}>
             <div style={styles.mealCardHeader}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ ...styles.mealIconBox, backgroundColor: '#e0f2fe', color: '#0284c7' }}>
-                  <Calendar size={24} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                <div style={{ ...styles.mealIconBox, backgroundColor: '#e0f2fe', color: '#0284c7', flexShrink: 0 }}>
+                  <Calendar size={22} />
                 </div>
-                <div>
+                <div style={{ minWidth: 0 }}>
                   <h3 style={styles.mealTitle}>Almoço de Amanhã</h3>
                   <span style={styles.mealCutoff}>
-                    <Clock size={13} style={{ marginRight: '4px' }} />
-                    Reserva prévia até as {settings?.advanceCutoff || '16:00'} de hoje
+                    <Clock size={12} style={{ marginRight: '4px', flexShrink: 0 }} />
+                    <span>Reserva até as {settings?.advanceCutoff || '16:00'} de hoje</span>
                   </span>
                 </div>
               </div>
 
               {tomorrowOrder ? (
                 <span style={{ ...styles.badge, backgroundColor: '#dcfce7', color: '#166534' }}>
-                  Reservado
+                  Confirmado
                 </span>
               ) : isAdvanceCutoff ? (
                 <span style={{ ...styles.badge, backgroundColor: '#f1f5f9', color: '#64748b' }}>
@@ -1261,38 +1235,29 @@ export default function EmployeeMealPortal({ onExitPortal }) {
             <div style={styles.mealCardBody}>
               {tomorrowOrder ? (
                 <div style={styles.confirmedBox}>
-                  <CheckCircle2 size={24} color="#10b981" />
+                  <CheckCircle2 size={22} color="#10b981" style={{ flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontWeight: 700, color: '#065f46', fontSize: '0.95rem' }}>Reserva Confirmada</div>
-                    <div style={{ fontSize: '0.8rem', color: '#047857' }}>
-                      Sua marmita já está garantida no lote de compras de amanhã.
+                    <div style={{ fontWeight: 700, color: '#065f46', fontSize: '0.92rem' }}>Reserva Confirmada</div>
+                    <div style={{ fontSize: '0.78rem', color: '#047857' }}>
+                      Sua marmita já está garantida para amanhã ({formatDateBR(tomorrowStr).slice(0, 5)}).
                     </div>
                   </div>
                 </div>
               ) : (
                 <p style={styles.mealDesc}>
-                  Reserve com antecedência o almoço para amanhã ({formatDateBR(tomorrowStr)}). A cozinha fechará os pedidos do fornecedor às {settings?.advanceCutoff || '16:00'} de hoje.
+                  Confirme sua marmita para amanhã ({formatDateBR(tomorrowStr).slice(0, 5)}) antes das {settings?.advanceCutoff || '16:00'} de hoje.
                 </p>
               )}
             </div>
 
             <div style={styles.mealCardFooter}>
               {tomorrowOrder ? (
-                !isAdvanceCutoff ? (
-                  <button
-                    onClick={() => handleCancelMeal(tomorrowOrder.id, tomorrowStr)}
-                    disabled={actionLoading === `cancel_${tomorrowOrder.id}`}
-                    style={styles.cancelBtn}
-                  >
-                    {actionLoading === `cancel_${tomorrowOrder.id}` ? 'Cancelando...' : 'Cancelar Reserva'}
-                  </button>
-                ) : (
-                  <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                    Reserva confirmada. Cancelamento encerrado às {settings?.advanceCutoff || '16:00'}.
-                  </span>
-                )
+                <div style={styles.noCancelNotice}>
+                  Não é possível cancelar depois de confirmada a reserva.
+                </div>
               ) : (
                 <button
+                  type="button"
                   onClick={() => handleOrderMeal(tomorrowStr)}
                   disabled={isAdvanceCutoff || blockedByNoPackage || actionLoading === `order_${tomorrowStr}`}
                   style={{
@@ -1302,13 +1267,13 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                   }}
                 >
                   {actionLoading === `order_${tomorrowStr}` ? (
-                    'Reservando...'
+                    'Confirmando...'
                   ) : isAdvanceCutoff ? (
-                    `Reserva encerrada às ${settings?.advanceCutoff || '16:00'}`
+                    `Encerrado às ${settings?.advanceCutoff || '16:00'}`
                   ) : blockedByNoPackage ? (
                     'Sem saldo de pacote'
                   ) : (
-                    'Reservar Almoço para Amanhã'
+                    'Confirmar Marmita de Amanhã'
                   )}
                 </button>
               )}
@@ -1476,7 +1441,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                   <canvas
                     ref={canvasRef}
                     width={380}
-                    height={160}
+                    height={130}
                     onMouseDown={startDrawing}
                     onMouseMove={draw}
                     onMouseUp={stopDrawing}
@@ -1486,7 +1451,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     onTouchEnd={stopDrawing}
                     style={{
                       width: '100%',
-                      height: '150px',
+                      height: '120px',
                       display: 'block',
                       cursor: 'crosshair',
                       touchAction: 'none'
@@ -1736,7 +1701,11 @@ const styles = {
 
   // Dashboard styles
   dashboardContainer: {
-    minHeight: '100vh',
+    minHeight: '100dvh',
+    width: '100%',
+    maxWidth: '100vw',
+    overflowX: 'hidden',
+    boxSizing: 'border-box',
     backgroundColor: '#f8fafc',
     fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
     paddingBottom: 'env(safe-area-inset-bottom, 2rem)'
@@ -1744,7 +1713,7 @@ const styles = {
   header: {
     backgroundColor: '#ffffff',
     borderBottom: '1px solid #e2e8f0',
-    padding: '0.75rem 1rem',
+    padding: '0.6rem 0.75rem',
     position: 'sticky',
     top: 0,
     zIndex: 20
@@ -1754,39 +1723,46 @@ const styles = {
     margin: '0 auto',
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'space-between'
+    justifyContent: 'space-between',
+    gap: '8px'
   },
   headerLeft: {
     display: 'flex',
     alignItems: 'center',
-    gap: '10px'
+    gap: '8px',
+    minWidth: 0
   },
   smallBrandIcon: {
-    width: '38px',
-    height: '38px',
-    borderRadius: '10px',
+    width: '34px',
+    height: '34px',
+    borderRadius: '9px',
     background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'center'
+    justifyContent: 'center',
+    flexShrink: 0
   },
   headerTitle: {
     margin: 0,
-    fontSize: '1rem',
+    fontSize: '0.95rem',
     fontWeight: 800,
     color: '#0f172a'
   },
   headerUser: {
-    fontSize: '0.75rem',
-    color: '#64748b'
+    fontSize: '0.72rem',
+    color: '#64748b',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
   },
   headerRight: {
     display: 'flex',
     alignItems: 'center',
-    gap: '8px'
+    gap: '6px',
+    flexShrink: 0
   },
   refreshBtn: {
-    padding: '8px',
+    padding: '7px',
     borderRadius: '8px',
     border: '1px solid #e2e8f0',
     backgroundColor: '#fff',
@@ -1797,48 +1773,52 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: '4px',
-    padding: '8px 12px',
+    padding: '7px 10px',
     borderRadius: '8px',
     border: '1px solid #fee2e2',
     backgroundColor: '#fff',
     color: '#dc2626',
     fontWeight: 600,
-    fontSize: '0.85rem',
+    fontSize: '0.8rem',
     cursor: 'pointer'
   },
   mainContent: {
+    width: '100%',
     maxWidth: '700px',
+    boxSizing: 'border-box',
     margin: '0 auto',
-    padding: '1.25rem 1rem 3rem',
+    padding: '0.75rem 0.75rem 2.5rem',
     display: 'flex',
     flexDirection: 'column',
-    gap: '1.25rem'
+    gap: '0.75rem'
   },
   alertBanner: {
     display: 'flex',
     alignItems: 'center',
-    gap: '10px',
-    padding: '12px 14px',
+    gap: '8px',
+    padding: '10px 12px',
     borderRadius: '10px',
     border: '1px solid'
   },
   daySelectorContainer: {
     display: 'grid',
     gridTemplateColumns: '1fr 1fr',
-    gap: '10px'
+    gap: '8px',
+    width: '100%'
   },
   dayTabBtn: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: '6px',
-    minHeight: '48px',
-    padding: '10px',
-    borderRadius: '12px',
+    gap: '5px',
+    minHeight: '42px',
+    padding: '8px 6px',
+    borderRadius: '10px',
     border: '1.5px solid',
-    fontSize: '0.9rem',
+    fontSize: '0.82rem',
     fontWeight: 700,
     cursor: 'pointer',
+    whiteSpace: 'nowrap',
     transition: 'all 0.2s'
   },
   miniBadge: {
@@ -1848,12 +1828,14 @@ const styles = {
     fontWeight: 800
   },
   mealCard: {
-    borderRadius: '16px',
+    borderRadius: '14px',
     border: '1.5px solid #e2e8f0',
-    padding: '1.5rem',
+    padding: '1rem',
     display: 'flex',
     flexDirection: 'column',
-    gap: '1.25rem',
+    gap: '0.8rem',
+    boxSizing: 'border-box',
+    width: '100%',
     boxShadow: '0 4px 6px -1px rgba(0,0,0,0.03)'
   },
   mealCardHeader: {
@@ -1863,33 +1845,34 @@ const styles = {
     gap: '8px'
   },
   mealIconBox: {
-    width: '46px',
-    height: '46px',
-    borderRadius: '12px',
+    width: '40px',
+    height: '40px',
+    borderRadius: '10px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center'
   },
   mealTitle: {
     margin: 0,
-    fontSize: '1.2rem',
+    fontSize: '1.08rem',
     fontWeight: 800,
     color: '#0f172a'
   },
   mealCutoff: {
     display: 'flex',
     alignItems: 'center',
-    fontSize: '0.75rem',
+    fontSize: '0.74rem',
     color: '#64748b',
-    marginTop: '3px'
+    marginTop: '2px'
   },
   badge: {
-    padding: '4px 10px',
+    padding: '3px 9px',
     borderRadius: '999px',
-    fontSize: '0.75rem',
+    fontSize: '0.7rem',
     fontWeight: 700,
     textTransform: 'uppercase',
-    letterSpacing: '0.04em'
+    letterSpacing: '0.04em',
+    flexShrink: 0
   },
   mealCardBody: {
     flex: 1
@@ -1897,22 +1880,26 @@ const styles = {
   confirmedBox: {
     display: 'flex',
     alignItems: 'center',
-    gap: '12px',
-    padding: '12px 14px',
+    gap: '10px',
+    padding: '10px 12px',
     backgroundColor: '#ecfdf5',
     borderRadius: '10px',
     border: '1px solid #a7f3d0'
   },
   mealDesc: {
     margin: 0,
-    fontSize: '0.9rem',
-    color: '#64748b',
-    lineHeight: '1.4'
+    fontSize: '0.86rem',
+    color: '#475569',
+    lineHeight: '1.35'
   },
   mealCardFooter: {
-    marginTop: 'auto'
+    marginTop: '0.15rem',
+    width: '100%'
   },
   orderBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
     width: '100%',
     minHeight: '48px',
     padding: '12px',
@@ -1920,48 +1907,52 @@ const styles = {
     border: 'none',
     color: '#ffffff',
     fontWeight: 700,
-    fontSize: '1rem',
-    boxShadow: '0 4px 10px rgba(0,0,0,0.1)'
+    fontSize: '0.98rem',
+    boxSizing: 'border-box',
+    boxShadow: '0 4px 10px rgba(0,0,0,0.12)'
   },
-  cancelBtn: {
+  noCancelNotice: {
     width: '100%',
-    minHeight: '44px',
-    padding: '10px',
-    borderRadius: '10px',
-    border: '1px solid #fca5a5',
-    backgroundColor: '#fff',
-    color: '#dc2626',
-    fontWeight: 700,
-    fontSize: '0.9rem',
-    cursor: 'pointer'
+    boxSizing: 'border-box',
+    padding: '10px 12px',
+    borderRadius: '9px',
+    backgroundColor: '#fefce8',
+    border: '1px solid #fde68a',
+    color: '#854d0e',
+    fontSize: '0.8rem',
+    fontWeight: 600,
+    textAlign: 'center',
+    lineHeight: 1.35
   },
   summarySection: {
     marginTop: '0.25rem'
   },
   summaryGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-    gap: '10px'
+    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+    gap: '8px'
   },
   summaryCard: {
     backgroundColor: '#ffffff',
-    borderRadius: '12px',
+    borderRadius: '10px',
     border: '1px solid #e2e8f0',
-    padding: '1.15rem',
+    padding: '0.75rem 0.65rem',
     display: 'flex',
     flexDirection: 'column',
-    gap: '4px'
+    gap: '2px',
+    minWidth: 0
   },
   summaryLabel: {
-    fontSize: '0.75rem',
+    fontSize: '0.68rem',
     fontWeight: 700,
     color: '#64748b',
     textTransform: 'uppercase'
   },
   summaryValue: {
-    fontSize: '1.75rem',
+    fontSize: '1.25rem',
     fontWeight: 800,
-    color: '#0f172a'
+    color: '#0f172a',
+    lineHeight: 1.15
   },
   summarySub: {
     fontSize: '0.75rem',
@@ -1997,6 +1988,8 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: '8px',
     padding: '10px 12px',
     borderRadius: '10px',
     backgroundColor: '#f8fafc',
@@ -2025,23 +2018,28 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 100,
-    padding: '1rem'
+    padding: '0.75rem',
+    overflowY: 'auto'
   },
   modalCard: {
     backgroundColor: '#ffffff',
     borderRadius: '16px',
     width: '100%',
     maxWidth: '420px',
+    maxHeight: '92dvh',
+    display: 'flex',
+    flexDirection: 'column',
     overflow: 'hidden',
     boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.3)'
   },
   modalHeader: {
-    padding: '14px 18px',
+    padding: '12px 16px',
     borderBottom: '1px solid #e2e8f0',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#f8fafc'
+    backgroundColor: '#f8fafc',
+    flexShrink: 0
   },
   modalTitle: {
     margin: 0,
@@ -2057,10 +2055,13 @@ const styles = {
     cursor: 'pointer'
   },
   modalBody: {
-    padding: '16px',
+    padding: '14px 16px',
     display: 'flex',
     flexDirection: 'column',
-    gap: '12px'
+    gap: '10px',
+    overflowY: 'auto',
+    flex: 1,
+    WebkitOverflowScrolling: 'touch'
   },
   stepItem: {
     display: 'flex',

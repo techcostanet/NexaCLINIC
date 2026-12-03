@@ -28,6 +28,7 @@ import {
   updateMealOrderStatus,
   cancelMealOrder,
   deleteMealOrder,
+  cleanupMealTestOrdersPabloAdrianV1,
   getTodayDateStr,
   getTomorrowDateStr
 } from '../../../services/firebase/mealService';
@@ -65,8 +66,9 @@ export default function FoodMealsTab() {
   const todayStr = getTodayDateStr();
   const tomorrowStr = getTomorrowDateStr();
 
-  // Carrega configurações iniciais
+  // Carrega configurações iniciais e executa limpeza pontual dos testes
   useEffect(() => {
+    cleanupMealTestOrdersPabloAdrianV1().catch(() => {});
     getMealSettings().then(res => {
       setSettings(res);
       setConfigForm({

@@ -498,6 +498,21 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `src/components/PatientsPanel.jsx`, `src/components/ReceptionPanel.jsx`.
 - **Complexidade:** Baixa.
 
+---
+
+### [SM-032] Coluna do Módulo Reuso de Dialisadores (.REUSE) na Matriz RBAC do .CONFIG
+- **Data:** 03/12/2026
+- **Módulo:** `.CONFIG` (Configurações) / `.REUSE` (Reuso de Dialisadores)
+- **Título:** Inclusão de Permissão Granular do Módulo Reuso na Aba Perfis do .CONFIG
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada ao corrigir a ausência da coluna `Multidisciplinar` (`multi`) na matriz RBAC do `.CONFIG`. Verificou-se que o módulo `Reuso de Dialisadores` (`reuse`), exibido em `ModuleSelector.jsx`, também ainda não possui chave explícita em `DEFAULT_USER_PROFILES` nem coluna configurável em `ConfigPanel.jsx`.
+- **Descrição Técnica:**
+  - Adicionar `{ key: 'reuse', label: 'Reuso' }` em `rbacModules` dentro de `ConfigPanel.jsx`.
+  - Adicionar `reuse` em `DEFAULT_USER_PROFILES` (`authService.js`) com migração única idempotente para perfis existentes no Firestore.
+- **Benefício Operacional:** Permite liberar ou bloquear o módulo `.REUSE` por perfil diretamente no `.CONFIG` com controle `Bloqueado`, `Leitura` ou `Escrita`.
+- **Arquivos Envolvidos:** `src/components/ConfigPanel.jsx`, `src/services/firebase/authService.js`.
+- **Complexidade:** Baixa.
+
 
 
 

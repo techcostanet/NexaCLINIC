@@ -3841,7 +3841,7 @@ export const MODULE_GUIDES = {
       },
       {
         pergunta: 'Como os funcionários solicitam marmitas e como funciona o desconto em folha?',
-        resposta: 'Primeiro, o colaborador adquire um pacote de vale refeição (15, 22 ou 26 refeições) diretamente no RH e assina o termo de autorização de desconto em folha. Com o saldo ativo, ele acessa o link (/marmitas) no celular, visualiza suas refeições disponíveis e reserva o almoço para o dia seguinte até as 16:00 da véspera (permitindo à Nutrição fechar o pedido às 16:30). Os pedidos aparecem na hora na aba Nutrição -> Marmitas, onde a equipe imprime a lista em paisagem para assinatura e dá baixa na entrega.'
+        resposta: 'Primeiro, o colaborador adquire um pacote de vale refeição (15, 22 ou 26 refeições) diretamente no RH e assina o termo de autorização de desconto em folha. Com o saldo ativo, ele acessa o link (/portal) no celular, visualiza suas refeições disponíveis e reserva o almoço para o dia seguinte até as 16:00 da véspera (permitindo à Nutrição fechar o pedido às 16:30). Após confirmada a reserva no portal, não é possível cancelar. Os pedidos aparecem na hora na aba Nutrição -> Marmitas, onde a equipe imprime a lista em paisagem para assinatura e dá baixa na entrega.'
       },
       {
         pergunta: 'Como funciona o cálculo de Previsão Preditiva com IA para compras de alimentos?',

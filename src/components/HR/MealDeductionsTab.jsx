@@ -33,6 +33,7 @@ import {
   registerOutsourcedWorker,
   updateOutsourcedWorkerStatus,
   deleteOutsourcedWorker,
+  cleanupMealTestOrdersPabloAdrianV1,
   MEAL_PACKAGE_SIZES
 } from '../../services/firebase/mealService';
 import { getEmployees } from '../../services/firebase/hrService';
@@ -112,6 +113,7 @@ export default function MealDeductionsTab({ employees: propEmployees = [], curre
   const loadData = async () => {
     setLoading(true);
     try {
+      await cleanupMealTestOrdersPabloAdrianV1();
       const [summary, pkgs, sets, outs] = await Promise.all([
         getMonthlyMealSummary(selectedMonth),
         getMealPackages(showAllMonths ? 'all' : selectedMonth),

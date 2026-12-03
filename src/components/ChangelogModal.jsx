@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.83',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.MULTI & .RH — Marmitas) — Limpeza de Testes (Pablo/Adrian), Bloqueio de Cancelamento e Ajuste Mobile do Portal',
+      description: '1) Rotina automática única (cleanupMealTestOrdersPabloAdrianV1) que apaga registros de teste de marmita de Pablo e Adrian em meal_orders e meal_packages (.MULTI > Nutrição e .RH); 2) Removido o botão de cancelamento no Portal do Colaborador (/portal) e exibido o aviso curto de que não é possível cancelar após confirmar a reserva (bloqueado também em cancelMealOrder quando acionado pelo colaborador); 3) Responsividade mobile reforçada no Portal para manter os botões de confirmação de marmita e aceite digital totalmente visíveis no celular.',
+      changes: [
+        { type: 'Limpeza de Testes', text: 'Excluídos pedidos e pacotes de teste de Pablo e Adrian tanto no .MULTI (Nutrição) quanto no .RH.' },
+        { type: 'Regra de Reserva', text: 'Cancelamento desativado após confirmação no Portal com mensagem explicativa curta.' },
+        { type: 'UX Mobile (/portal)', text: 'Layout e modal de assinatura ajustados para telas de celular mantendo visível o botão de confirmação.' }
+      ]
+    },
+    {
       version: 'v5.0.82',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.CONFIG) — Coluna e Permissão do Módulo Multidisciplinar (.MULTI) na Matriz RBAC',
