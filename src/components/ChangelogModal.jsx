@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.75',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT) — Correção ReferenceError cameraInputRef nas Abas EPI e Resíduos',
+      description: 'Removidos os inputs ocultos legados (cameraInputRef/fileInputRef) que restaram em DailyEPIChecklist e DailyWasteChecklist após a migração para o componente unificado NonConformityEvidenceBox.',
+      changes: [
+        { type: 'Correção Crítica', text: 'Corrigido erro ReferenceError: cameraInputRef is not defined ao abrir as abas EPI e Resíduos.' }
+      ]
+    },
+    {
       version: 'v5.0.74',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT > Histórico) — Botões Compactos com Ícones na Coluna Ações',

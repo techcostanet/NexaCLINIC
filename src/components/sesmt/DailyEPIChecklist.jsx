@@ -343,23 +343,6 @@ export default function DailyEPIChecklist({ onSuccess }) {
           </div>
         </div>
 
-        {/* Inputs Ocultos de Foto para Tablet */}
-        <input 
-          type="file" 
-          ref={cameraInputRef} 
-          accept="image/*" 
-          capture="environment" 
-          style={{ display: 'none' }} 
-          onChange={handlePhotoUpload} 
-        />
-        <input 
-          type="file" 
-          ref={fileInputRef} 
-          accept="image/*" 
-          style={{ display: 'none' }} 
-          onChange={handlePhotoUpload} 
-        />
-
         {/* Barra de ação rápida */}
         <div style={styles.quickBar}>
           <button

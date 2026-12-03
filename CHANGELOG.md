@@ -1,3 +1,8 @@
+## [v5.0.75] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT) — Correção ReferenceError em EPI e Resíduos
+- **Remoção de Inputs Legados (`DailyEPIChecklist.jsx` & `DailyWasteChecklist.jsx`):**
+  - Removidos os `<input>` ocultos legados (`cameraInputRef` / `fileInputRef` / `handlePhotoUpload`) que causavam `ReferenceError: cameraInputRef is not defined` ao abrir as abas **EPI** e **Resíduos**.
+
 ## [v5.0.74] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT > Histórico) — Botões de Ação Compactos (Somente Ícones)
 - **Refinamento Visual UX (`SesmtHistory.jsx`):**

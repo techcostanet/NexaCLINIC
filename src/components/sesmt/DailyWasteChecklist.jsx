@@ -405,23 +405,6 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
           </div>
         </div>
 
-        {/* Inputs Ocultos de Foto para Tablet */}
-        <input 
-          type="file" 
-          ref={cameraInputRef} 
-          accept="image/*" 
-          capture="environment" 
-          style={{ display: 'none' }} 
-          onChange={handlePhotoUpload} 
-        />
-        <input 
-          type="file" 
-          ref={fileInputRef} 
-          accept="image/*" 
-          style={{ display: 'none' }} 
-          onChange={handlePhotoUpload} 
-        />
-
         {/* Itens de Checagem RDC 222 / NR-32 */}
         <div style={styles.itemsCard}>
           <div style={styles.itemsCardHeader}>
