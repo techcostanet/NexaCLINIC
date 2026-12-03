@@ -593,7 +593,7 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
         </button>
         <button
           style={{ ...styles.tabButton, ...(activeTab === 'exams' ? styles.tabActive : {}) }}
-          onClick={() => setActiveTab('exams')}
+          onClick={() => { setActiveTab('exams'); fetchData(); }}
         >
           <Stethoscope size={16} /> Exames
           {examAlertMetrics.totalPendingOrAlert > 0 && (

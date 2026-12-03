@@ -1,3 +1,9 @@
+## [v5.0.78] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT > Exames) — Correção de Base Única e Filtro de Unidade
+- **Correção de Filtro de Unidade (`OccupationalExamsTab.jsx` & `SesmtDashboard.jsx`):**
+  - Removido `units: []` artificial na sanitização de colaboradores quando o campo `units` não existe no documento, preservando `unitId`/`filial`/`branch`/`unidade` originais para exibição completa dos colaboradores e ASOs na aba **Exames** do `.SESMT` em sincronia com o `.RH`.
+  - Atualização automática dos dados ao clicar na aba **Exames** no `.SESMT`.
+
 ## [v5.0.77] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT & .RH) — Aba Exames (ASO) Compartilhada no SESMT + Bloqueio de Acesso ao RH
 - **Componente Compartilhado de Exames Ocupacionais (`OccupationalExamsTab.jsx`, `SesmtDashboard.jsx`, `HRPanel.jsx`, `useHRLogic.jsx`):**

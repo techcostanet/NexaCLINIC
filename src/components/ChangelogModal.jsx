@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.78',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT > Exames) — Correção na Sincronização de Base Única (Colaboradores e ASOs)',
+      description: 'Corrigido o filtro por unidade em sanitizeEmployeesForExams que atribuía array units: [] quando ausente no cadastro do colaborador, fazendo o UnitContext ocultar os colaboradores/ASOs no .SESMT. Agora a aba Exames no .SESMT e no .RH lê e grava exatamente na mesma base única em tempo real.',
+      changes: [
+        { type: 'Base Única Sincronizada', text: 'Corrigido filtro de unidade na sanitização de colaboradores permitindo exibir e sincronizar todos os ASOs entre .SESMT e .RH.' }
+      ]
+    },
+    {
       version: 'v5.0.77',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT & .RH) — Aba Exames (ASO) Unificada no SESMT e Restrição de Acesso do SESMT ao RH',

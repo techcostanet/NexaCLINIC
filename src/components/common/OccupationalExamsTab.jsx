@@ -81,7 +81,11 @@ export const sanitizeEmployeesForExams = (employeesList = []) =>
     contractType: emp.contractType || 'CLT',
     admissionDate: emp.admissionDate || '',
     unitId: emp.unitId || '',
-    units: emp.units || [],
+    filial: emp.filial,
+    branch: emp.branch,
+    unidade: emp.unidade,
+    unit: emp.unit,
+    ...(Array.isArray(emp.units) && emp.units.length > 0 ? { units: emp.units } : {}),
     status: emp.status || 'Ativo',
     photo: emp.photo || ''
   }));
