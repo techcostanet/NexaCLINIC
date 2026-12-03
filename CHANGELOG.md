@@ -1,3 +1,12 @@
+## [v5.0.81] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.CALENDAR) — Compactação UX do Topo e Remoção da Faixa Escala
+- **Layout Compacto Orientado à Recepção (`CalendarPanel.jsx`):**
+  - Alinhados os 5 botões de ação à direita do cabeçalho `.CALENDAR` na mesma linha em telas desktop.
+  - Convertidos os 6 KPIs em pílulas horizontais finas e clicáveis, liberando espaço vertical imediato para os horários.
+  - Movida a legenda de status para o popover compacto **? Legenda** (abre por hover ou clique).
+  - Unificados navegação de data, modos de visualização, busca global e filtros (`Médico`, `Sala`, `Status`) em uma barra única.
+  - Removida a faixa separada de **Escala** do dia conforme solicitado.
+
 ## [v5.0.80] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CALENDAR) — Conferência Exata das 10 Grades e Limpeza dos Demais Profissionais
 - **Sincronização Exata de Grades (`clinicalService.js`, `CalendarPanel.jsx`):**

@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.81',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.CALENDAR) — Compactação UX do Cabeçalho, KPIs em Pílula, Popover de Legenda e Barra Unificada',
+      description: 'Otimização completa da abertura do módulo .CALENDAR para exibir a agenda e os horários logo ao entrar: 1) Botões de ação (Grade, Bloquear, Painel, Atualizar, Agendar) alinhados à direita na linha do título .CALENDAR; 2) Os 6 KPIs compactados em pílulas horizontais de linha única e interativas; 3) Legenda de cores convertida em botão/popover compacto (? Legenda); 4) Barra de navegação, busca e filtros secundários reunida em um único cartão; 5) Removida a faixa inferior de Escala do dia.',
+      changes: [
+        { type: 'Visual & UX', text: 'Redução expressiva da altura dos controles superiores para mostrar os agendamentos e horários imediatamente sem rolar a página.' },
+        { type: 'Limpeza de Interface', text: 'Removida a faixa separada de Escala e compactada a Legenda em popover discreto.' }
+      ]
+    },
+    {
       version: 'v5.0.80',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.CALENDAR) — Conferência e Sincronização Exata das 10 Grades + Limpeza dos Demais Profissionais',

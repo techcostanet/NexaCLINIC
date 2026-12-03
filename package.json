@@ -1,42 +1,42 @@
 {
-  "name": "sistema-indicadores",
-  "private": true,
-  "version": "5.0.80",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "prebuild": "node increment-version.cjs",
-    "build": "tsc --noEmit && vite build",
-    "lint": "oxlint",
-    "preview": "vite preview",
-    "deploy": "node increment-version.cjs && vite build && git add . && git commit -m \"Update and Deploy\" && git push && npx firebase-tools deploy --only hosting",
-    "type-check": "tsc --noEmit"
-  },
-  "dependencies": {
-    "firebase": "^12.16.0",
-    "firebase-admin": "^14.2.0",
-    "jspdf": "^4.2.1",
-    "jspdf-autotable": "^5.0.8",
-    "jszip": "^3.10.2",
-    "lucide-react": "^1.24.0",
-    "papaparse": "^5.5.4",
-    "pdfjs-dist": "^6.2.108",
-    "qrcode": "^1.5.4",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
-    "recharts": "^3.10.1",
-    "xlsx": "^0.18.5"
-  },
-  "devDependencies": {
-    "@types/node": "^26.1.2",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.4",
-    "@vitejs/plugin-legacy": "^8.2.3",
-    "@vitejs/plugin-react": "^6.0.3",
-    "oxlint": "^1.71.0",
-    "puppeteer": "^25.4.0",
-    "terser": "^5.51.2",
-    "typescript": "^7.0.2",
-    "vite": "^8.1.1"
+    "name": "sistema-indicadores",
+    "private": true,
+    "version": "5.0.81",
+    "type": "module",
+    "scripts": {
+      "dev": "vite",
+      "prebuild": "node increment-version.cjs",
+      "build": "tsc --noEmit && vite build",
+      "lint": "oxlint",
+      "preview": "vite preview",
+      "deploy": "node increment-version.cjs && vite build && git add . && git commit -m \"Update and Deploy\" && git push && npx firebase-tools deploy --only hosting",
+      "type-check": "tsc --noEmit"
+    },
+    "dependencies": {
+      "firebase": "^12.16.0",
+      "firebase-admin": "^14.2.0",
+      "jspdf": "^4.2.1",
+      "jspdf-autotable": "^5.0.8",
+      "jszip": "^3.10.2",
+      "lucide-react": "^1.24.0",
+      "papaparse": "^5.5.4",
+      "pdfjs-dist": "^6.2.108",
+      "qrcode": "^1.5.4",
+      "react": "^19.2.7",
+      "react-dom": "^19.2.7",
+      "recharts": "^3.10.1",
+      "xlsx": "^0.18.5"
+    },
+    "devDependencies": {
+      "@types/node": "^26.1.2",
+      "@types/react": "^19.2.18",
+      "@types/react-dom": "^19.2.4",
+      "@vitejs/plugin-legacy": "^8.2.3",
+      "@vitejs/plugin-react": "^6.0.3",
+      "oxlint": "^1.71.0",
+      "puppeteer": "^25.4.0",
+      "terser": "^5.51.2",
+      "typescript": "^7.0.2",
+      "vite": "^8.1.1"
+    }
   }
-}

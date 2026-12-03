@@ -2291,12 +2291,12 @@ export const MODULE_GUIDES = {
         desc: 'Geração automática de horários reais na visão Horários respeitando a duração de consulta (ex: 20 min), turnos manhã/tarde e consultório do médico selecionado, com pré-preenchimento instantâneo no agendamento.'
       },
       {
-        title: 'Escala de Profissionais e Barra de Presença Diária',
-        desc: 'Identificação visual no topo da Agenda com os médicos escalados para o dia e atalhos em 1 clique para filtrar diretamente a timeline de cada profissional.'
+        title: 'Cabeçalho Operacional Compacto (KPIs em Pílula & Popover Legenda)',
+        desc: 'Topo otimizado para a recepção com os 6 indicadores em pílulas clicáveis de linha única, botão compacto "? Legenda" e barra unificada de navegação, busca global e filtros (Médico, Sala e Status).'
       },
       {
         title: 'Identidade Visual Executiva e Cores por Profissional',
-        desc: 'Paleta refinada de cores médicas que destaca discretamente cada profissional nos agendamentos, na escala do dia e nos slots oficiais livres sem poluição visual.'
+        desc: 'Paleta refinada de cores médicas que destaca discretamente cada profissional nos agendamentos e nos slots oficiais livres sem poluição visual.'
       },
       {
         title: 'Configuração Anual de Grade e Cotas',

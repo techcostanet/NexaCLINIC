@@ -58,6 +58,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
   const [showTvTipsModal, setShowTvTipsModal] = useState(false);
   const [calledApts, setCalledApts] = useState({});
   const [copiedTvLink, setCopiedTvLink] = useState(false);
+  const [showLegendPopover, setShowLegendPopover] = useState(false);
   const [tvQrDataUrl, setTvQrDataUrl] = useState('');
   const [editingApt, setEditingApt] = useState(null);
   const [patientSearchInModal, setPatientSearchInModal] = useState('');
@@ -619,24 +620,6 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
     return null;
   }, [selectedDoctorId, selectedDoctorSched, isDoctorWorkingToday, formattedCurrentDate]);
 
-  // Resumo de médicos com atendimento hoje (para barra de presença na visão geral)
-  const todayDoctorsScheduleSummary = useMemo(() => {
-    return doctors.map(doc => {
-      const sched = currentDoctorSchedules.find(s => s.doctorId === doc.uid) || 
-                    doctorSchedules.find(s => s.doctorId === doc.uid);
-      if (!sched) return null;
-      const shiftSummary = getDoctorDayShiftSummary(sched, formattedCurrentDate);
-      if (!shiftSummary.isAttending) return null;
-      const color = getDoctorColor(doc.uid || doc.name);
-      return {
-        doctor: doc,
-        schedule: sched,
-        summary: shiftSummary,
-        color
-      };
-    }).filter(Boolean);
-  }, [doctors, currentDoctorSchedules, doctorSchedules, formattedCurrentDate]);
-
   // 🔍 GLOBAL SEARCH RESULTS (Searches across ALL days, ALL months, ALL years)
   const globalSearchResults = useMemo(() => {
     if (!searchTerm.trim()) return [];
@@ -991,44 +974,6 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column' }}>
-        {/* Banner: Escala de Profissionais Atendendo Hoje (Visão Todos) */}
-        {selectedDoctorId === 'all' && todayDoctorsScheduleSummary.length > 0 && (
-          <div style={styles.todayScheduleBanner}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#0f172a', fontWeight: '700', fontSize: '0.82rem' }}>
-              <Users size={15} color="#0284c7" />
-              <span>Escala:</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-              {todayDoctorsScheduleSummary.map(item => (
-                <button
-                  key={item.doctor.uid}
-                  type="button"
-                  onClick={() => setSelectedDoctorId(item.doctor.uid)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.35rem',
-                    backgroundColor: item.color.bg,
-                    border: `1px solid ${item.color.border}`,
-                    color: item.color.text,
-                    padding: '0.2rem 0.55rem',
-                    borderRadius: '6px',
-                    fontSize: '0.78rem',
-                    fontWeight: '600',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
-                  title={`Filtrar agenda do Dr(a). ${formatDoctorDisplayName(item.doctor.name)}`}
-                >
-                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: item.color.primary }} />
-                  <span>{formatDoctorDisplayName(item.doctor.name)}</span>
-                  <span style={{ fontSize: '0.7rem', opacity: 0.85 }}>({item.summary.text} • {item.summary.room})</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* Banner: Grade Ativa do Médico Selecionado */}
         {selectedDoctorId !== 'all' && selectedDoctorSched && isDoctorWorkingToday && (
           <div style={{
@@ -1663,11 +1608,12 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
       <ModuleHeader
         icon={CalendarIcon}
         title=".CALENDAR"
-        subtitle="Grade multissala com feriados nacionais, bloqueios de ausência, WhatsApp e cotas anuais por médico."
+        subtitle="Agenda multissala, bloqueios e controle de atendimento."
         gradient="linear-gradient(135deg, #06b6d4, #0891b2)"
         dotColor="#0891b2"
+        style={{ marginBottom: 0 }}
         actions={
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <button 
               type="button"
               onClick={() => setShowDoctorScheduleModal(true)} 
@@ -1675,7 +1621,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
               style={styles.configBtn} 
               title="Configurar cotas anuais e grade de cada médico"
             >
-              <Sliders size={15} />
+              <Sliders size={14} />
               <span>Grade</span>
             </button>
             <button 
@@ -1685,7 +1631,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
               style={styles.blockBtn} 
               title="Bloquear dias ou períodos para ausências ou congressos"
             >
-              <Lock size={15} />
+              <Lock size={14} />
               <span>Bloquear</span>
             </button>
             <button 
@@ -1700,7 +1646,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
               }} 
               title="Abrir ou copiar o link do Painel da TV"
             >
-              <Tv size={15} />
+              <Tv size={14} />
               <span>Painel</span>
             </button>
             <button 
@@ -1710,7 +1656,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
               style={styles.refreshBtn} 
               title="Atualizar"
             >
-              <RefreshCw size={15} className={loading ? 'spin' : ''} />
+              <RefreshCw size={14} className={loading ? 'spin' : ''} />
               <span>Atualizar</span>
             </button>
             <button 
@@ -1719,7 +1665,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
               className="btn btn-primary" 
               style={styles.newAptBtn}
             >
-              <Plus size={16} />
+              <Plus size={15} />
               <span>Agendar</span>
             </button>
           </div>
@@ -1780,219 +1726,273 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
         </div>
       )}
 
-      {/* 📊 KPI Cards - Recepção do Dia */}
-      <div style={styles.kpiGrid}>
-        <div 
-          onClick={() => setSelectedStatusFilter('all')}
-          style={{ ...styles.kpiCard, borderColor: selectedStatusFilter === 'all' ? '#0891b2' : '#e2e8f0', cursor: 'pointer' }}
-        >
-          <div style={styles.kpiHeader}>
-            <span style={styles.kpiLabel}>Total</span>
-            <Users size={18} color="#0891b2" />
-          </div>
-          <div style={styles.kpiValue}>{kpis.total}</div>
-          <div style={styles.kpiSub}>Hoje</div>
-        </div>
-
-        <div 
-          onClick={() => setSelectedStatusFilter('Confirmado')}
-          style={{ ...styles.kpiCard, borderColor: selectedStatusFilter === 'Confirmado' ? '#0284c7' : '#e2e8f0', cursor: 'pointer' }}
-        >
-          <div style={styles.kpiHeader}>
-            <span style={styles.kpiLabel}>Confirmados</span>
-            <CheckCircle2 size={18} color="#0284c7" />
-          </div>
-          <div style={{ ...styles.kpiValue, color: '#0284c7' }}>{kpis.confirmed}</div>
-          <div style={styles.kpiSub}>Confirmados</div>
-        </div>
-
-        <div 
-          onClick={() => setSelectedStatusFilter('Aguardando')}
-          style={{ ...styles.kpiCard, borderColor: selectedStatusFilter === 'Aguardando' ? '#d97706' : '#e2e8f0', cursor: 'pointer' }}
-        >
-          <div style={styles.kpiHeader}>
-            <span style={styles.kpiLabel}>Aguardando</span>
-            <Clock size={18} color="#d97706" />
-          </div>
-          <div style={{ ...styles.kpiValue, color: '#d97706' }}>{kpis.waiting}</div>
-          <div style={styles.kpiSub}>Recepção</div>
-        </div>
-
-        <div 
-          onClick={() => setSelectedStatusFilter('Em Consulta')}
-          style={{ ...styles.kpiCard, borderColor: selectedStatusFilter === 'Em Consulta' ? '#7c3aed' : '#e2e8f0', cursor: 'pointer' }}
-        >
-          <div style={styles.kpiHeader}>
-            <span style={styles.kpiLabel}>Atendimento</span>
-            <HeartPulse size={18} color="#7c3aed" />
-          </div>
-          <div style={{ ...styles.kpiValue, color: '#7c3aed' }}>{kpis.inProgress}</div>
-          <div style={styles.kpiSub}>Consultório</div>
-        </div>
-
-        <div 
-          onClick={() => setSelectedStatusFilter('Encaixe')}
-          style={{ ...styles.kpiCard, borderColor: selectedStatusFilter === 'Encaixe' ? '#ea580c' : '#e2e8f0', cursor: 'pointer', backgroundColor: '#fff7ed' }}
-        >
-          <div style={styles.kpiHeader}>
-            <span style={{ ...styles.kpiLabel, color: '#c2410c' }}>Encaixes</span>
-            <Zap size={18} color="#ea580c" />
-          </div>
-          <div style={{ ...styles.kpiValue, color: '#ea580c' }}>{kpis.encaixes}</div>
-          <div style={styles.kpiSub}>Extras</div>
-        </div>
-
-        <div 
-          onClick={() => setSelectedStatusFilter('Finalizado')}
-          style={{ ...styles.kpiCard, borderColor: selectedStatusFilter === 'Finalizado' ? '#16a34a' : '#e2e8f0', cursor: 'pointer' }}
-        >
-          <div style={styles.kpiHeader}>
-            <span style={styles.kpiLabel}>Concluídos</span>
-            <UserCheck size={18} color="#16a34a" />
-          </div>
-          <div style={{ ...styles.kpiValue, color: '#16a34a' }}>{kpis.finished}</div>
-          <div style={styles.kpiSub}>Finalizados</div>
-        </div>
-      </div>
-
-      {/* 🏷️ Legenda Visual Limpa (Sem os nomes das cores) */}
-      <div style={styles.legendContainer}>
-        <div style={styles.legendHeader}>
-          <Filter size={13} color="#0891b2" />
-          <span style={{ fontWeight: '700', fontSize: '0.8rem', color: '#334155' }}>Legenda:</span>
-        </div>
-        <div style={styles.legendBadges}>
-          <div style={styles.legendItem}>
-            <span style={{ ...styles.legendDot, backgroundColor: '#0284c7' }} />
-            <span>Agendado</span>
-          </div>
-          <div style={styles.legendItem}>
-            <span style={{ ...styles.legendDot, backgroundColor: '#16a34a' }} />
-            <span>Confirmado</span>
-          </div>
-          <div style={styles.legendItem}>
-            <span style={{ ...styles.legendDot, backgroundColor: '#d97706' }} />
-            <span>Aguardando</span>
-          </div>
-          <div style={styles.legendItem}>
-            <span style={{ ...styles.legendDot, backgroundColor: '#7c3aed' }} />
-            <span>Em Consulta</span>
-          </div>
-          <div style={{ ...styles.legendItem, backgroundColor: '#ffedd5', padding: '0.15rem 0.4rem', borderRadius: '4px' }}>
-            <span style={{ ...styles.legendDot, backgroundColor: '#ea580c' }} />
-            <span style={{ fontWeight: '800', color: '#c2410c' }}>⚡ Encaixe</span>
-          </div>
-          <div style={styles.legendItem}>
-            <span style={{ ...styles.legendDot, backgroundColor: '#dc2626' }} />
-            <span>Faltou</span>
-          </div>
-          <div style={styles.legendItem}>
-            <span style={{ ...styles.legendDot, backgroundColor: '#64748b' }} />
-            <span>Cancelado</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Toolbar & Date Stepper */}
-      <div style={styles.toolbar}>
-        <div style={styles.viewModeGroup}>
-          <button onClick={() => setViewMode('day')} style={{ ...styles.viewBtn, ...(viewMode === 'day' ? styles.viewBtnActive : {}) }}>Horários</button>
-          <button onClick={() => setViewMode('rooms')} style={{ ...styles.viewBtn, ...(viewMode === 'rooms' ? styles.viewBtnActive : {}) }}>Salas</button>
-          <button onClick={() => setViewMode('week')} style={{ ...styles.viewBtn, ...(viewMode === 'week' ? styles.viewBtnActive : {}) }}>Semanal</button>
-          <button onClick={() => setViewMode('month')} style={{ ...styles.viewBtn, ...(viewMode === 'month' ? styles.viewBtnActive : {}) }}>Mensal</button>
-        </div>
-
-        <div style={styles.dateNavigator}>
-          <button onClick={() => handleNavigateDate(-1)} style={styles.navArrowBtn}><ChevronLeft size={16} /></button>
-          <button onClick={handleGoToToday} style={styles.todayBtn}>Hoje</button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <strong style={styles.currentDateLabel}>
-              {viewMode === 'day' || viewMode === 'rooms' 
-                ? currentDate.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'long', year: 'numeric' })
-                : viewMode === 'week'
-                ? `Semana de ${currentDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}`
-                : currentDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
-            </strong>
-            {currentHoliday.isHoliday && (
-              <span style={styles.holidayBadgeInline} title={currentHoliday.name}>
-                🇧🇷 Feriado
+      {/* Bloco Compacto Superior: Pílulas de KPI + Popover Legenda + Barra Unificada de Controles */}
+      <div style={styles.topWorkspaceSection}>
+        {/* KPIs Compactos em Linha Única + ? Legenda */}
+        <div style={styles.kpiRow}>
+          <div style={styles.kpiGrid}>
+            <button
+              type="button"
+              onClick={() => setSelectedStatusFilter('all')}
+              style={{
+                ...styles.kpiCard,
+                borderColor: selectedStatusFilter === 'all' ? '#0891b2' : '#e2e8f0',
+                backgroundColor: selectedStatusFilter === 'all' ? '#ecfeff' : '#ffffff'
+              }}
+            >
+              <span style={styles.kpiLeft}>
+                <Users size={15} color="#0891b2" />
+                <span style={styles.kpiLabel}>Total</span>
               </span>
+              <span style={styles.kpiValue}>{kpis.total}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedStatusFilter(prev => prev === 'Confirmado' ? 'all' : 'Confirmado')}
+              style={{
+                ...styles.kpiCard,
+                borderColor: selectedStatusFilter === 'Confirmado' ? '#0284c7' : '#e2e8f0',
+                backgroundColor: selectedStatusFilter === 'Confirmado' ? '#f0f9ff' : '#ffffff'
+              }}
+            >
+              <span style={styles.kpiLeft}>
+                <CheckCircle2 size={15} color="#0284c7" />
+                <span style={styles.kpiLabel}>Confirmados</span>
+              </span>
+              <span style={{ ...styles.kpiValue, color: '#0284c7' }}>{kpis.confirmed}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedStatusFilter(prev => prev === 'Aguardando' ? 'all' : 'Aguardando')}
+              style={{
+                ...styles.kpiCard,
+                borderColor: selectedStatusFilter === 'Aguardando' ? '#d97706' : '#e2e8f0',
+                backgroundColor: selectedStatusFilter === 'Aguardando' ? '#fffbeb' : '#ffffff'
+              }}
+            >
+              <span style={styles.kpiLeft}>
+                <Clock size={15} color="#d97706" />
+                <span style={styles.kpiLabel}>Aguardando</span>
+              </span>
+              <span style={{ ...styles.kpiValue, color: '#d97706' }}>{kpis.waiting}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedStatusFilter(prev => prev === 'Em Consulta' ? 'all' : 'Em Consulta')}
+              style={{
+                ...styles.kpiCard,
+                borderColor: selectedStatusFilter === 'Em Consulta' ? '#7c3aed' : '#e2e8f0',
+                backgroundColor: selectedStatusFilter === 'Em Consulta' ? '#f5f3ff' : '#ffffff'
+              }}
+            >
+              <span style={styles.kpiLeft}>
+                <HeartPulse size={15} color="#7c3aed" />
+                <span style={styles.kpiLabel}>Atendimento</span>
+              </span>
+              <span style={{ ...styles.kpiValue, color: '#7c3aed' }}>{kpis.inProgress}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedStatusFilter(prev => prev === 'Encaixe' ? 'all' : 'Encaixe')}
+              style={{
+                ...styles.kpiCard,
+                borderColor: selectedStatusFilter === 'Encaixe' ? '#ea580c' : '#fed7aa',
+                backgroundColor: '#fff7ed'
+              }}
+            >
+              <span style={styles.kpiLeft}>
+                <Zap size={15} color="#ea580c" />
+                <span style={{ ...styles.kpiLabel, color: '#c2410c' }}>Encaixes</span>
+              </span>
+              <span style={{ ...styles.kpiValue, color: '#ea580c' }}>{kpis.encaixes}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedStatusFilter(prev => prev === 'Finalizado' ? 'all' : 'Finalizado')}
+              style={{
+                ...styles.kpiCard,
+                borderColor: selectedStatusFilter === 'Finalizado' ? '#16a34a' : '#e2e8f0',
+                backgroundColor: selectedStatusFilter === 'Finalizado' ? '#f0fdf4' : '#ffffff'
+              }}
+            >
+              <span style={styles.kpiLeft}>
+                <UserCheck size={15} color="#16a34a" />
+                <span style={styles.kpiLabel}>Concluídos</span>
+              </span>
+              <span style={{ ...styles.kpiValue, color: '#16a34a' }}>{kpis.finished}</span>
+            </button>
+          </div>
+
+          {/* Botão Compacto de Legenda (Popover ao clicar ou passar o mouse) */}
+          <div
+            style={styles.legendPopoverWrapper}
+            onMouseEnter={() => setShowLegendPopover(true)}
+            onMouseLeave={() => setShowLegendPopover(false)}
+          >
+            <button
+              type="button"
+              onClick={() => setShowLegendPopover(prev => !prev)}
+              style={{
+                ...styles.legendToggleBtn,
+                borderColor: showLegendPopover ? '#0891b2' : '#cbd5e1',
+                color: showLegendPopover ? '#0891b2' : '#475569'
+              }}
+              title="Ver legenda de cores dos status"
+            >
+              <HelpCircle size={14} />
+              <span>Legenda</span>
+            </button>
+
+            {showLegendPopover && (
+              <div style={styles.legendPopoverCard}>
+                <div style={styles.legendPopoverTitle}>
+                  <Filter size={12} color="#0891b2" />
+                  <span>Status da Agenda</span>
+                </div>
+                <div style={styles.legendPopoverGrid}>
+                  <div style={styles.legendItem}>
+                    <span style={{ ...styles.legendDot, backgroundColor: '#0284c7' }} />
+                    <span>Agendado</span>
+                  </div>
+                  <div style={styles.legendItem}>
+                    <span style={{ ...styles.legendDot, backgroundColor: '#16a34a' }} />
+                    <span>Confirmado</span>
+                  </div>
+                  <div style={styles.legendItem}>
+                    <span style={{ ...styles.legendDot, backgroundColor: '#d97706' }} />
+                    <span>Aguardando</span>
+                  </div>
+                  <div style={styles.legendItem}>
+                    <span style={{ ...styles.legendDot, backgroundColor: '#7c3aed' }} />
+                    <span>Em Consulta</span>
+                  </div>
+                  <div style={{ ...styles.legendItem, backgroundColor: '#ffedd5', padding: '0.15rem 0.4rem', borderRadius: '4px' }}>
+                    <span style={{ ...styles.legendDot, backgroundColor: '#ea580c' }} />
+                    <span style={{ fontWeight: '800', color: '#c2410c' }}>⚡ Encaixe</span>
+                  </div>
+                  <div style={styles.legendItem}>
+                    <span style={{ ...styles.legendDot, backgroundColor: '#dc2626' }} />
+                    <span>Faltou</span>
+                  </div>
+                  <div style={styles.legendItem}>
+                    <span style={{ ...styles.legendDot, backgroundColor: '#64748b' }} />
+                    <span>Cancelado</span>
+                  </div>
+                </div>
+              </div>
             )}
           </div>
-          <button onClick={() => handleNavigateDate(1)} style={styles.navArrowBtn}><ChevronRight size={16} /></button>
         </div>
 
-        {/* Global Universal Search Bar (Searches across all years, months, and days) */}
-        <div style={styles.searchBox}>
-          <Search size={16} color="#0891b2" />
-          <input 
-            type="text" 
-            placeholder="Pesquisar..." 
-            value={searchTerm} 
-            onChange={e => setSearchTerm(e.target.value)}
-            style={styles.searchInput}
-            title="Pesquise por nome, CPF, telefone, médico, data ou procedimento em todos os anos e meses"
-          />
-          {searchTerm && (
-            <button onClick={() => setSearchTerm('')} style={styles.clearSearchBtn} title="Limpar"><X size={14} /></button>
-          )}
-        </div>
-      </div>
+        {/* Barra Unificada: Navegação + Busca + Filtros */}
+        <div style={styles.controlsCard}>
+          {/* Linha 1: Visualização, Data e Busca */}
+          <div style={styles.toolbar}>
+            <div style={styles.viewModeGroup}>
+              <button onClick={() => setViewMode('day')} style={{ ...styles.viewBtn, ...(viewMode === 'day' ? styles.viewBtnActive : {}) }}>Horários</button>
+              <button onClick={() => setViewMode('rooms')} style={{ ...styles.viewBtn, ...(viewMode === 'rooms' ? styles.viewBtnActive : {}) }}>Salas</button>
+              <button onClick={() => setViewMode('week')} style={{ ...styles.viewBtn, ...(viewMode === 'week' ? styles.viewBtnActive : {}) }}>Semanal</button>
+              <button onClick={() => setViewMode('month')} style={{ ...styles.viewBtn, ...(viewMode === 'month' ? styles.viewBtnActive : {}) }}>Mensal</button>
+            </div>
 
-      {/* Secondary Filters Bar */}
-      <div style={styles.filterBar}>
-        <div style={styles.filterGroup}>
-          <label style={styles.filterLabel}>Médico</label>
-          <select value={selectedDoctorId} onChange={e => setSelectedDoctorId(e.target.value)} style={styles.selectFilter}>
-            <option value="all">Todos</option>
-            {sortDoctorsByName(doctors).map(d => (
-              <option key={d.uid} value={d.uid}>{formatDoctorDisplayName(d.name)}</option>
-            ))}
-          </select>
-        </div>
+            <div style={styles.dateNavigator}>
+              <button onClick={() => handleNavigateDate(-1)} style={styles.navArrowBtn}><ChevronLeft size={15} /></button>
+              <button onClick={handleGoToToday} style={styles.todayBtn}>Hoje</button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <strong style={styles.currentDateLabel}>
+                  {viewMode === 'day' || viewMode === 'rooms' 
+                    ? currentDate.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'long', year: 'numeric' })
+                    : viewMode === 'week'
+                    ? `Semana de ${currentDate.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}`
+                    : currentDate.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
+                </strong>
+                {currentHoliday.isHoliday && (
+                  <span style={styles.holidayBadgeInline} title={currentHoliday.name}>
+                    🇧🇷 Feriado
+                  </span>
+                )}
+              </div>
+              <button onClick={() => handleNavigateDate(1)} style={styles.navArrowBtn}><ChevronRight size={15} /></button>
+            </div>
 
-        <div style={styles.filterGroup}>
-          <label style={styles.filterLabel}>Sala</label>
-          <select value={selectedRoom} onChange={e => setSelectedRoom(e.target.value)} style={styles.selectFilter}>
-            <option value="all">Todas</option>
-            {availableRooms.map(r => (
-              <option key={r} value={r}>{r}</option>
-            ))}
-          </select>
-        </div>
+            {/* Global Universal Search Bar (Searches across all years, months, and days) */}
+            <div style={styles.searchBox}>
+              <Search size={15} color="#0891b2" />
+              <input 
+                type="text" 
+                placeholder="Pesquisar..." 
+                value={searchTerm} 
+                onChange={e => setSearchTerm(e.target.value)}
+                style={styles.searchInput}
+                title="Pesquise por nome, CPF, telefone, médico, data ou procedimento em todos os anos e meses"
+              />
+              {searchTerm && (
+                <button onClick={() => setSearchTerm('')} style={styles.clearSearchBtn} title="Limpar"><X size={14} /></button>
+              )}
+            </div>
+          </div>
 
-        <div style={styles.filterGroup}>
-          <label style={styles.filterLabel}>Status</label>
-          <select value={selectedStatusFilter} onChange={e => setSelectedStatusFilter(e.target.value)} style={styles.selectFilter}>
-            <option value="all">Todos</option>
-            <option value="Agendado">Agendado</option>
-            <option value="Confirmado">Confirmado</option>
-            <option value="Aguardando">Aguardando</option>
-            <option value="Em Consulta">Em Consulta</option>
-            <option value="Encaixe">Encaixes</option>
-            <option value="Finalizado">Finalizado</option>
-            <option value="Faltou">Faltou</option>
-            <option value="Cancelado">Cancelado</option>
-          </select>
-        </div>
+          {/* Linha 2: Filtros Compactos Integrados */}
+          <div style={styles.filterBar}>
+            <div style={styles.filterGroup}>
+              <label style={styles.filterLabel}>Médico</label>
+              <select value={selectedDoctorId} onChange={e => setSelectedDoctorId(e.target.value)} style={styles.selectFilter}>
+                <option value="all">Todos</option>
+                {sortDoctorsByName(doctors).map(d => (
+                  <option key={d.uid} value={d.uid}>{formatDoctorDisplayName(d.name)}</option>
+                ))}
+              </select>
+            </div>
 
-        {(selectedDoctorId !== 'all' || selectedRoom !== 'all' || selectedStatusFilter !== 'all' || searchTerm) && (
-          <button 
-            onClick={() => {
-              setSelectedDoctorId('all');
-              setSelectedRoom('all');
-              setSelectedStatusFilter('all');
-              setSearchTerm('');
-            }}
-            style={styles.clearFiltersBtn}
-          >
-            Limpar
-          </button>
-        )}
+            <div style={styles.filterGroup}>
+              <label style={styles.filterLabel}>Sala</label>
+              <select value={selectedRoom} onChange={e => setSelectedRoom(e.target.value)} style={styles.selectFilter}>
+                <option value="all">Todas</option>
+                {availableRooms.map(r => (
+                  <option key={r} value={r}>{r}</option>
+                ))}
+              </select>
+            </div>
+
+            <div style={styles.filterGroup}>
+              <label style={styles.filterLabel}>Status</label>
+              <select value={selectedStatusFilter} onChange={e => setSelectedStatusFilter(e.target.value)} style={styles.selectFilter}>
+                <option value="all">Todos</option>
+                <option value="Agendado">Agendado</option>
+                <option value="Confirmado">Confirmado</option>
+                <option value="Aguardando">Aguardando</option>
+                <option value="Em Consulta">Em Consulta</option>
+                <option value="Encaixe">Encaixes</option>
+                <option value="Finalizado">Finalizado</option>
+                <option value="Faltou">Faltou</option>
+                <option value="Cancelado">Cancelado</option>
+              </select>
+            </div>
+
+            {(selectedDoctorId !== 'all' || selectedRoom !== 'all' || selectedStatusFilter !== 'all' || searchTerm) && (
+              <button 
+                onClick={() => {
+                  setSelectedDoctorId('all');
+                  setSelectedRoom('all');
+                  setSelectedStatusFilter('all');
+                  setSearchTerm('');
+                }}
+                style={styles.clearFiltersBtn}
+              >
+                Limpar
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* View Content */}
-      <div style={{ marginTop: '0.75rem' }}>
+      <div>
         {loading ? (
           <div style={styles.loadingBox}>
             <RefreshCw size={24} className="spin" color="#0891b2" />
@@ -2588,53 +2588,53 @@ const styles = {
   configBtn: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: '0.4rem',
-    padding: '0.55rem 0.9rem',
+    gap: '0.35rem',
+    padding: '0.42rem 0.72rem',
     borderRadius: '8px',
     backgroundColor: '#ecfdf5',
     color: '#065f46',
     border: '1px solid #a7f3d0',
     fontWeight: '700',
-    fontSize: '0.85rem',
+    fontSize: '0.78rem',
     cursor: 'pointer'
   },
   blockBtn: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: '0.4rem',
-    padding: '0.55rem 0.9rem',
+    gap: '0.35rem',
+    padding: '0.42rem 0.72rem',
     borderRadius: '8px',
     backgroundColor: '#fef2f2',
     color: '#991b1b',
     border: '1px solid #fecaca',
     fontWeight: '700',
-    fontSize: '0.85rem',
+    fontSize: '0.78rem',
     cursor: 'pointer'
   },
   refreshBtn: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: '0.4rem',
-    padding: '0.55rem 0.9rem',
+    gap: '0.35rem',
+    padding: '0.42rem 0.72rem',
     borderRadius: '8px',
     backgroundColor: '#f1f5f9',
     color: '#334155',
     border: '1px solid #cbd5e1',
     fontWeight: '600',
-    fontSize: '0.85rem',
+    fontSize: '0.78rem',
     cursor: 'pointer'
   },
   newAptBtn: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: '0.4rem',
-    padding: '0.55rem 1.1rem',
+    gap: '0.35rem',
+    padding: '0.42rem 0.85rem',
     borderRadius: '8px',
     backgroundColor: '#0891b2',
     color: '#ffffff',
     border: 'none',
     fontWeight: '700',
-    fontSize: '0.85rem',
+    fontSize: '0.78rem',
     boxShadow: '0 2px 6px rgba(8, 145, 178, 0.3)',
     cursor: 'pointer'
   },
@@ -2687,86 +2687,132 @@ const styles = {
     borderRadius: '6px',
     cursor: 'pointer'
   },
+  topWorkspaceSection: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.5rem'
+  },
+  kpiRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.5rem',
+    flexWrap: 'wrap'
+  },
   kpiGrid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-    gap: '0.75rem',
-    marginBottom: '1rem'
+    gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+    gap: '0.45rem',
+    flex: 1
   },
   kpiCard: {
     backgroundColor: '#ffffff',
-    padding: '0.85rem',
-    borderRadius: '10px',
-    border: '1px solid #e2e8f0',
-    boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
-    transition: 'all 0.15s ease'
-  },
-  kpiHeader: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: '0.35rem'
-  },
-  kpiLabel: {
-    fontSize: '0.75rem',
-    fontWeight: '700',
-    color: '#64748b'
-  },
-  kpiValue: {
-    fontSize: '1.5rem',
-    fontWeight: '800',
-    color: '#0f172a'
-  },
-  kpiSub: {
-    fontSize: '0.7rem',
-    color: '#94a3b8'
-  },
-  legendContainer: {
-    backgroundColor: '#f8fafc',
-    padding: '0.6rem 0.85rem',
+    padding: '0.42rem 0.65rem',
     borderRadius: '8px',
     border: '1px solid #e2e8f0',
-    marginBottom: '1rem',
+    boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+    transition: 'all 0.15s ease',
     display: 'flex',
     alignItems: 'center',
-    gap: '1rem',
-    flexWrap: 'wrap'
+    justifyContent: 'space-between',
+    gap: '0.4rem',
+    cursor: 'pointer'
   },
-  legendHeader: {
-    display: 'flex',
+  kpiLeft: {
+    display: 'inline-flex',
     alignItems: 'center',
-    gap: '0.3rem'
+    gap: '0.35rem',
+    minWidth: 0
   },
-  legendBadges: {
+  kpiLabel: {
+    fontSize: '0.74rem',
+    fontWeight: '700',
+    color: '#475569',
+    whiteSpace: 'nowrap'
+  },
+  kpiValue: {
+    fontSize: '1.05rem',
+    fontWeight: '800',
+    color: '#0f172a',
+    lineHeight: 1
+  },
+  legendPopoverWrapper: {
+    position: 'relative',
+    display: 'inline-flex',
+    alignItems: 'center',
+    flexShrink: 0
+  },
+  legendToggleBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.3rem',
+    padding: '0.42rem 0.65rem',
+    borderRadius: '8px',
+    border: '1px solid #cbd5e1',
+    backgroundColor: '#f8fafc',
+    fontSize: '0.75rem',
+    fontWeight: '700',
+    cursor: 'pointer',
+    whiteSpace: 'nowrap'
+  },
+  legendPopoverCard: {
+    position: 'absolute',
+    right: 0,
+    top: 'calc(100% + 6px)',
+    backgroundColor: '#ffffff',
+    border: '1px solid #cbd5e1',
+    borderRadius: '10px',
+    padding: '0.65rem 0.85rem',
+    boxShadow: '0 10px 25px rgba(15, 23, 42, 0.12)',
+    zIndex: 60,
+    minWidth: '230px'
+  },
+  legendPopoverTitle: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.85rem',
-    flexWrap: 'wrap'
+    gap: '0.35rem',
+    fontSize: '0.74rem',
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: '0.45rem',
+    paddingBottom: '0.35rem',
+    borderBottom: '1px solid #f1f5f9'
+  },
+  legendPopoverGrid: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: '0.4rem 0.75rem'
   },
   legendItem: {
     display: 'flex',
     alignItems: 'center',
     gap: '0.35rem',
-    fontSize: '0.75rem',
+    fontSize: '0.74rem',
     color: '#475569',
-    fontWeight: '600'
+    fontWeight: '600',
+    whiteSpace: 'nowrap'
   },
   legendDot: {
-    width: '10px',
-    height: '10px',
+    width: '9px',
+    height: '9px',
     borderRadius: '9999px',
-    display: 'inline-block'
+    display: 'inline-block',
+    flexShrink: 0
+  },
+  controlsCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: '10px',
+    border: '1px solid #e2e8f0',
+    padding: '0.5rem 0.75rem',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.45rem',
+    boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
   },
   toolbar: {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: '0.75rem',
-    backgroundColor: '#ffffff',
-    padding: '0.75rem 1rem',
-    borderRadius: '10px',
-    border: '1px solid #e2e8f0',
-    marginBottom: '0.75rem',
+    gap: '0.6rem',
     flexWrap: 'wrap'
   },
   viewModeGroup: {
@@ -2857,11 +2903,9 @@ const styles = {
   filterBar: {
     display: 'flex',
     alignItems: 'center',
-    gap: '1rem',
-    backgroundColor: '#ffffff',
-    padding: '0.65rem 1rem',
-    borderRadius: '10px',
-    border: '1px solid #e2e8f0',
+    gap: '0.75rem',
+    borderTop: '1px solid #f1f5f9',
+    paddingTop: '0.45rem',
     flexWrap: 'wrap'
   },
   filterGroup: {
@@ -3033,18 +3077,6 @@ const styles = {
     padding: '0.15rem 0.45rem',
     borderRadius: '4px',
     cursor: 'pointer'
-  },
-  todayScheduleBanner: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.75rem',
-    backgroundColor: '#ffffff',
-    border: '1px solid #e2e8f0',
-    padding: '0.55rem 0.85rem',
-    borderRadius: '8px',
-    marginBottom: '0.75rem',
-    flexWrap: 'wrap',
-    boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
   },
   activeDoctorHeaderBanner: {
     display: 'flex',
