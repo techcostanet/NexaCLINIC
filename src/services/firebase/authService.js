@@ -644,19 +644,19 @@ export const deleteUser = async (uid) => {
   };
 
 export const DEFAULT_USER_PROFILES = [
-  { id: 'admin', name: 'Administrador', permissions: { assist: 'write', medical: 'write', index: 'write', reception: 'write', clinical: 'write', calendar: 'write', stock: 'write', maintenance: 'write', purchasing: 'write', requisitions: 'write', apac: 'write', finance: 'write', hr: 'write', sesmt: 'write', config: 'write' } },
-  { id: 'nursing', name: 'Enfermagem', permissions: { assist: 'write', medical: 'read', index: 'read', reception: 'read', clinical: 'write', calendar: 'write', stock: 'read', maintenance: 'write', purchasing: 'none', requisitions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
-  { id: 'nurse_tech', name: 'Técnico de Enfermagem', permissions: { assist: 'read', medical: 'none', index: 'read', reception: 'none', clinical: 'read', calendar: 'none', stock: 'read', maintenance: 'write', purchasing: 'none', requisitions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
-  { id: 'doctor', name: 'Médico / Corpo Clínico', permissions: { assist: 'write', medical: 'write', index: 'read', reception: 'read', clinical: 'write', calendar: 'write', stock: 'read', maintenance: 'read', purchasing: 'none', requisitions: 'read', apac: 'none', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
-  { id: 'clinical', name: 'Equipe Multiprofissional', permissions: { assist: 'write', medical: 'read', index: 'read', reception: 'read', clinical: 'write', calendar: 'read', stock: 'read', maintenance: 'read', purchasing: 'none', requisitions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
-  { id: 'reception', name: 'Recepção / Atendimento', permissions: { assist: 'read', medical: 'none', index: 'read', reception: 'write', clinical: 'none', calendar: 'write', stock: 'none', maintenance: 'read', purchasing: 'none', requisitions: 'none', apac: 'read', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
-  { id: 'financial', name: 'Gestão Financeira', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'none', maintenance: 'read', purchasing: 'read', requisitions: 'none', apac: 'write', finance: 'write', hr: 'none', sesmt: 'none', config: 'none' } },
-  { id: 'hr', name: 'Recursos Humanos (RH)', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'none', maintenance: 'read', purchasing: 'read', requisitions: 'none', apac: 'none', finance: 'none', hr: 'write', sesmt: 'read', config: 'none' } },
-  { id: 'sesmt', name: 'SESMT & Segurança', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'none', maintenance: 'read', purchasing: 'none', requisitions: 'none', apac: 'none', finance: 'none', hr: 'none', sesmt: 'write', config: 'none' } },
-  { id: 'stock_keeper', name: 'Almoxarifado & Farmácia', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'read', calendar: 'none', stock: 'write', maintenance: 'read', purchasing: 'write', requisitions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
-  { id: 'technician', name: 'Manutenção & Engenharia Clínica', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'read', maintenance: 'write', purchasing: 'read', requisitions: 'read', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
-  { id: 'apac', name: 'Faturamento & APACs', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'read', clinical: 'none', calendar: 'none', stock: 'none', maintenance: 'none', purchasing: 'none', requisitions: 'none', apac: 'write', finance: 'read', hr: 'none', sesmt: 'none', config: 'none' } },
-  { id: 'purchasing', name: 'Compras & Suprimentos', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'read', maintenance: 'none', purchasing: 'write', requisitions: 'read', apac: 'none', finance: 'read', hr: 'none', sesmt: 'none', config: 'none' } }
+  { id: 'admin', name: 'Administrador', permissions: { assist: 'write', medical: 'write', index: 'write', reception: 'write', clinical: 'write', multi: 'write', calendar: 'write', stock: 'write', maintenance: 'write', purchasing: 'write', requisitions: 'write', apac: 'write', finance: 'write', hr: 'write', sesmt: 'write', config: 'write' } },
+  { id: 'nursing', name: 'Enfermagem', permissions: { assist: 'write', medical: 'read', index: 'read', reception: 'read', clinical: 'write', multi: 'read', calendar: 'write', stock: 'read', maintenance: 'write', purchasing: 'none', requisitions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
+  { id: 'nurse_tech', name: 'Técnico de Enfermagem', permissions: { assist: 'read', medical: 'none', index: 'read', reception: 'none', clinical: 'read', multi: 'none', calendar: 'none', stock: 'read', maintenance: 'write', purchasing: 'none', requisitions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
+  { id: 'doctor', name: 'Médico / Corpo Clínico', permissions: { assist: 'write', medical: 'write', index: 'read', reception: 'read', clinical: 'write', multi: 'read', calendar: 'write', stock: 'read', maintenance: 'read', purchasing: 'none', requisitions: 'read', apac: 'none', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
+  { id: 'clinical', name: 'Equipe Multiprofissional', permissions: { assist: 'write', medical: 'read', index: 'read', reception: 'read', clinical: 'write', multi: 'write', calendar: 'read', stock: 'read', maintenance: 'read', purchasing: 'none', requisitions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
+  { id: 'reception', name: 'Recepção / Atendimento', permissions: { assist: 'read', medical: 'none', index: 'read', reception: 'write', clinical: 'none', multi: 'none', calendar: 'write', stock: 'none', maintenance: 'read', purchasing: 'none', requisitions: 'none', apac: 'read', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
+  { id: 'financial', name: 'Gestão Financeira', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', multi: 'none', calendar: 'none', stock: 'none', maintenance: 'read', purchasing: 'read', requisitions: 'none', apac: 'write', finance: 'write', hr: 'none', sesmt: 'none', config: 'none' } },
+  { id: 'hr', name: 'Recursos Humanos (RH)', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', multi: 'none', calendar: 'none', stock: 'none', maintenance: 'read', purchasing: 'read', requisitions: 'none', apac: 'none', finance: 'none', hr: 'write', sesmt: 'read', config: 'none' } },
+  { id: 'sesmt', name: 'SESMT & Segurança', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', multi: 'none', calendar: 'none', stock: 'none', maintenance: 'read', purchasing: 'none', requisitions: 'none', apac: 'none', finance: 'none', hr: 'none', sesmt: 'write', config: 'none' } },
+  { id: 'stock_keeper', name: 'Almoxarifado & Farmácia', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'read', multi: 'none', calendar: 'none', stock: 'write', maintenance: 'read', purchasing: 'write', requisitions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
+  { id: 'technician', name: 'Manutenção & Engenharia Clínica', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', multi: 'none', calendar: 'none', stock: 'read', maintenance: 'write', purchasing: 'read', requisitions: 'read', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
+  { id: 'apac', name: 'Faturamento & APACs', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'read', clinical: 'none', multi: 'none', calendar: 'none', stock: 'none', maintenance: 'none', purchasing: 'none', requisitions: 'none', apac: 'write', finance: 'read', hr: 'none', sesmt: 'none', config: 'none' } },
+  { id: 'purchasing', name: 'Compras & Suprimentos', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', multi: 'none', calendar: 'none', stock: 'read', maintenance: 'none', purchasing: 'write', requisitions: 'read', apac: 'none', finance: 'read', hr: 'none', sesmt: 'none', config: 'none' } }
 ];
 
 export const getUserProfiles = async () => {
@@ -693,6 +693,26 @@ export const getUserProfiles = async () => {
         }
       } catch (migErr) {
         console.warn('Aviso na migração de permissão SESMT:', migErr.message);
+      }
+
+      // Migração única: inclui a permissão do módulo .MULTI em perfis existentes no Firestore
+      try {
+        const multiSentinelRef = doc(db, 'settings', 'multi_profile_permission_v1');
+        const multiSentinelSnap = await getDoc(multiSentinelRef);
+        if (!multiSentinelSnap.exists()) {
+          for (let i = 0; i < existingProfiles.length; i++) {
+            const prof = existingProfiles[i];
+            if (prof?.permissions?.multi !== undefined) continue;
+            const defMatch = DEFAULT_USER_PROFILES.find(d => d.id === prof.id);
+            const defaultMulti = defMatch?.permissions?.multi || 'none';
+            const updatedPerms = { ...(prof.permissions || {}), multi: defaultMulti };
+            await setDoc(doc(db, 'user_profiles', prof.id), { permissions: updatedPerms }, { merge: true });
+            existingProfiles[i] = { ...prof, permissions: updatedPerms };
+          }
+          await setDoc(multiSentinelRef, { completedAt: new Date().toISOString() });
+        }
+      } catch (multiMigErr) {
+        console.warn('Aviso na migração de permissão MULTI:', multiMigErr.message);
       }
 
       return existingProfiles;

@@ -516,7 +516,13 @@ export default function ConfigPanel() {
     const updatedProfiles = [...profiles];
     const pIdx = updatedProfiles.findIndex(p => p.id === profileId);
     if (pIdx > -1) {
-      updatedProfiles[pIdx].permissions[moduleKey] = val;
+      updatedProfiles[pIdx] = {
+        ...updatedProfiles[pIdx],
+        permissions: {
+          ...(updatedProfiles[pIdx].permissions || {}),
+          [moduleKey]: val
+        }
+      };
       setProfiles(updatedProfiles);
       try {
         await dbService.saveUserProfile(updatedProfiles[pIdx]);
@@ -1394,6 +1400,7 @@ export default function ConfigPanel() {
               { key: 'index', label: 'Qualidade' },
               { key: 'reception', label: 'Recepção' },
               { key: 'clinical', label: 'Clínico' },
+              { key: 'multi', label: 'Multidisciplinar' },
               { key: 'calendar', label: 'Agenda' },
               { key: 'stock', label: 'Estoque' },
               { key: 'maintenance', label: 'Manutenção' },

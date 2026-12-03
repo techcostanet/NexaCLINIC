@@ -2448,7 +2448,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Matriz de Perfis & Permissões RBAC Completa',
-        desc: 'Controle granular de acessos (Bloqueado, Leitura, Escrita) por perfil em todos os módulos, incluindo Feed Assistencial (Nex-Ai.ASSIST) e Gestão Médica (Nex-Ai.MED).'
+        desc: 'Controle granular de acessos (Bloqueado, Leitura, Escrita) por perfil em todos os módulos, incluindo Equipe Multidisciplinar (Nex-Ai.MULTI), Feed Assistencial (Nex-Ai.ASSIST) e Gestão Médica (Nex-Ai.MED).'
       },
       {
         title: 'Gestão Ágil de Usuários & Vínculo com RH',

@@ -1,3 +1,12 @@
+## [v5.0.82] - 03 de Dezembro, 2026
+### Nex-Ai CLINIC (.CONFIG) — Permissão do Módulo Multidisciplinar (.MULTI) na Matriz de Perfis
+- **Matriz RBAC no `.CONFIG` (`ConfigPanel.jsx`):**
+  - Adicionada a coluna `Multidisciplinar` (`multi`) na aba **Perfis**, permitindo definir `Bloqueado`, `Leitura` ou `Escrita` para cada perfil.
+  - Blindada a função `handlePermissionChange` para criar/atualizar a chave com segurança mesmo quando ausente no objeto `permissions`.
+- **Perfis Padrão e Migração no Firestore (`authService.js`):**
+  - Adicionada a permissão `multi` em `DEFAULT_USER_PROFILES` (`write` para `admin` e `clinical`, `read` para `doctor` e `nursing`, `none` para os demais).
+  - Adicionada migração idempotente única (`settings/multi_profile_permission_v1`) para preencher `permissions.multi` nos perfis já gravados no Firestore.
+
 ## [v5.0.81] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CALENDAR) — Compactação UX do Topo e Remoção da Faixa Escala
 - **Layout Compacto Orientado à Recepção (`CalendarPanel.jsx`):**

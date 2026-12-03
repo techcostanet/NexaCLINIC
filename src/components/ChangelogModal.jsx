@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.82',
+      date: '03/12/2026',
+      title: 'Nex-Ai CLINIC (.CONFIG) — Coluna e Permissão do Módulo Multidisciplinar (.MULTI) na Matriz RBAC',
+      description: 'Adicionada a coluna Multidisciplinar (chave multi) na matriz de Perfis de Acesso do .CONFIG e em DEFAULT_USER_PROFILES (authService.js), com migração automática única (settings/multi_profile_permission_v1) que garante Escrita para Administrador e Equipe Multiprofissional e Leitura para Médico e Enfermagem.',
+      changes: [
+        { type: 'Controle de Acesso (.CONFIG)', text: 'Módulo Multidisciplinar (.MULTI) agora aparece na tabela de Perfis para liberar/restringir (Bloqueado, Leitura ou Escrita).' },
+        { type: 'Liberação Automática', text: 'Perfil Equipe Multiprofissional atualizado com acesso de Escrita ao módulo .MULTI em perfis novos e existentes no Firestore.' }
+      ]
+    },
+    {
       version: 'v5.0.81',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.CALENDAR) — Compactação UX do Cabeçalho, KPIs em Pílula, Popover de Legenda e Barra Unificada',
