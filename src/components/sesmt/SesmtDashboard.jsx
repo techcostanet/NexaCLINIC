@@ -1444,7 +1444,12 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
         wasteData={wasteData}
         extinguisherData={extinguisherData}
         hydrantData={hydrantData}
+        substationData={substationData}
+        generatorData={generatorData}
         equipmentData={equipmentData}
+        employees={currentUnitEmployees}
+        occupationalExams={currentUnitExams}
+        visibleTabs={sesmtTabsConfig}
         currentUser={currentUser}
       />
     </div>

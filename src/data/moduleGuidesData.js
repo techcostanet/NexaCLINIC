@@ -3213,8 +3213,8 @@ export const MODULE_GUIDES = {
     color: '#0891b2',
     recursos: [
       {
-        title: 'Central de 26 Relatórios do SESMT (EPI, Extintores, Hidrantes, Copa, Resíduos e Ativos)',
-        desc: 'Central analítica integrada com 26 relatórios regulamentares (5 para EPI, 5 para Extintores, 5 para Hidrantes, 5 para Copa, 1 para Descarte de Resíduos Infectantes e 5 para Ativos/Gestão Estratégica), com exportação em Excel (.xlsx), PDF timbrado e Impressão direta.'
+        title: 'Central Completa de Relatórios SESMT por Abas Ativas',
+        desc: 'Central analítica unificada cobrindo todas as frentes ativas do SESMT (EPI, Extintores, Hidrantes, Subestação, Geradores, Resíduos, Copa, Exames ASO e Dossiê Geral de Evidências com fotos e links de vídeo), ocultando automaticamente relatórios de abas desativadas e exportando em Excel (.xlsx), PDF e Impressão.'
       },
       {
         title: 'Auditoria de Descarte de Lixo Infectante (RDC 222 / NR-32)',

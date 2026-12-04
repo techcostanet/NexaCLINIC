@@ -1,3 +1,15 @@
+## [v5.0.90] - 04 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT) — Central Completa de Relatórios (Subestação, Geradores, Resíduos, Exames e Evidências)
+- **Expansão da Central de Relatórios (`SesmtReportsModal.jsx` & `SesmtDashboard.jsx`):**
+  - Integração dos dados de **Subestação**, **Geradores**, **Exames ASO** (`employees` sanitizados + `occupationalExams`) e `visibleTabs` (`sesmtTabsConfig`) diretamente no modal de relatórios.
+  - Ocultação automática de categorias e relatórios cujas abas estejam desativadas no `.CONFIG > SESMT` (como `Copa` e `Exames` quando ocultos), com contadores dinâmicos corretos.
+  - **Novos Relatórios Criados:**
+    - **Resíduos:** `27. Histórico de Vistorias de Resíduos`
+    - **Subestação:** `28. Extrato Semanal`, `29. Não Conformidades (N/C)` e `30. Aderência por Bloco`
+    - **Geradores:** `31. Manutenção Preventiva e Horímetros`, `32. Não Conformidades (N/C)` e `33. Aderência por Bloco`
+    - **Exames ASO:** `34. Controle Geral de ASOs` e `35. Alertas Críticos (Vencidos / 30d)`
+  - **Consolidados Atualizados:** `24. Painel Geral de N/C Críticas` e `36. Dossiê de Evidências (Fotos e Vídeos N/C)` agora consolidam ocorrências, fotos e links de vídeo de **todos** os módulos ativos.
+
 ## [v5.0.89] - 04 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT) — Dashboard Dinâmico por Abas Ativas e Remoção de Botão Duplicado
 - **Cabeçalho do Módulo (`SesmtDashboard.jsx`):**

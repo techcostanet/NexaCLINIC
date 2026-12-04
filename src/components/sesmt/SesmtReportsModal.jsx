@@ -3,13 +3,20 @@ import {
   X, FileText, Download, FileSpreadsheet, Calendar, 
   ShieldCheck, Activity, Printer, CheckCircle2, AlertTriangle, 
   Clock, Flame, Droplet, Coffee, Shield, Search, Layers,
-  Thermometer, UserCheck, AlertOctagon, CheckCheck, RefreshCw,
-  Trash2, Camera
+  Thermometer, UserCheck, AlertOctagon, CheckCheck,
+  Trash2, Camera, Zap, Cpu, Stethoscope
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { dbService } from '../../firebase';
+import {
+  DEFAULT_SESMT_TABS_CONFIG,
+  SUBSTATION_CHECKLIST_SECTIONS,
+  GENERATOR_CHECKLIST_SECTIONS
+} from '../../data/sesmtConstants';
+import { computeEmployeesExamOverview } from '../common/OccupationalExamsTab';
+import { normalizeEvidencePhotos } from './NonConformityEvidenceBox';
 
 export default function SesmtReportsModal({
   isOpen,
@@ -19,13 +26,16 @@ export default function SesmtReportsModal({
   wasteData = [],
   extinguisherData = [],
   hydrantData = [],
+  substationData = [],
+  generatorData = [],
   equipmentData = [],
+  employees = [],
+  occupationalExams = [],
+  visibleTabs = null,
   currentUser
 }) {
-  if (!isOpen) return null;
-
   // Filtros de Categoria e Relatório Selecionado
-  const [activeSection, setActiveSection] = useState('ALL'); // 'ALL' | 'EPI' | 'EXTINTORES' | 'HIDRANTES' | 'COPA' | 'ATIVOS'
+  const [activeSection, setActiveSection] = useState('ALL');
   const [selectedReport, setSelectedReport] = useState('SESMT_EPI_CONFORMIDADE_GERAL');
 
   // Filtros Globais do Relatório
@@ -345,20 +355,160 @@ export default function SesmtReportsModal({
       icon: Trash2
     },
     {
-      id: 'SESMT_EVIDENCIAS_FOTOGRAFICAS_NC',
+      id: 'SESMT_RESIDUOS_VISTORIAS_DETALHADAS',
       section: 'RESIDUOS',
       num: 27,
-      title: '27. Evidências Fotográficas de Não Conformidades',
-      desc: 'Dossiê técnico com listagem de desvios sanitários, ações imediatas adotadas e fotos registradas via tablet.',
+      title: '27. Histórico de Vistorias de Resíduos',
+      desc: 'Listagem completa das vistorias diárias de PGRSS com auditor, desvios apontados e ações tomadas.',
+      badge: 'Resíduos',
+      badgeColor: '#059669',
+      icon: FileText
+    },
+
+    // ----------------------------------------------------
+    // ASSUNTO 7: SUBESTAÇÃO DE ENERGIA
+    // ----------------------------------------------------
+    {
+      id: 'SESMT_SUB_EXTRATO',
+      section: 'SUBESTACAO',
+      num: 28,
+      title: '28. Extrato Semanal da Subestação de Energia',
+      desc: 'Histórico das inspeções semanais da subestação com horários, responsável, técnico e taxa de conformidade.',
+      badge: 'Subestação',
+      badgeColor: '#0284c7',
+      icon: Zap
+    },
+    {
+      id: 'SESMT_SUB_DESVIOS',
+      section: 'SUBESTACAO',
+      num: 29,
+      title: '29. Não Conformidades da Subestação',
+      desc: 'Detalhamento de itens N/C na Subestação com observação, fotos/vídeos anexados e responsável.',
+      badge: 'Subestação',
+      badgeColor: '#0284c7',
+      icon: AlertTriangle
+    },
+    {
+      id: 'SESMT_SUB_BLOCOS',
+      section: 'SUBESTACAO',
+      num: 30,
+      title: '30. Aderência por Bloco da Subestação',
+      desc: 'Consolidado por grupo técnico (Segurança, Elétricos, Ambiente, Incêndio e Aterramento).',
+      badge: 'Subestação',
+      badgeColor: '#0284c7',
+      icon: ShieldCheck
+    },
+
+    // ----------------------------------------------------
+    // ASSUNTO 8: GERADORES
+    // ----------------------------------------------------
+    {
+      id: 'SESMT_GEN_MANUTENCOES',
+      section: 'GERADORES',
+      num: 31,
+      title: '31. Manutenção Preventiva e Horímetros dos Geradores',
+      desc: 'Relatório semanal de funcionamento dos geradores com horímetro inicial/final, autonomia e responsável.',
+      badge: 'Geradores',
+      badgeColor: '#ea580c',
+      icon: Cpu
+    },
+    {
+      id: 'SESMT_GEN_DESVIOS',
+      section: 'GERADORES',
+      num: 32,
+      title: '32. Não Conformidades dos Geradores',
+      desc: 'Ocorrências N/C registradas em Elétrica, Civil e Gerador 1 com observações e evidências.',
+      badge: 'Geradores',
+      badgeColor: '#ea580c',
+      icon: AlertTriangle
+    },
+    {
+      id: 'SESMT_GEN_BLOCOS',
+      section: 'GERADORES',
+      num: 33,
+      title: '33. Aderência por Bloco dos Geradores',
+      desc: 'Percentual de conformidade entre os blocos de verificação Elétrica, Civil e Gerador 1.',
+      badge: 'Geradores',
+      badgeColor: '#ea580c',
+      icon: ShieldCheck
+    },
+
+    // ----------------------------------------------------
+    // ASSUNTO 9: EXAMES OCUPACIONAIS (ASO)
+    // ----------------------------------------------------
+    {
+      id: 'SESMT_EXAMES_GERAL',
+      section: 'EXAMES',
+      num: 34,
+      title: '34. Controle Geral de ASOs Ocupacionais',
+      desc: 'Relação completa dos colaboradores ativos com último exame, tipo, vencimento e prazo restante.',
+      badge: 'Exames',
+      badgeColor: '#0d9488',
+      icon: Stethoscope
+    },
+    {
+      id: 'SESMT_EXAMES_CRITICOS',
+      section: 'EXAMES',
+      num: 35,
+      title: '35. Alertas Críticos de ASOs (Vencidos / 30d)',
+      desc: 'Lista prioritária de exames ocupacionais vencidos, pendentes ou a vencer em até 30 dias.',
+      badge: 'Exames',
+      badgeColor: '#0d9488',
+      icon: AlertOctagon
+    },
+
+    // ----------------------------------------------------
+    // DOSSIÊ GERAL DE EVIDÊNCIAS N/C (TODOS OS MÓDULOS ATIVOS)
+    // ----------------------------------------------------
+    {
+      id: 'SESMT_EVIDENCIAS_FOTOGRAFICAS_NC',
+      section: 'ATIVOS',
+      num: 36,
+      title: '36. Dossiê de Evidências (Fotos e Vídeos N/C)',
+      desc: 'Consolidação de todas as não conformidades com registro fotográfico e link de vídeo de até 15s.',
       badge: 'Evidências',
       badgeColor: '#dc2626',
       icon: Camera
     }
   ];
 
-  // Filtro de Relatórios por Categoria
+  const tabsConfig = useMemo(() => ({
+    ...DEFAULT_SESMT_TABS_CONFIG,
+    ...(visibleTabs || {})
+  }), [visibleTabs]);
+
+  const isSectionVisible = (sectionKey) => {
+    switch (sectionKey) {
+      case 'EPI': return tabsConfig.epi !== false;
+      case 'EXTINTORES': return tabsConfig.extintores !== false;
+      case 'HIDRANTES': return tabsConfig.hidrantes !== false;
+      case 'COPA': return tabsConfig.copa !== false;
+      case 'RESIDUOS': return tabsConfig.residuos !== false;
+      case 'SUBESTACAO': return tabsConfig.subestacao !== false;
+      case 'GERADORES': return tabsConfig.geradores !== false;
+      case 'EXAMES': return tabsConfig.exams !== false;
+      case 'ATIVOS': return true;
+      default: return true;
+    }
+  };
+
+  const visibleReports = useMemo(
+    () => REPORTS.filter(r => isSectionVisible(r.section)),
+    [tabsConfig]
+  );
+
+  useEffect(() => {
+    if (activeSection !== 'ALL' && !isSectionVisible(activeSection)) {
+      setActiveSection('ALL');
+    }
+    if (visibleReports.length > 0 && !visibleReports.some(r => r.id === selectedReport)) {
+      setSelectedReport(visibleReports[0].id);
+    }
+  }, [activeSection, selectedReport, visibleReports]);
+
+  // Filtro de Relatórios por Categoria (apenas seções visíveis)
   const filteredReportsList = useMemo(() => {
-    let list = REPORTS;
+    let list = visibleReports;
     if (activeSection !== 'ALL') {
       list = list.filter(r => r.section === activeSection);
     }
@@ -367,7 +517,7 @@ export default function SesmtReportsModal({
       list = list.filter(r => r.title.toLowerCase().includes(q) || r.desc.toLowerCase().includes(q));
     }
     return list;
-  }, [activeSection, searchFilter]);
+  }, [visibleReports, activeSection, searchFilter]);
 
   // Formatação de data em padrão brasileiro
   const formatDateBR = (dateStr) => {
@@ -434,6 +584,8 @@ export default function SesmtReportsModal({
 
     const filteredExtInspections = extinguisherData.filter(i => isDateInPeriod(i.date));
     const filteredHydInspections = hydrantData.filter(i => isDateInPeriod(i.date));
+    const filteredSubstations = substationData.filter(i => isDateInPeriod(i.date));
+    const filteredGenerators = generatorData.filter(i => isDateInPeriod(i.date));
 
     const filteredWastes = wasteData.filter(i => {
       if (!isDateInPeriod(i.date)) return false;
@@ -444,6 +596,10 @@ export default function SesmtReportsModal({
 
     const activeExtinguishers = equipmentData.filter(e => (e.category || 'EXTINGUISHER') === 'EXTINGUISHER');
     const activeHydrants = equipmentData.filter(e => e.category === 'HYDRANT');
+
+    const examOverviewData = (tabsConfig.exams !== false && employees.length > 0)
+      ? computeEmployeesExamOverview(employees, occupationalExams)
+      : { overview: [], metrics: { total: 0, expired: 0, expiring: 0, upToDate: 0, noDate: 0, totalPendingOrAlert: 0 } };
 
     switch (selectedReport) {
       // 1. Censo de Conformidade Diária de EPIs
@@ -1342,37 +1498,159 @@ export default function SesmtReportsModal({
           { header: 'Tratativa', key: 'status' }
         ];
 
-        // Varredura de desvios em EPI
-        filteredEpis.forEach(insp => {
-          Object.entries(insp.evaluations || {}).forEach(([k, ev]) => {
-            if (ev?.status === 'NC') {
+        // Varredura de desvios em EPI (se visível)
+        if (tabsConfig.epi !== false) {
+          filteredEpis.forEach(insp => {
+            Object.entries(insp.evaluations || {}).forEach(([k, ev]) => {
+              if (ev?.status === 'NC') {
+                data.push({
+                  date: formatDateBR(insp.date),
+                  origin: 'EPI',
+                  sector: insp.sector || 'Geral',
+                  nc: `Desvio: ${k.replace(/_/g, ' ')}${ev.observation ? ` — ${ev.observation}` : ''}`,
+                  risk: 'Exposição biológica / NR-32',
+                  priority: 'Alta',
+                  status: 'Orientação Imediata ao Colaborador'
+                });
+              }
+            });
+          });
+        }
+
+        // Varredura de desvios em Resíduos (se visível)
+        if (tabsConfig.residuos !== false) {
+          filteredWastes.forEach(w => {
+            if (w.status === 'NAO_CONFORME' || !w.isConform) {
               data.push({
-                date: formatDateBR(insp.date),
-                origin: 'EPI Checklist',
-                sector: insp.sector || 'Geral',
-                nc: `Desvio no item: ${k.replace(/_/g, ' ')}`,
-                risk: 'Exposição biológica / NR-32',
+                date: formatDateBR(w.date),
+                origin: 'Resíduos',
+                sector: w.sector || 'Geral',
+                nc: (w.deviations || []).join('; ') || 'Desvio de segregação (RDC 222)',
+                risk: 'Risco biológico / PGRSS',
                 priority: 'Alta',
-                status: 'Orientação Imediata ao Colaborador'
+                status: w.immediateAction || 'Correção imediata solicitada'
               });
             }
           });
-        });
+        }
 
-        // Varredura de extintores vencidos
-        activeExtinguishers.forEach(ext => {
-          if (ext.validityDate && new Date(ext.validityDate + 'T00:00:00') < new Date()) {
-            data.push({
-              date: formatDateBR(ext.validityDate),
-              origin: 'Equipamentos',
-              sector: ext.sector || 'Geral',
-              nc: `Extintor ${ext.code || 'EXT'} com carga vencida`,
-              risk: 'Inoperância em princípio de incêndio',
-              priority: 'Crítica',
-              status: 'Substituição Imediata'
+        // Varredura de desvios em Subestação (se visível)
+        if (tabsConfig.subestacao !== false) {
+          filteredSubstations.forEach(sub => {
+            SUBSTATION_CHECKLIST_SECTIONS.forEach(sec => {
+              sec.items.forEach(it => {
+                const ev = (sub.evaluations || {})[it.id];
+                if (ev?.status === 'NC') {
+                  data.push({
+                    date: formatDateBR(sub.date),
+                    origin: 'Subestação',
+                    sector: sub.equipment || 'Subestação de Energia',
+                    nc: `${it.label}${ev.observation ? ` — ${ev.observation}` : ''}`,
+                    risk: 'Risco elétrico / NR-10',
+                    priority: 'Crítica',
+                    status: 'Manutenção Elétrica Acionada'
+                  });
+                }
+              });
             });
-          }
-        });
+          });
+        }
+
+        // Varredura de desvios em Geradores (se visível)
+        if (tabsConfig.geradores !== false) {
+          filteredGenerators.forEach(gen => {
+            GENERATOR_CHECKLIST_SECTIONS.forEach(sec => {
+              sec.items.forEach(it => {
+                const ev = (gen.evaluations || {})[it.id];
+                if (ev?.status === 'NC') {
+                  data.push({
+                    date: formatDateBR(gen.date),
+                    origin: 'Geradores',
+                    sector: gen.equipmentCode || 'Gerador CNVN',
+                    nc: `${it.label}${ev.observation ? ` — ${ev.observation}` : ''}`,
+                    risk: 'Contingência de energia crítica',
+                    priority: 'Crítica',
+                    status: 'Correção Preventiva Acionada'
+                  });
+                }
+              });
+            });
+          });
+        }
+
+        // Varredura de desvios em Copa (se visível)
+        if (tabsConfig.copa !== false) {
+          filteredCopas.forEach(cp => {
+            Object.entries(cp.evaluations || {}).forEach(([k, ev]) => {
+              if (ev?.status === 'NC') {
+                data.push({
+                  date: formatDateBR(cp.date),
+                  origin: 'Copa',
+                  sector: 'Copa',
+                  nc: `Desvio: ${k.replace(/_/g, ' ')}`,
+                  risk: 'Segurança alimentar',
+                  priority: 'Alta',
+                  status: 'Adequação Sanitária Solicitada'
+                });
+              }
+            });
+          });
+        }
+
+        // Varredura de desvios em Hidrantes (se visível)
+        if (tabsConfig.hidrantes !== false) {
+          filteredHydInspections.forEach(insp => {
+            (insp.items || []).forEach(it => {
+              Object.entries(it.evaluations || {}).forEach(([crit, val]) => {
+                if (val === 'NC') {
+                  data.push({
+                    date: formatDateBR(insp.date),
+                    origin: 'Hidrantes',
+                    sector: it.sector || 'Geral',
+                    nc: `${it.code || 'Hidrante'} — ${crit.toUpperCase()}`,
+                    risk: 'Combate a incêndio / NR-23',
+                    priority: 'Alta',
+                    status: 'Manutenção Predial Acionada'
+                  });
+                }
+              });
+            });
+          });
+        }
+
+        // Varredura de extintores vencidos (se visível)
+        if (tabsConfig.extintores !== false) {
+          activeExtinguishers.forEach(ext => {
+            if (ext.validityDate && new Date(ext.validityDate + 'T00:00:00') < new Date()) {
+              data.push({
+                date: formatDateBR(ext.validityDate),
+                origin: 'Extintores',
+                sector: ext.sector || 'Geral',
+                nc: `Extintor ${ext.code || 'EXT'} com carga vencida`,
+                risk: 'Inoperância em princípio de incêndio',
+                priority: 'Crítica',
+                status: 'Substituição Imediata'
+              });
+            }
+          });
+        }
+
+        // Varredura de ASOs vencidos (se Exames visível)
+        if (tabsConfig.exams !== false) {
+          examOverviewData.overview.forEach(item => {
+            if (item.urgencyLevel === 'expired') {
+              data.push({
+                date: formatDateBR(item.nextDueDate),
+                origin: 'Exames ASO',
+                sector: item.sector || 'Geral',
+                nc: `ASO vencido: ${item.employeeName} (${item.statusLabel})`,
+                risk: 'NR-07 / Medicina do Trabalho',
+                priority: 'Crítica',
+                status: 'Agendar Renovação ASO'
+              });
+            }
+          });
+        }
 
         if (data.length === 0) {
           data = [{
@@ -1501,57 +1779,521 @@ export default function SesmtReportsModal({
         break;
       }
 
-      case 'SESMT_EVIDENCIAS_FOTOGRAFICAS_NC': {
+      // 27. Histórico Detalhado de Vistorias de Resíduos
+      case 'SESMT_RESIDUOS_VISTORIAS_DETALHADAS': {
         cols = [
-          { header: 'Data', key: 'displayDate' },
+          { header: 'Data', key: 'date' },
+          { header: 'Horário', key: 'time' },
           { header: 'Setor', key: 'sector' },
           { header: 'Turno', key: 'shift' },
           { header: 'Auditor', key: 'auditor' },
-          { header: 'Item Reprovado', key: 'deviations' },
-          { header: 'Ação', key: 'immediateAction' },
-          { header: 'Evidência', key: 'photoThumbnail' }
+          { header: 'Conformes', key: 'cCount' },
+          { header: 'N/C', key: 'ncCount' },
+          { header: 'Ação Imediata', key: 'action' },
+          { header: 'Status', key: 'status' }
         ];
 
-        const ncWastes = filteredWastes.filter(w => w.status === 'NAO_CONFORME' || !w.isConform);
+        data = filteredWastes.map(w => {
+          const items = Array.isArray(w.items) ? w.items : [];
+          const ncCount = items.length > 0 ? items.filter(it => it.status === 'NC').length : (w.status === 'NAO_CONFORME' ? 1 : 0);
+          const cCount = items.length > 0 ? items.length - ncCount : (w.status === 'CONFORME' ? 6 : 0);
+          return {
+            date: formatDateBR(w.date),
+            time: w.time || '-',
+            sector: w.sector || 'Geral',
+            shift: w.shift || '-',
+            auditor: w.auditor || 'Técnico SESMT',
+            cCount,
+            ncCount,
+            action: w.immediateAction || '-',
+            status: (w.status === 'NAO_CONFORME' || ncCount > 0) ? 'Não Conforme' : 'Conforme'
+          };
+        });
+
+        const ncWastesCount = data.filter(d => d.status === 'Não Conforme').length;
+        kpis = [
+          { label: 'Vistorias', value: data.length, color: '#059669' },
+          { label: 'Conformes', value: data.length - ncWastesCount, color: '#10b981' },
+          { label: 'Não Conformes', value: ncWastesCount, color: ncWastesCount > 0 ? '#dc2626' : '#10b981' }
+        ];
+        break;
+      }
+
+      // 28. Extrato Semanal da Subestação de Energia
+      case 'SESMT_SUB_EXTRATO': {
+        cols = [
+          { header: 'Data', key: 'date' },
+          { header: 'Início', key: 'start' },
+          { header: 'Término', key: 'end' },
+          { header: 'Período', key: 'period' },
+          { header: 'Conformes', key: 'cCount' },
+          { header: 'N/C', key: 'ncCount' },
+          { header: 'Aderência', key: 'rate' },
+          { header: 'Responsável', key: 'responsible' },
+          { header: 'Técnico', key: 'technician' },
+          { header: 'Status', key: 'status' }
+        ];
+
+        data = filteredSubstations.map(sub => {
+          const vals = Object.values(sub.evaluations || {});
+          const ncCount = vals.filter(v => v?.status === 'NC').length;
+          const cCount = vals.filter(v => v?.status === 'C').length;
+          const tot = cCount + ncCount;
+          const rate = tot > 0 ? Math.round((cCount / tot) * 100) : 100;
+          return {
+            date: formatDateBR(sub.date),
+            start: sub.startTime || '-',
+            end: sub.endTime || '-',
+            period: sub.period || 'Semanal',
+            cCount,
+            ncCount,
+            rate: `${rate}%`,
+            responsible: sub.responsible || '-',
+            technician: sub.technician || '-',
+            status: ncCount === 0 ? 'Conforme' : 'Não Conforme'
+          };
+        });
+
+        const totalSubNc = data.reduce((acc, d) => acc + d.ncCount, 0);
+        const avgSubRate = data.length > 0 ? Math.round(data.reduce((acc, d) => acc + parseInt(d.rate, 10), 0) / data.length) : 100;
+        kpis = [
+          { label: 'Inspeções Subestação', value: data.length, color: '#0284c7' },
+          { label: 'Conformidade Média', value: `${avgSubRate}%`, color: avgSubRate >= 95 ? '#10b981' : '#f59e0b' },
+          { label: 'Desvios N/C', value: totalSubNc, color: totalSubNc > 0 ? '#dc2626' : '#10b981' }
+        ];
+        break;
+      }
+
+      // 29. Não Conformidades da Subestação
+      case 'SESMT_SUB_DESVIOS': {
+        cols = [
+          { header: 'Data', key: 'date' },
+          { header: 'Bloco', key: 'sectionTitle' },
+          { header: 'Item Verificado', key: 'item' },
+          { header: 'Observação', key: 'obs' },
+          { header: 'Responsável', key: 'responsible' },
+          { header: 'Técnico', key: 'technician' },
+          { header: 'Evidência', key: 'photoThumbnail' },
+          { header: 'Vídeo', key: 'videoUrl' }
+        ];
+
+        filteredSubstations.forEach(sub => {
+          SUBSTATION_CHECKLIST_SECTIONS.forEach(sec => {
+            sec.items.forEach(it => {
+              const ev = (sub.evaluations || {})[it.id];
+              if (ev?.status === 'NC') {
+                const photos = normalizeEvidencePhotos(ev);
+                data.push({
+                  date: formatDateBR(sub.date),
+                  sectionTitle: sec.title,
+                  item: it.label,
+                  obs: ev.observation || '-',
+                  responsible: sub.responsible || '-',
+                  technician: sub.technician || '-',
+                  photo: photos[0]?.url || '',
+                  photoThumbnail: photos.length > 0 ? `${photos.length} foto(s)` : '-',
+                  videoUrl: ev.videoUrl || ''
+                });
+              }
+            });
+          });
+        });
+
+        kpis = [
+          { label: 'Desvios N/C', value: data.length, color: data.length > 0 ? '#dc2626' : '#10b981' },
+          { label: 'Com Fotos', value: data.filter(d => d.photo).length, color: '#0284c7' },
+          { label: 'Com Vídeo', value: data.filter(d => d.videoUrl).length, color: '#7c3aed' }
+        ];
+        break;
+      }
+
+      // 30. Aderência por Bloco da Subestação
+      case 'SESMT_SUB_BLOCOS': {
+        cols = [
+          { header: 'Bloco de Verificação', key: 'block' },
+          { header: 'Itens no Bloco', key: 'itemCount' },
+          { header: 'Avaliações', key: 'total' },
+          { header: 'Conformes', key: 'cCount' },
+          { header: 'N/C', key: 'ncCount' },
+          { header: 'Aderência', key: 'rate' },
+          { header: 'Status', key: 'status' }
+        ];
+
+        data = SUBSTATION_CHECKLIST_SECTIONS.map(sec => {
+          let c = 0;
+          let nc = 0;
+          filteredSubstations.forEach(sub => {
+            sec.items.forEach(it => {
+              const ev = (sub.evaluations || {})[it.id];
+              if (ev?.status === 'C') c++;
+              if (ev?.status === 'NC') nc++;
+            });
+          });
+          const total = c + nc;
+          const rateNum = total > 0 ? Math.round((c / total) * 100) : 100;
+          return {
+            block: sec.title,
+            itemCount: sec.items.length,
+            total,
+            cCount: c,
+            ncCount: nc,
+            rate: `${rateNum}%`,
+            status: rateNum >= 95 ? 'Conforme' : rateNum >= 85 ? 'Alerta' : 'Crítico'
+          };
+        });
+
+        kpis = [
+          { label: 'Blocos Auditados', value: SUBSTATION_CHECKLIST_SECTIONS.length, color: '#0284c7' },
+          { label: 'Blocos 100%', value: data.filter(d => d.rate === '100%').length, color: '#10b981' },
+          { label: 'Total N/C', value: data.reduce((acc, d) => acc + d.ncCount, 0), color: '#dc2626' }
+        ];
+        break;
+      }
+
+      // 31. Manutenção Preventiva e Horímetros dos Geradores
+      case 'SESMT_GEN_MANUTENCOES': {
+        cols = [
+          { header: 'Data', key: 'date' },
+          { header: 'Equipamento', key: 'equip' },
+          { header: 'Potência', key: 'kva' },
+          { header: 'Hor. Inicial', key: 'hIni' },
+          { header: 'Hor. Final', key: 'hFin' },
+          { header: 'Conformes', key: 'cCount' },
+          { header: 'N/C', key: 'ncCount' },
+          { header: 'Responsável', key: 'responsible' },
+          { header: 'Técnico', key: 'technician' },
+          { header: 'Status', key: 'status' }
+        ];
+
+        data = filteredGenerators.map(gen => {
+          const vals = Object.values(gen.evaluations || {});
+          const ncCount = vals.filter(v => v?.status === 'NC').length;
+          const cCount = vals.filter(v => v?.status === 'C').length;
+          return {
+            date: formatDateBR(gen.date),
+            equip: gen.equipmentCode || 'GERADOR CNVN',
+            kva: gen.kva || '313 KVA',
+            hIni: gen.hourmeterInitial || '-',
+            hFin: gen.hourmeterFinal || '-',
+            cCount,
+            ncCount,
+            responsible: gen.responsible || '-',
+            technician: gen.technician || '-',
+            status: ncCount === 0 ? 'Conforme' : 'Não Conforme'
+          };
+        });
+
+        const totalGenNc = data.reduce((acc, d) => acc + d.ncCount, 0);
+        kpis = [
+          { label: 'Manutenções', value: data.length, color: '#ea580c' },
+          { label: '100% Conformes', value: data.filter(d => d.ncCount === 0).length, color: '#10b981' },
+          { label: 'Desvios N/C', value: totalGenNc, color: totalGenNc > 0 ? '#dc2626' : '#10b981' }
+        ];
+        break;
+      }
+
+      // 32. Não Conformidades dos Geradores
+      case 'SESMT_GEN_DESVIOS': {
+        cols = [
+          { header: 'Data', key: 'date' },
+          { header: 'Bloco', key: 'sectionTitle' },
+          { header: 'Item Verificado', key: 'item' },
+          { header: 'Observação', key: 'obs' },
+          { header: 'Responsável', key: 'responsible' },
+          { header: 'Técnico', key: 'technician' },
+          { header: 'Evidência', key: 'photoThumbnail' },
+          { header: 'Vídeo', key: 'videoUrl' }
+        ];
+
+        filteredGenerators.forEach(gen => {
+          GENERATOR_CHECKLIST_SECTIONS.forEach(sec => {
+            sec.items.forEach(it => {
+              const ev = (gen.evaluations || {})[it.id];
+              if (ev?.status === 'NC') {
+                const photos = normalizeEvidencePhotos(ev);
+                data.push({
+                  date: formatDateBR(gen.date),
+                  sectionTitle: sec.title,
+                  item: it.label,
+                  obs: ev.observation || '-',
+                  responsible: gen.responsible || '-',
+                  technician: gen.technician || '-',
+                  photo: photos[0]?.url || '',
+                  photoThumbnail: photos.length > 0 ? `${photos.length} foto(s)` : '-',
+                  videoUrl: ev.videoUrl || ''
+                });
+              }
+            });
+          });
+        });
+
+        kpis = [
+          { label: 'Desvios N/C', value: data.length, color: data.length > 0 ? '#dc2626' : '#10b981' },
+          { label: 'Com Fotos', value: data.filter(d => d.photo).length, color: '#0284c7' },
+          { label: 'Com Vídeo', value: data.filter(d => d.videoUrl).length, color: '#7c3aed' }
+        ];
+        break;
+      }
+
+      // 33. Aderência por Bloco dos Geradores
+      case 'SESMT_GEN_BLOCOS': {
+        cols = [
+          { header: 'Bloco de Verificação', key: 'block' },
+          { header: 'Itens no Bloco', key: 'itemCount' },
+          { header: 'Avaliações', key: 'total' },
+          { header: 'Conformes', key: 'cCount' },
+          { header: 'N/C', key: 'ncCount' },
+          { header: 'Aderência', key: 'rate' },
+          { header: 'Status', key: 'status' }
+        ];
+
+        data = GENERATOR_CHECKLIST_SECTIONS.map(sec => {
+          let c = 0;
+          let nc = 0;
+          filteredGenerators.forEach(gen => {
+            sec.items.forEach(it => {
+              const ev = (gen.evaluations || {})[it.id];
+              if (ev?.status === 'C') c++;
+              if (ev?.status === 'NC') nc++;
+            });
+          });
+          const total = c + nc;
+          const rateNum = total > 0 ? Math.round((c / total) * 100) : 100;
+          return {
+            block: sec.title,
+            itemCount: sec.items.length,
+            total,
+            cCount: c,
+            ncCount: nc,
+            rate: `${rateNum}%`,
+            status: rateNum >= 95 ? 'Conforme' : rateNum >= 85 ? 'Alerta' : 'Crítico'
+          };
+        });
+
+        kpis = [
+          { label: 'Blocos Auditados', value: GENERATOR_CHECKLIST_SECTIONS.length, color: '#ea580c' },
+          { label: 'Blocos 100%', value: data.filter(d => d.rate === '100%').length, color: '#10b981' },
+          { label: 'Total N/C', value: data.reduce((acc, d) => acc + d.ncCount, 0), color: '#dc2626' }
+        ];
+        break;
+      }
+
+      // 34. Controle Geral de ASOs Ocupacionais
+      case 'SESMT_EXAMES_GERAL': {
+        cols = [
+          { header: 'Colaborador', key: 'name' },
+          { header: 'Cargo', key: 'role' },
+          { header: 'Tipo ASO', key: 'examType' },
+          { header: 'Realizado', key: 'lastDate' },
+          { header: 'Vencimento', key: 'dueDate' },
+          { header: 'Prazo', key: 'statusLabel' },
+          { header: 'Status', key: 'status' }
+        ];
+
+        data = examOverviewData.overview.map(item => ({
+          name: item.employeeName || '-',
+          role: item.role || '-',
+          examType: item.lastExamType || '-',
+          lastDate: formatDateBR(item.lastExamDate),
+          dueDate: formatDateBR(item.nextDueDate),
+          statusLabel: item.statusLabel || '-',
+          status: item.urgencyLevel === 'ok'
+            ? 'Regular'
+            : item.urgencyLevel === 'expired'
+              ? 'Vencido'
+              : item.urgencyLevel === 'none'
+                ? 'Pendente'
+                : 'A Vencer'
+        }));
+
+        kpis = [
+          { label: 'Colaboradores Ativos', value: examOverviewData.metrics.total, color: '#0d9488' },
+          { label: 'Em Dia', value: examOverviewData.metrics.upToDate, color: '#10b981' },
+          { label: 'A Vencer (30d)', value: examOverviewData.metrics.expiring, color: '#f59e0b' },
+          { label: 'Vencidos', value: examOverviewData.metrics.expired, color: examOverviewData.metrics.expired > 0 ? '#dc2626' : '#10b981' }
+        ];
+        break;
+      }
+
+      // 35. Alertas Críticos de ASOs
+      case 'SESMT_EXAMES_CRITICOS': {
+        cols = [
+          { header: 'Colaborador', key: 'name' },
+          { header: 'Cargo', key: 'role' },
+          { header: 'Vencimento', key: 'dueDate' },
+          { header: 'Prazo', key: 'statusLabel' },
+          { header: 'Urgência', key: 'priority' },
+          { header: 'Status', key: 'status' }
+        ];
+
+        data = examOverviewData.overview
+          .filter(item => item.urgencyLevel !== 'ok')
+          .map(item => ({
+            name: item.employeeName || '-',
+            role: item.role || '-',
+            dueDate: formatDateBR(item.nextDueDate),
+            statusLabel: item.statusLabel || 'Sem registro',
+            priority: item.urgencyLevel === 'expired' ? 'Imediata' : item.urgencyLevel === '7d' ? 'Urgente (7d)' : item.urgencyLevel === 'none' ? 'Cadastrar ASO' : 'Programar (30d)',
+            status: item.urgencyLevel === 'expired' ? 'Vencido' : item.urgencyLevel === 'none' ? 'Pendente' : 'A Vencer'
+          }));
+
+        kpis = [
+          { label: 'Pendências Totais', value: data.length, color: data.length > 0 ? '#dc2626' : '#10b981' },
+          { label: 'ASOs Vencidos', value: examOverviewData.metrics.expired, color: '#dc2626' },
+          { label: 'Vencendo (≤ 30d)', value: examOverviewData.metrics.expiring, color: '#f59e0b' }
+        ];
+        break;
+      }
+
+      // 36. Dossiê Geral de Evidências (Fotos e Vídeos N/C de todos os módulos ativos)
+      case 'SESMT_EVIDENCIAS_FOTOGRAFICAS_NC': {
+        cols = [
+          { header: 'Data', key: 'displayDate' },
+          { header: 'Módulo', key: 'origin' },
+          { header: 'Local', key: 'sector' },
+          { header: 'Responsável', key: 'auditor' },
+          { header: 'Item N/C', key: 'deviations' },
+          { header: 'Observação', key: 'immediateAction' },
+          { header: 'Fotos', key: 'photoThumbnail' },
+          { header: 'Vídeo', key: 'videoUrl' }
+        ];
+
         const rows = [];
 
-        ncWastes.forEach(w => {
-          const displayDate = w.date ? `${formatDateBR(w.date)} ${w.time || ''}` : '-';
-          const ncItems = (w.items || []).filter(it => it.status === 'NC');
+        if (tabsConfig.residuos !== false) {
+          filteredWastes
+            .filter(w => w.status === 'NAO_CONFORME' || !w.isConform)
+            .forEach(w => {
+              const displayDate = w.date ? `${formatDateBR(w.date)} ${w.time || ''}`.trim() : '-';
+              const ncItems = (w.items || []).filter(it => it.status === 'NC');
+              if (ncItems.length > 0) {
+                ncItems.forEach(it => {
+                  const photos = normalizeEvidencePhotos(it);
+                  rows.push({
+                    displayDate,
+                    origin: 'Resíduos',
+                    sector: w.sector || 'Geral',
+                    auditor: w.auditor || '-',
+                    deviations: it.label,
+                    immediateAction: w.immediateAction || '-',
+                    photo: photos[0]?.url || w.photo || '',
+                    photoThumbnail: photos.length > 0 ? `${photos.length} foto(s)` : (w.photo ? '1 foto' : '-'),
+                    videoUrl: it.videoUrl || w.videoUrl || ''
+                  });
+                });
+              } else {
+                const photos = normalizeEvidencePhotos(w);
+                rows.push({
+                  displayDate,
+                  origin: 'Resíduos',
+                  sector: w.sector || 'Geral',
+                  auditor: w.auditor || '-',
+                  deviations: (w.deviations || []).join('; ') || 'Desvio identificado na vistoria',
+                  immediateAction: w.immediateAction || '-',
+                  photo: photos[0]?.url || w.photo || '',
+                  photoThumbnail: photos.length > 0 ? `${photos.length} foto(s)` : '-',
+                  videoUrl: w.videoUrl || ''
+                });
+              }
+            });
+        }
 
-          if (ncItems.length > 0) {
-            ncItems.forEach(it => {
-              rows.push({
-                displayDate,
-                sector: w.sector || 'Geral',
-                shift: w.shift || '-',
-                auditor: w.auditor || '-',
-                deviations: it.label,
-                immediateAction: w.immediateAction || '-',
-                photo: it.photo || w.photo || '',
-                photoThumbnail: (it.photo || w.photo) ? '✓ Foto Anexada' : 'Pendente'
+        if (tabsConfig.epi !== false) {
+          filteredEpis.forEach(insp => {
+            Object.entries(insp.evaluations || {}).forEach(([k, ev]) => {
+              if (ev?.status === 'NC') {
+                const photos = normalizeEvidencePhotos(ev);
+                rows.push({
+                  displayDate: formatDateBR(insp.date),
+                  origin: 'EPI',
+                  sector: insp.sector || 'Geral',
+                  auditor: insp.tecnicoSeguranca || insp.enfermeiro || '-',
+                  deviations: k.replace(/_/g, ' ').toUpperCase(),
+                  immediateAction: ev.observation || '-',
+                  photo: photos[0]?.url || '',
+                  photoThumbnail: photos.length > 0 ? `${photos.length} foto(s)` : '-',
+                  videoUrl: ev.videoUrl || ''
+                });
+              }
+            });
+          });
+        }
+
+        if (tabsConfig.copa !== false) {
+          filteredCopas.forEach(cp => {
+            Object.entries(cp.evaluations || {}).forEach(([k, ev]) => {
+              if (ev?.status === 'NC') {
+                const photos = normalizeEvidencePhotos(ev);
+                rows.push({
+                  displayDate: formatDateBR(cp.date),
+                  origin: 'Copa',
+                  sector: 'Copa',
+                  auditor: cp.nutricionista || cp.tecnicoSeguranca || '-',
+                  deviations: k.replace(/_/g, ' ').toUpperCase(),
+                  immediateAction: ev.observation || '-',
+                  photo: photos[0]?.url || '',
+                  photoThumbnail: photos.length > 0 ? `${photos.length} foto(s)` : '-',
+                  videoUrl: ev.videoUrl || ''
+                });
+              }
+            });
+          });
+        }
+
+        if (tabsConfig.subestacao !== false) {
+          filteredSubstations.forEach(sub => {
+            SUBSTATION_CHECKLIST_SECTIONS.forEach(sec => {
+              sec.items.forEach(it => {
+                const ev = (sub.evaluations || {})[it.id];
+                if (ev?.status === 'NC') {
+                  const photos = normalizeEvidencePhotos(ev);
+                  rows.push({
+                    displayDate: formatDateBR(sub.date),
+                    origin: 'Subestação',
+                    sector: sub.equipment || 'Subestação de Energia',
+                    auditor: sub.responsible || sub.technician || '-',
+                    deviations: it.label,
+                    immediateAction: ev.observation || '-',
+                    photo: photos[0]?.url || '',
+                    photoThumbnail: photos.length > 0 ? `${photos.length} foto(s)` : '-',
+                    videoUrl: ev.videoUrl || ''
+                  });
+                }
               });
             });
-          } else {
-            rows.push({
-              displayDate,
-              sector: w.sector || 'Geral',
-              shift: w.shift || '-',
-              auditor: w.auditor || '-',
-              deviations: (w.deviations || []).join('; ') || 'Desvio identificado na vistoria',
-              immediateAction: w.immediateAction || '-',
-              photo: w.photo || '',
-              photoThumbnail: w.photo ? '✓ Foto Anexada' : 'Pendente'
+          });
+        }
+
+        if (tabsConfig.geradores !== false) {
+          filteredGenerators.forEach(gen => {
+            GENERATOR_CHECKLIST_SECTIONS.forEach(sec => {
+              sec.items.forEach(it => {
+                const ev = (gen.evaluations || {})[it.id];
+                if (ev?.status === 'NC') {
+                  const photos = normalizeEvidencePhotos(ev);
+                  rows.push({
+                    displayDate: formatDateBR(gen.date),
+                    origin: 'Geradores',
+                    sector: gen.equipmentCode || 'Gerador CNVN',
+                    auditor: gen.responsible || gen.technician || '-',
+                    deviations: it.label,
+                    immediateAction: ev.observation || '-',
+                    photo: photos[0]?.url || '',
+                    photoThumbnail: photos.length > 0 ? `${photos.length} foto(s)` : '-',
+                    videoUrl: ev.videoUrl || ''
+                  });
+                }
+              });
             });
-          }
-        });
+          });
+        }
 
         data = rows;
 
         kpis = [
           { label: 'Desvios Registrados', value: rows.length, color: '#dc2626' },
-          { label: 'Com Foto Comprobatória', value: rows.filter(r => r.photo).length, color: '#059669' },
-          { label: 'Setores com Desvio', value: new Set(rows.map(r => r.sector)).size, color: '#f59e0b' }
+          { label: 'Com Fotos', value: rows.filter(r => r.photo).length, color: '#059669' },
+          { label: 'Com Vídeo (15s)', value: rows.filter(r => r.videoUrl).length, color: '#7c3aed' }
         ];
         break;
       }
@@ -1561,7 +2303,7 @@ export default function SesmtReportsModal({
     }
 
     return { reportData: data, reportColumns: cols, reportKpis: kpis, currentReportMeta: meta };
-  }, [selectedReport, epiData, copaData, wasteData, extinguisherData, hydrantData, equipmentData, periodPreset, customStartDate, customEndDate, sectorFilter, shiftFilter]);
+  }, [selectedReport, epiData, copaData, wasteData, extinguisherData, hydrantData, substationData, generatorData, equipmentData, employees, occupationalExams, tabsConfig, periodPreset, customStartDate, customEndDate, sectorFilter, shiftFilter]);
 
   // Exportação para Planilha Excel (.xlsx)
   const handleExportExcel = () => {
@@ -1628,6 +2370,8 @@ export default function SesmtReportsModal({
     window.print();
   };
 
+  if (!isOpen) return null;
+
   return (
     <div style={styles.overlay}>
       <div style={styles.modal}>
@@ -1640,7 +2384,7 @@ export default function SesmtReportsModal({
             <div>
               <h2 style={styles.title}>Central de Relatórios SESMT</h2>
               <p style={styles.subtitle}>
-                26 relatórios regulamentares (EPI, Extintores, Hidrantes, Copa, Resíduos e Ativos) em conformidade com as NRs 06, 23 e 32
+                {visibleReports.length} relatórios regulamentares disponíveis para as abas ativas do SESMT em Excel, PDF e Impressão
               </p>
             </div>
           </div>
@@ -1649,28 +2393,39 @@ export default function SesmtReportsModal({
           </button>
         </div>
 
-        {/* Abas Superiores de Assuntos (Categorias) */}
+        {/* Abas Superiores de Assuntos (somente categorias com abas visíveis) */}
         <div style={styles.categoryTabs}>
           {[
-            { id: 'ALL', label: 'Todos (26)' },
-            { id: 'EPI', label: 'EPI (5)' },
-            { id: 'EXTINTORES', label: 'Extintores (5)' },
-            { id: 'HIDRANTES', label: 'Hidrantes (5)' },
-            { id: 'COPA', label: 'Copa (5)' },
-            { id: 'RESIDUOS', label: 'Resíduos (1)' },
-            { id: 'ATIVOS', label: 'Ativos (5)' }
-          ].map(tab => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveSection(tab.id)}
-              style={{
-                ...styles.categoryTabBtn,
-                ...(activeSection === tab.id ? styles.categoryTabBtnActive : {})
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
+            { id: 'ALL', label: `Todos (${visibleReports.length})` },
+            { id: 'EPI', label: 'EPI' },
+            { id: 'EXTINTORES', label: 'Extintores' },
+            { id: 'HIDRANTES', label: 'Hidrantes' },
+            { id: 'SUBESTACAO', label: 'Subestação' },
+            { id: 'GERADORES', label: 'Geradores' },
+            { id: 'RESIDUOS', label: 'Resíduos' },
+            { id: 'COPA', label: 'Copa' },
+            { id: 'EXAMES', label: 'Exames' },
+            { id: 'ATIVOS', label: 'Consolidado' }
+          ]
+            .filter(tab => tab.id === 'ALL' || isSectionVisible(tab.id))
+            .map(tab => {
+              const count = tab.id === 'ALL'
+                ? visibleReports.length
+                : visibleReports.filter(r => r.section === tab.id).length;
+              const text = tab.id === 'ALL' ? tab.label : `${tab.label} (${count})`;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveSection(tab.id)}
+                  style={{
+                    ...styles.categoryTabBtn,
+                    ...(activeSection === tab.id ? styles.categoryTabBtnActive : {})
+                  }}
+                >
+                  {text}
+                </button>
+              );
+            })}
         </div>
 
         {/* Corpo Principal: Barra Lateral de Relatórios + Área Central de Conteúdo */}
@@ -1937,7 +2692,18 @@ export default function SesmtReportsModal({
                             const isStatus = col.key === 'status' || col.key === 'sigStatus';
                             return (
                               <td key={colIdx} style={styles.td}>
-                                {col.key === 'photoThumbnail' && row.photo ? (
+                                {col.key === 'videoUrl' ? (
+                                  row.videoUrl ? (
+                                    <a
+                                      href={row.videoUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{ color: '#6d28d9', fontWeight: '700', textDecoration: 'underline', fontSize: '0.78rem' }}
+                                    >
+                                      Ver Vídeo
+                                    </a>
+                                  ) : '-'
+                                ) : col.key === 'photoThumbnail' && row.photo ? (
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                                     <img 
                                       src={row.photo} 
@@ -1946,7 +2712,7 @@ export default function SesmtReportsModal({
                                       onClick={() => window.open(row.photo, '_blank')}
                                       title="Clique para ampliar"
                                     />
-                                    <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: '700' }}>✓ Foto</span>
+                                    <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: '700' }}>{row.photoThumbnail}</span>
                                   </div>
                                 ) : isStatus ? (
                                   <span

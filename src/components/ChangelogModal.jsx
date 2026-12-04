@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.90',
+      date: '04/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT) — Central de Relatórios Completa com Subestação, Geradores, Resíduos, Exames e Evidências',
+      description: 'Expansão completa de SesmtReportsModal integrada à visibilidade de abas configurada no .CONFIG > SESMT: criados os relatórios faltantes para Subestação (Extrato Semanal, N/C e Blocos), Geradores (Preventiva/Horímetros, N/C e Blocos), Resíduos (Histórico de Vistorias), Exames Ocupacionais ASO (Geral e Alertas Críticos) e Dossiê Consolidado de Evidências (Fotos e Vídeos N/C) em todo o módulo.',
+      changes: [
+        { type: 'Novos Relatórios', text: 'Incluídos 9 novos relatórios cobrindo Subestação, Geradores, Resíduos e Exames ASO, além de varredura completa no Painel Geral de N/C.' },
+        { type: 'Dossiê Unificado', text: 'Relatório de Evidências agora consolida fotos e vídeos N/C de todos os módulos ativos (Resíduos, EPI, Copa, Subestação e Geradores).' },
+        { type: 'Filtro por Visibilidade', text: 'Central oculta automaticamente categorias/relatórios pertencentes a abas desativadas no .CONFIG.' }
+      ]
+    },
+    {
       version: 'v5.0.89',
       date: '04/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT) — Limpeza de Botão Duplicado e Dashboard Dinâmico por Abas Visíveis',
