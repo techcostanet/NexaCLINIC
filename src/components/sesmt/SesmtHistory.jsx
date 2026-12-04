@@ -19,8 +19,20 @@ import {
 } from 'lucide-react';
 import { generateSesmtHistoryPdf } from '../../utils/sesmtPdfGenerator';
 import { normalizeEvidencePhotos } from './NonConformityEvidenceBox';
+import { printTechnicalChecklistSheet } from './WeeklyTechnicalChecklist';
+import { SUBSTATION_CHECKLIST_SECTIONS, GENERATOR_CHECKLIST_SECTIONS } from '../../data/sesmtConstants';
 
-export default function SesmtHistory({ epiData = [], copaData = [], wasteData = [], extinguisherData = [], hydrantData = [], onRefresh }) {
+export default function SesmtHistory({
+  epiData = [],
+  copaData = [],
+  wasteData = [],
+  extinguisherData = [],
+  hydrantData = [],
+  substationData = [],
+  generatorData = [],
+  visibleTabs = null,
+  onRefresh
+}) {
   const [selectedType, setSelectedType] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -106,6 +118,26 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
       displaySector: 'Geral (6 Hidrantes)',
       displayShift: '-',
       responsible: item.inspectorName || '-'
+    })),
+    ...substationData.map(item => ({
+      ...item,
+      recordType: 'SUBSTATION',
+      typeLabel: 'Subestação',
+      displayDate: item.date || '',
+      displayTime: item.startTime || '-',
+      displaySector: item.equipment || 'Subestação de Energia',
+      displayShift: item.period || 'Semanal',
+      responsible: item.technician || '-'
+    })),
+    ...generatorData.map(item => ({
+      ...item,
+      recordType: 'GENERATOR',
+      typeLabel: 'Geradores',
+      displayDate: item.date || '',
+      displayTime: item.startTime || '-',
+      displaySector: item.equipmentCode || 'Gerador CNVN',
+      displayShift: item.period || 'Semanal',
+      responsible: item.technician || '-'
     }))
   ].sort((a, b) => {
     const keyA = (a.displayDate || '') + ' ' + (a.displayTime && a.displayTime !== '-' ? a.displayTime : '');
@@ -154,6 +186,10 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
         await dbService.deleteFireExtinguisherInspection(record.id);
       } else if (record.recordType === 'HYDRANT') {
         await dbService.deleteFireHydrantInspection(record.id);
+      } else if (record.recordType === 'SUBSTATION') {
+        await dbService.deleteSubstationInspection(record.id);
+      } else if (record.recordType === 'GENERATOR') {
+        await dbService.deleteGeneratorInspection(record.id);
       }
       if (onRefresh) onRefresh();
     } catch (err) {
@@ -176,6 +212,10 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
         return { backgroundColor: '#fffbeb', color: '#b45309', borderColor: '#fde68a' };
       case 'HYDRANT':
         return { backgroundColor: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' };
+      case 'SUBSTATION':
+        return { backgroundColor: '#e0f2fe', color: '#0369a1', borderColor: '#bae6fd' };
+      case 'GENERATOR':
+        return { backgroundColor: '#ffedd5', color: '#c2410c', borderColor: '#fed7aa' };
       default:
         return { backgroundColor: '#f1f5f9', color: '#475569', borderColor: '#cbd5e1' };
     }
@@ -183,6 +223,14 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
 
   const handlePrintOfficialSheet = (record) => {
     if (!record) return;
+    if (record.recordType === 'SUBSTATION') {
+      printTechnicalChecklistSheet(record, 'substation');
+      return;
+    }
+    if (record.recordType === 'GENERATOR') {
+      printTechnicalChecklistSheet(record, 'generator');
+      return;
+    }
     const printWindow = window.open('', '_blank', 'width=900,height=800');
     if (!printWindow) {
       alert('Por favor, permita popups para imprimir o formulário oficial.');
@@ -515,12 +563,14 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
           >
             EPI ({epiData.length})
           </button>
-          <button 
-            style={{ ...styles.typeTab, ...(selectedType === 'COPA' ? styles.typeTabActive : {}) }}
-            onClick={() => setSelectedType('COPA')}
-          >
-            Copa ({copaData.length})
-          </button>
+          {(!visibleTabs || visibleTabs.copa !== false) && (
+            <button 
+              style={{ ...styles.typeTab, ...(selectedType === 'COPA' ? styles.typeTabActive : {}) }}
+              onClick={() => setSelectedType('COPA')}
+            >
+              Copa ({copaData.length})
+            </button>
+          )}
           <button 
             style={{ ...styles.typeTab, ...(selectedType === 'WASTE' ? styles.typeTabActive : {}) }}
             onClick={() => setSelectedType('WASTE')}
@@ -538,6 +588,18 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
             onClick={() => setSelectedType('HYDRANT')}
           >
             Hidrantes ({hydrantData.length})
+          </button>
+          <button 
+            style={{ ...styles.typeTab, ...(selectedType === 'SUBSTATION' ? styles.typeTabActive : {}) }}
+            onClick={() => setSelectedType('SUBSTATION')}
+          >
+            Subestação ({substationData.length})
+          </button>
+          <button 
+            style={{ ...styles.typeTab, ...(selectedType === 'GENERATOR' ? styles.typeTabActive : {}) }}
+            onClick={() => setSelectedType('GENERATOR')}
+          >
+            Geradores ({generatorData.length})
           </button>
         </div>
 
@@ -643,6 +705,14 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
               } else if (record.recordType === 'HYDRANT') {
                 const total = (record.items || []).length;
                 summaryElement = <span style={styles.neutralBadge}>{total} Hidrantes Inspecionados</span>;
+              } else if (record.recordType === 'SUBSTATION' || record.recordType === 'GENERATOR') {
+                const evals = Object.values(record.evaluations || {});
+                const ncCount = evals.filter(e => e?.status === 'NC').length;
+                summaryElement = ncCount === 0 ? (
+                  <span style={styles.conformBadge}><Check size={12} /> 100% Conforme</span>
+                ) : (
+                  <span style={styles.ncBadge}><AlertTriangle size={12} /> {ncCount} N/C</span>
+                );
               }
 
               return (
@@ -696,7 +766,7 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
                     >
                       <FileText size={15} />
                     </button>
-                    {(record.recordType === 'EPI' || record.recordType === 'COPA') && (
+                    {(record.recordType === 'EPI' || record.recordType === 'COPA' || record.recordType === 'SUBSTATION' || record.recordType === 'GENERATOR') && (
                       <button 
                         style={styles.iconBtnPrint} 
                         onClick={() => handlePrintOfficialSheet(record)}
@@ -782,6 +852,14 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
                   } else if (record.recordType === 'HYDRANT') {
                     const total = (record.items || []).length;
                     summaryElement = <span style={styles.neutralBadge}>{total} Hidrantes Inspecionados</span>;
+                  } else if (record.recordType === 'SUBSTATION' || record.recordType === 'GENERATOR') {
+                    const evals = Object.values(record.evaluations || {});
+                    const ncCount = evals.filter(e => e?.status === 'NC').length;
+                    summaryElement = ncCount === 0 ? (
+                      <span style={styles.conformBadge}><Check size={12} /> 100% Conforme</span>
+                    ) : (
+                      <span style={styles.ncBadge}><AlertTriangle size={12} /> {ncCount} N/C</span>
+                    );
                   }
 
                   return (
@@ -820,7 +898,7 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
                           >
                             <FileText size={15} />
                           </button>
-                          {(record.recordType === 'EPI' || record.recordType === 'COPA') && (
+                          {(record.recordType === 'EPI' || record.recordType === 'COPA' || record.recordType === 'SUBSTATION' || record.recordType === 'GENERATOR') && (
                             <button 
                               style={styles.iconBtnPrint} 
                               onClick={() => handlePrintOfficialSheet(record)}
@@ -1377,6 +1455,55 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
                 </div>
               )}
 
+              {/* Conteúdo Técnico: Subestação ou Geradores */}
+              {(selectedItem.recordType === 'SUBSTATION' || selectedItem.recordType === 'GENERATOR') && (() => {
+                const sections = selectedItem.recordType === 'GENERATOR'
+                  ? GENERATOR_CHECKLIST_SECTIONS
+                  : SUBSTATION_CHECKLIST_SECTIONS;
+                const evals = selectedItem.evaluations || {};
+                return (
+                  <div style={{ marginTop: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    {selectedItem.recordType === 'GENERATOR' && (
+                      <div style={{ padding: '0.75rem 1rem', backgroundColor: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '8px', fontSize: '0.82rem', display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
+                        <span><strong>Modelo:</strong> {selectedItem.model || '-'}</span>
+                        <span><strong>Potência:</strong> {selectedItem.kva || '-'}</span>
+                        <span><strong>Horímetro Inicial:</strong> {selectedItem.hourmeterInitial || '-'}</span>
+                        <span><strong>Horímetro Final:</strong> {selectedItem.hourmeterFinal || '-'}</span>
+                      </div>
+                    )}
+                    {sections.map(sec => (
+                      <div key={sec.id}>
+                        <h4 style={styles.sectionTitle}>{sec.title}</h4>
+                        <table style={styles.innerTable}>
+                          <thead>
+                            <tr>
+                              <th style={styles.innerTh}>Verificação</th>
+                              <th style={{ ...styles.innerTh, width: '90px', textAlign: 'center' }}>Status</th>
+                              <th style={styles.innerTh}>Observação</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sec.items.map(it => {
+                              const ev = evals[it.id] || { status: 'C', observation: '' };
+                              const isNC = ev.status === 'NC';
+                              return (
+                                <tr key={it.id} style={styles.innerTr}>
+                                  <td style={styles.innerTd}>{it.label}</td>
+                                  <td style={{ ...styles.innerTd, textAlign: 'center', fontWeight: 700, color: isNC ? '#dc2626' : '#059669' }}>
+                                    {isNC ? 'N/C' : 'Conforme'}
+                                  </td>
+                                  <td style={styles.innerTd}>{ev.observation || '—'}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
               {/* Conteúdo de Resíduos Infectantes (PGRSS / RDC 222) */}
               {selectedItem.recordType === 'WASTE' && (
                 <div style={{ marginTop: '1.5rem' }}>
@@ -1554,7 +1681,7 @@ export default function SesmtHistory({ epiData = [], copaData = [], wasteData = 
               >
                 <FileText size={16} /> {generatingPdfId === selectedItem.id ? 'Gerando...' : 'PDF'}
               </button>
-              {(selectedItem.recordType === 'EPI' || selectedItem.recordType === 'COPA') && (
+              {(selectedItem.recordType === 'EPI' || selectedItem.recordType === 'COPA' || selectedItem.recordType === 'SUBSTATION' || selectedItem.recordType === 'GENERATOR') && (
                 <button 
                   style={styles.btnPrintPrimary} 
                   onClick={() => handlePrintOfficialSheet(selectedItem)}

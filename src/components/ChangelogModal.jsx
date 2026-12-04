@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.86',
+      date: '04/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT & .CONFIG) — Checklists de Subestação e Geradores e Controle de Abas no Config',
+      description: 'Adicionadas duas novas abas técnicas semanais no módulo SESMT (Subestação de Energia e Manutenção Preventiva dos Geradores) e criado painel de visibilidade de abas do SESMT dentro do módulo .CONFIG (com Copa e Exames desativadas por padrão).',
+      changes: [
+        { type: 'Checklist Subestação', text: 'Nova aba Subestação com 5 blocos de verificação semanal, assinatura digital e ficha A4 oficial.' },
+        { type: 'Checklist Geradores', text: 'Nova aba Geradores com dados técnicos do Gerador CNVN, horímetro inicial/final e blocos Elétrica, Civil e Gerador 1.' },
+        { type: 'Controle no Config', text: 'Nova aba SESMT no .CONFIG permitindo ativar ou ocultar abas do módulo (Copa e Exames ocultas por padrão).' }
+      ]
+    },
+    {
       version: 'v5.0.85',
       date: '03/12/2026',
       title: 'Nex-Ai CLINIC (.AUTH & .CONFIG) — Correção de Vínculo UID/E-mail, Nome do Usuário e Perfil RBAC no Login',

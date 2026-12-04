@@ -1,3 +1,13 @@
+## [v5.0.86] - 04 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT & .CONFIG) — Checklists Semanais de Subestação e Geradores e Controle de Abas do SESMT no Config
+- **Duas Novas Abas de Checklist Semanal no `.SESMT` (`WeeklyTechnicalChecklist.jsx`, `sesmtConstants.js`, `sesmtService.js`, `SesmtDashboard.jsx`, `SesmtHistory.jsx` & `firestore.rules`):**
+  - **Aba `Subestação`:** Checklist Semanal – Subestação de Energia contemplando Segurança e Acesso, Equipamentos Elétricos, Condições Ambientais, Sistema de Combate a Incêndio e Aterramento/Continuidade, com assinatura digital e impressão oficial A4 (3 assinaturas).
+  - **Aba `Geradores`:** Manutenção Preventiva dos Geradores com especificações técnicas (`Gerador CNVN / CUMMINS GT41250UQ72 C250 D6 / 313 KVA / 400L`), Horímetro Inicial/Final e verificações de Elétrica, Civil e Gerador 1.
+  - **Histórico & Firestore:** Persistência dedicada em `sesmt_substation_inspections` e `sesmt_generator_inspections`, visualização detalhada, exclusão e reimpressão no Histórico.
+- **Gestão de Visibilidade das Abas do `.SESMT` no `.CONFIG` (`ConfigPanel.jsx`):**
+  - Nova aba **`SESMT`** no módulo `.CONFIG` permitindo ativar/desativar individualmente as abas do `.SESMT` por clínica (com presets `Padrão`, `Exibir` e `Ocultar`).
+  - Por padrão inicial da empresa, as abas **`Copa`** e **`Exames`** já iniciam ocultas/desativadas no `.SESMT`, podendo ser reativadas a qualquer momento pelo `.CONFIG`.
+
 ## [v5.0.85] - 03 de Dezembro, 2026
 ### Nex-Ai CLINIC (.AUTH & .CONFIG) — Consolidação de Perfil/Nome no Login e Bloqueio de Fallback Indevido
 - **Resolução Canônica de Usuário no Login e Sessão (`authService.js`):**

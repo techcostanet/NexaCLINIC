@@ -169,6 +169,8 @@ service cloud.firestore {
     match /sesmt_hydrant_inspections/{id} { allow read, write: if isAuthenticated() || true; }
     match /sesmt_equipment/{id} { allow read, write: if isAuthenticated() || true; }
     match /sesmt_waste_inspections/{id} { allow read, write: if isAuthenticated() || true; }
+    match /sesmt_substation_inspections/{id} { allow read, write: if isAuthenticated() || true; }
+    match /sesmt_generator_inspections/{id} { allow read, write: if isAuthenticated() || true; }
 
     // NexaASSIST Collections
     match /assist_posts/{id} { allow read, write: if isAuthenticated(); }

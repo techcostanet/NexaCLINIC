@@ -1657,7 +1657,8 @@ export const MODULE_GUIDES = {
       { title: 'Gestão de Usuários & RBAC', desc: 'Controle de permissões, papéis de acesso e customização de tema.' },
       { title: 'Gestão Centralizada de Almoxarifados', desc: 'Cadastro, edição e controle de almoxarifados, farmácias satélites e locais físicos de guarda de insumos com indicação de responsáveis.' },
       { title: 'Categorias Globais de Produtos', desc: 'Gerenciamento completo das categorias de insumos e despesas utilizadas nos módulos de Estoque, Financeiro e RH.' },
-      { title: 'Tempo de Vida das Requisições (TTL)', desc: 'Parametrização do tempo limite (1h padrão, 2h, 4h, 8h/turno, 12h, 24h) para atendimento de materiais antes da liberação automática de saldo reservado.' }
+      { title: 'Tempo de Vida das Requisições (TTL)', desc: 'Parametrização do tempo limite (1h padrão, 2h, 4h, 8h/turno, 12h, 24h) para atendimento de materiais antes da liberação automática de saldo reservado.' },
+      { title: 'Visibilidade de Abas do SESMT', desc: 'Painel na aba "SESMT" para ativar ou ocultar abas do módulo .SESMT por empresa (Copa e Exames iniciam desativadas por padrão, podendo ser habilitadas a qualquer momento).' }
     ],
     tutorial: [
       {
@@ -3246,6 +3247,14 @@ export const MODULE_GUIDES = {
       {
         title: 'Inspeção Semanal de Hidrantes',
         desc: 'Auditoria de caixas de hidrante, mangueiras, esguichos, chaves storz, registros e sinalização com identificação rápida de irregularidades.'
+      },
+      {
+        title: 'Checklist Semanal da Subestação de Energia',
+        desc: 'Nova aba "Subestação" para conferência semanal de Segurança e Acesso, Equipamentos Elétricos, Condições Ambientais, Sistema de Combate a Incêndio e Aterramento/Continuidade, com assinatura digital e impressão oficial A4.'
+      },
+      {
+        title: 'Manutenção Preventiva dos Geradores',
+        desc: 'Nova aba "Geradores" com especificações do Gerador CNVN (CUMMINS 313 KVA / 400L), registro de Horímetro Inicial/Final e checklists de Elétrica, Civil e Gerador 1.'
       },
       {
         title: 'Layout Híbrido para Celular e Computador',

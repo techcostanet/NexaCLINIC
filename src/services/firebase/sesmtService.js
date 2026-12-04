@@ -991,4 +991,98 @@ export const deleteWasteInspection = async (id) => {
     }
 };
 
+// ==========================================
+// CHECKLISTS TÉCNICOS SEMANAIS (SUBESTAÇÃO E GERADORES)
+// ==========================================
+
+const createTechnicalInspectionCrud = (collectionName, cacheKey, prefix) => ({
+  getAll: async () => {
+    try {
+      const { getFirestore, collection, getDocs, orderBy, query } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      let docs = [];
+      try {
+        const q = query(collection(db, collectionName), orderBy('date', 'desc'));
+        const snap = await getDocs(q);
+        docs = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+      } catch (qErr) {
+        const snap = await getDocs(collection(db, collectionName));
+        docs = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+      }
+
+      const cached = getLocalCache(cacheKey);
+      const existingIds = new Set(docs.map(d => d.id));
+      const localOnly = cached.filter(c => c && c.id && !existingIds.has(c.id) && String(c.id).startsWith(prefix));
+      const merged = [...localOnly, ...docs];
+      merged.sort((a, b) => ((b.date || '') + ' ' + (b.startTime || '')).localeCompare((a.date || '') + ' ' + (a.startTime || '')));
+
+      if (docs.length > 0) {
+        setLocalCacheList(cacheKey, merged);
+        return merged;
+      }
+      return cached.length > 0 ? cached : merged;
+    } catch (e) {
+      console.error(`Erro Firestore ${collectionName}, usando cache local:`, e);
+      return getLocalCache(cacheKey);
+    }
+  },
+  save: async (item) => {
+    const dataToSave = sanitizeForFirestore({ ...item });
+    let savedResult;
+    try {
+      const { getFirestore, collection, addDoc, doc, updateDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      if (dataToSave.id) {
+        const id = dataToSave.id;
+        delete dataToSave.id;
+        await updateDoc(doc(db, collectionName, id), dataToSave);
+        savedResult = { id, ...dataToSave };
+      } else {
+        delete dataToSave.id;
+        const docRef = await addDoc(collection(db, collectionName), {
+          ...dataToSave,
+          createdAt: dataToSave.createdAt || new Date().toISOString()
+        });
+        savedResult = { id: docRef.id, ...dataToSave };
+      }
+    } catch (dbErr) {
+      console.warn(`Erro ao salvar em ${collectionName}, gravando em cache local:`, dbErr);
+      const fallbackId = dataToSave.id || `${prefix}${Date.now()}`;
+      savedResult = { id: fallbackId, ...dataToSave };
+    }
+    updateLocalCache(cacheKey, savedResult);
+    return savedResult;
+  },
+  remove: async (id) => {
+    try {
+      const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      await deleteDoc(doc(db, collectionName, id));
+      try {
+        const list = getLocalCache(cacheKey);
+        setLocalCacheList(cacheKey, list.filter(i => i.id !== id));
+      } catch {}
+      return true;
+    } catch (e) {
+      console.error(`Erro ao excluir em ${collectionName}:`, e);
+      try {
+        const list = getLocalCache(cacheKey);
+        setLocalCacheList(cacheKey, list.filter(i => i.id !== id));
+      } catch {}
+      throw e;
+    }
+  }
+});
+
+const substationCrud = createTechnicalInspectionCrud('sesmt_substation_inspections', 'nexai_sesmt_substation_cache', 'sub_');
+const generatorCrud = createTechnicalInspectionCrud('sesmt_generator_inspections', 'nexai_sesmt_generator_cache', 'gen_');
+
+export const getSubstationInspections = substationCrud.getAll;
+export const saveSubstationInspection = substationCrud.save;
+export const deleteSubstationInspection = substationCrud.remove;
+
+export const getGeneratorInspections = generatorCrud.getAll;
+export const saveGeneratorInspection = generatorCrud.save;
+export const deleteGeneratorInspection = generatorCrud.remove;
+
 

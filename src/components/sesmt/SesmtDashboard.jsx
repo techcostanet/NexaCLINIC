@@ -24,7 +24,9 @@ import {
   CheckCheck,
   Trash2,
   ArrowRight,
-  Stethoscope
+  Stethoscope,
+  Zap,
+  Cpu
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import DailyEPIChecklist from './DailyEPIChecklist';
@@ -32,11 +34,13 @@ import DailyCopaChecklist from './DailyCopaChecklist';
 import DailyWasteChecklist from './DailyWasteChecklist';
 import WeeklyFireExtinguisherForm from './WeeklyFireExtinguisherForm';
 import WeeklyFireHydrantForm from './WeeklyFireHydrantForm';
+import WeeklyTechnicalChecklist from './WeeklyTechnicalChecklist';
 import SesmtHistory from './SesmtHistory';
 import SesmtEquipmentManager from './SesmtEquipmentManager';
 import SesmtReportsModal from './SesmtReportsModal';
 import OccupationalExamsTab, { computeEmployeesExamOverview, sanitizeEmployeesForExams } from '../common/OccupationalExamsTab';
 import ModuleHeader from '../common/ModuleHeader';
+import { DEFAULT_SESMT_TABS_CONFIG } from '../../data/sesmtConstants';
 
 const COLORS = ['#10b981', '#f59e0b', '#ef4444'];
 const CATEGORY_COLORS = ['#10b981', '#d97706', '#f97316', '#0284c7'];
@@ -80,11 +84,50 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
   const [wasteData, setWasteData] = useState([]);
   const [extinguisherData, setExtinguisherData] = useState([]);
   const [hydrantData, setHydrantData] = useState([]);
+  const [substationData, setSubstationData] = useState([]);
+  const [generatorData, setGeneratorData] = useState([]);
   const [equipmentData, setEquipmentData] = useState([]);
   const [safeEmployees, setSafeEmployees] = useState([]);
   const [occupationalExams, setOccupationalExams] = useState([]);
   const [sectors, setSectors] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [tenantSettings, setTenantSettings] = useState(null);
+  const [localTabsOverride, setLocalTabsOverride] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nexa_sesmt_tabs_config');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const sesmtTabsConfig = useMemo(() => {
+    const merged = { ...DEFAULT_SESMT_TABS_CONFIG };
+    if (tenantSettings && tenantSettings.sesmtVisibleTabs) {
+      Object.assign(merged, tenantSettings.sesmtVisibleTabs);
+    }
+    if (localTabsOverride) {
+      Object.assign(merged, localTabsOverride);
+    }
+    return merged;
+  }, [tenantSettings, localTabsOverride]);
+
+  useEffect(() => {
+    const handleTabsChange = (e) => {
+      if (e && e.detail) {
+        setLocalTabsOverride(e.detail);
+      }
+    };
+    window.addEventListener('sesmt-tabs-changed', handleTabsChange);
+    return () => window.removeEventListener('sesmt-tabs-changed', handleTabsChange);
+  }, []);
+
+  useEffect(() => {
+    if (sesmtTabsConfig[activeTab] === false) {
+      const firstEnabled = Object.keys(sesmtTabsConfig).find(k => sesmtTabsConfig[k] !== false) || 'dashboard';
+      setActiveTab(firstEnabled);
+    }
+  }, [sesmtTabsConfig, activeTab]);
 
   // Controle do Modal de Relatórios (suporta prop global e estado local)
   const [localReportsOpen, setLocalReportsOpen] = useState(false);
@@ -110,7 +153,10 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
         dbService.getWasteInspections(),
         dbService.getEmployees ? dbService.getEmployees() : Promise.resolve([]),
         dbService.getOccupationalExams ? dbService.getOccupationalExams() : Promise.resolve([]),
-        dbService.getSectors ? dbService.getSectors() : Promise.resolve([])
+        dbService.getSectors ? dbService.getSectors() : Promise.resolve([]),
+        dbService.getSubstationInspections ? dbService.getSubstationInspections() : Promise.resolve([]),
+        dbService.getGeneratorInspections ? dbService.getGeneratorInspections() : Promise.resolve([]),
+        dbService.getTenantSettings ? dbService.getTenantSettings() : Promise.resolve(null)
       ]);
 
       const val = (idx) => (results[idx].status === 'fulfilled' && Array.isArray(results[idx].value)) ? results[idx].value : [];
@@ -130,6 +176,11 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
       setSafeEmployees(sanitizeEmployeesForExams(val(6)));
       setOccupationalExams(val(7));
       setSectors(val(8));
+      setSubstationData(val(9));
+      setGeneratorData(val(10));
+      if (results[11].status === 'fulfilled' && results[11].value) {
+        setTenantSettings(results[11].value);
+      }
     } catch (err) {
       console.error('Failed to fetch SESMT data', err);
     } finally {
@@ -541,76 +592,110 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
         }
       />
 
-      {/* Navegação por Abas */}
+      {/* Navegação por Abas (controlada dinamicamente via Config -> SESMT) */}
       <div style={styles.tabContainer}>
-        <button 
-          style={{ ...styles.tabButton, ...(activeTab === 'dashboard' ? styles.tabActive : {}) }}
-          onClick={() => setActiveTab('dashboard')}
-        >
-          <Activity size={16} /> Dashboard
-        </button>
-        <button 
-          style={{ ...styles.tabButton, ...(activeTab === 'equipamentos' ? styles.tabActive : {}) }}
-          onClick={() => setActiveTab('equipamentos')}
-        >
-          <Shield size={16} /> Equipamentos ({equipmentData.length})
-        </button>
-        <button 
-          style={{ ...styles.tabButton, ...(activeTab === 'epi' ? styles.tabActive : {}) }}
-          onClick={() => setActiveTab('epi')}
-        >
-          <CheckCircle2 size={16} /> EPI
-        </button>
-        <button 
-          style={{ ...styles.tabButton, ...(activeTab === 'residuos' ? styles.tabActive : {}) }}
-          onClick={() => setActiveTab('residuos')}
-        >
-          <Trash2 size={16} /> Resíduos
-        </button>
-        <button 
-          style={{ ...styles.tabButton, ...(activeTab === 'copa' ? styles.tabActive : {}) }}
-          onClick={() => setActiveTab('copa')}
-        >
-          <Coffee size={16} /> Copa
-        </button>
-        <button 
-          style={{ ...styles.tabButton, ...(activeTab === 'extintores' ? styles.tabActive : {}) }}
-          onClick={() => setActiveTab('extintores')}
-        >
-          <Flame size={16} /> Extintores
-        </button>
-        <button 
-          style={{ ...styles.tabButton, ...(activeTab === 'hidrantes' ? styles.tabActive : {}) }}
-          onClick={() => setActiveTab('hidrantes')}
-        >
-          <Droplet size={16} /> Hidrantes
-        </button>
-        <button 
-          style={{ ...styles.tabButton, ...(activeTab === 'historico' ? styles.tabActive : {}) }}
-          onClick={() => { setActiveTab('historico'); fetchData(); }}
-        >
-          <ClipboardList size={16} /> Histórico
-        </button>
-        <button
-          style={{ ...styles.tabButton, ...(activeTab === 'exams' ? styles.tabActive : {}) }}
-          onClick={() => { setActiveTab('exams'); fetchData(); }}
-        >
-          <Stethoscope size={16} /> Exames
-          {examAlertMetrics.totalPendingOrAlert > 0 && (
-            <span style={{
-              marginLeft: '0.2rem',
-              backgroundColor: examAlertMetrics.expired > 0 ? '#ef4444' : '#f59e0b',
-              color: '#ffffff',
-              fontSize: '0.68rem',
-              fontWeight: '800',
-              padding: '0.1rem 0.4rem',
-              borderRadius: '9999px',
-              lineHeight: 1.2
-            }}>
-              {examAlertMetrics.totalPendingOrAlert}
-            </span>
-          )}
-        </button>
+        {sesmtTabsConfig.dashboard !== false && (
+          <button 
+            style={{ ...styles.tabButton, ...(activeTab === 'dashboard' ? styles.tabActive : {}) }}
+            onClick={() => setActiveTab('dashboard')}
+          >
+            <Activity size={16} /> Dashboard
+          </button>
+        )}
+        {sesmtTabsConfig.equipamentos !== false && (
+          <button 
+            style={{ ...styles.tabButton, ...(activeTab === 'equipamentos' ? styles.tabActive : {}) }}
+            onClick={() => setActiveTab('equipamentos')}
+          >
+            <Shield size={16} /> Equipamentos ({equipmentData.length})
+          </button>
+        )}
+        {sesmtTabsConfig.epi !== false && (
+          <button 
+            style={{ ...styles.tabButton, ...(activeTab === 'epi' ? styles.tabActive : {}) }}
+            onClick={() => setActiveTab('epi')}
+          >
+            <CheckCircle2 size={16} /> EPI
+          </button>
+        )}
+        {sesmtTabsConfig.residuos !== false && (
+          <button 
+            style={{ ...styles.tabButton, ...(activeTab === 'residuos' ? styles.tabActive : {}) }}
+            onClick={() => setActiveTab('residuos')}
+          >
+            <Trash2 size={16} /> Resíduos
+          </button>
+        )}
+        {sesmtTabsConfig.copa !== false && (
+          <button 
+            style={{ ...styles.tabButton, ...(activeTab === 'copa' ? styles.tabActive : {}) }}
+            onClick={() => setActiveTab('copa')}
+          >
+            <Coffee size={16} /> Copa
+          </button>
+        )}
+        {sesmtTabsConfig.extintores !== false && (
+          <button 
+            style={{ ...styles.tabButton, ...(activeTab === 'extintores' ? styles.tabActive : {}) }}
+            onClick={() => setActiveTab('extintores')}
+          >
+            <Flame size={16} /> Extintores
+          </button>
+        )}
+        {sesmtTabsConfig.hidrantes !== false && (
+          <button 
+            style={{ ...styles.tabButton, ...(activeTab === 'hidrantes' ? styles.tabActive : {}) }}
+            onClick={() => setActiveTab('hidrantes')}
+          >
+            <Droplet size={16} /> Hidrantes
+          </button>
+        )}
+        {sesmtTabsConfig.subestacao !== false && (
+          <button 
+            style={{ ...styles.tabButton, ...(activeTab === 'subestacao' ? styles.tabActive : {}) }}
+            onClick={() => setActiveTab('subestacao')}
+          >
+            <Zap size={16} /> Subestação
+          </button>
+        )}
+        {sesmtTabsConfig.geradores !== false && (
+          <button 
+            style={{ ...styles.tabButton, ...(activeTab === 'geradores' ? styles.tabActive : {}) }}
+            onClick={() => setActiveTab('geradores')}
+          >
+            <Cpu size={16} /> Geradores
+          </button>
+        )}
+        {sesmtTabsConfig.historico !== false && (
+          <button 
+            style={{ ...styles.tabButton, ...(activeTab === 'historico' ? styles.tabActive : {}) }}
+            onClick={() => { setActiveTab('historico'); fetchData(); }}
+          >
+            <ClipboardList size={16} /> Histórico
+          </button>
+        )}
+        {sesmtTabsConfig.exams !== false && (
+          <button
+            style={{ ...styles.tabButton, ...(activeTab === 'exams' ? styles.tabActive : {}) }}
+            onClick={() => { setActiveTab('exams'); fetchData(); }}
+          >
+            <Stethoscope size={16} /> Exames
+            {examAlertMetrics.totalPendingOrAlert > 0 && (
+              <span style={{
+                marginLeft: '0.2rem',
+                backgroundColor: examAlertMetrics.expired > 0 ? '#ef4444' : '#f59e0b',
+                color: '#ffffff',
+                fontSize: '0.68rem',
+                fontWeight: '800',
+                padding: '0.1rem 0.4rem',
+                borderRadius: '9999px',
+                lineHeight: 1.2
+              }}>
+                {examAlertMetrics.totalPendingOrAlert}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Conteúdo Aba Dashboard */}
@@ -1159,6 +1244,8 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
       {activeTab === 'copa' && <DailyCopaChecklist onSuccess={fetchData} />}
       {activeTab === 'extintores' && <WeeklyFireExtinguisherForm onSuccess={fetchData} />}
       {activeTab === 'hidrantes' && <WeeklyFireHydrantForm onSuccess={fetchData} />}
+      {activeTab === 'subestacao' && <WeeklyTechnicalChecklist type="substation" onSuccess={fetchData} />}
+      {activeTab === 'geradores' && <WeeklyTechnicalChecklist type="generator" onSuccess={fetchData} />}
       {activeTab === 'historico' && (
         <SesmtHistory 
           epiData={epiData} 
@@ -1166,6 +1253,9 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
           wasteData={wasteData}
           extinguisherData={extinguisherData} 
           hydrantData={hydrantData} 
+          substationData={substationData}
+          generatorData={generatorData}
+          visibleTabs={sesmtTabsConfig}
           onRefresh={fetchData} 
         />
       )}

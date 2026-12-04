@@ -20,6 +20,7 @@ import {
   DEFAULT_FINANCE_REPORTS_CONFIG 
 } from './FinancePanel';
 import { FINANCIAL_REPORTS_LIST } from './FinanceReportsModal';
+import { DEFAULT_SESMT_TABS_CONFIG, SESMT_TABS_LIST } from '../data/sesmtConstants';
 
 const FINANCE_TABS_LIST = [
   { id: 'dashboard', label: 'Dashboard', desc: 'Indicadores gerais e visão analítica' },
@@ -60,6 +61,16 @@ export default function ConfigPanel() {
       return saved ? { ...DEFAULT_FINANCE_TABS_CONFIG, ...JSON.parse(saved) } : { ...DEFAULT_FINANCE_TABS_CONFIG };
     } catch {
       return { ...DEFAULT_FINANCE_TABS_CONFIG };
+    }
+  });
+
+  // SESMT Tabs Visibility Configuration
+  const [sesmtTabsConfig, setSesmtTabsConfig] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nexa_sesmt_tabs_config');
+      return saved ? { ...DEFAULT_SESMT_TABS_CONFIG, ...JSON.parse(saved) } : { ...DEFAULT_SESMT_TABS_CONFIG };
+    } catch {
+      return { ...DEFAULT_SESMT_TABS_CONFIG };
     }
   });
 
@@ -235,6 +246,9 @@ export default function ConfigPanel() {
         if (settings.financeVisibleReports) {
           setFinanceReportsConfig(prev => ({ ...prev, ...settings.financeVisibleReports }));
         }
+        if (settings.sesmtVisibleTabs) {
+          setSesmtTabsConfig(prev => ({ ...prev, ...settings.sesmtVisibleTabs }));
+        }
       }
       setProfiles(profileList);
       setUsersList(users);
@@ -360,6 +374,53 @@ export default function ConfigPanel() {
       localStorage.setItem('nexa_finance_tabs_config', JSON.stringify(financeTabsConfig));
       window.dispatchEvent(new CustomEvent('finance-tabs-changed', { detail: financeTabsConfig }));
       showAlert('Configuração salva com sucesso neste dispositivo!', 'warning');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // SESMT Tabs Configuration Handlers
+  const handleToggleSesmtTab = (tabId) => {
+    setSesmtTabsConfig(prev => ({
+      ...prev,
+      [tabId]: !prev[tabId]
+    }));
+  };
+
+  const handleApplySesmtPreset = (preset) => {
+    if (preset === 'default') {
+      setSesmtTabsConfig({ ...DEFAULT_SESMT_TABS_CONFIG });
+    } else if (preset === 'all') {
+      const allActive = {};
+      SESMT_TABS_LIST.forEach(t => { allActive[t.id] = true; });
+      setSesmtTabsConfig(allActive);
+    } else if (preset === 'minimal') {
+      const minimal = {};
+      SESMT_TABS_LIST.forEach(t => { minimal[t.id] = false; });
+      minimal.dashboard = true;
+      minimal.historico = true;
+      setSesmtTabsConfig(minimal);
+    }
+  };
+
+  const handleSaveSesmtTabs = async () => {
+    setActionLoading(true);
+    try {
+      const payload = {
+        ...(tenantSettings || {}),
+        sesmtVisibleTabs: sesmtTabsConfig
+      };
+      await dbService.saveTenantSettings(payload);
+      setTenantSettings(payload);
+      localStorage.setItem('nexa_sesmt_tabs_config', JSON.stringify(sesmtTabsConfig));
+      window.dispatchEvent(new CustomEvent('sesmt-tabs-changed', { detail: sesmtTabsConfig }));
+      showAlert('Configuração de abas do SESMT salva com sucesso!', 'success');
+      logAudit('SESMT', 'Configuração de visibilidade de abas do SESMT atualizada no tenant.');
+    } catch (err) {
+      console.warn('Erro ao salvar abas do SESMT no Firestore, usando armazenamento local:', err);
+      localStorage.setItem('nexa_sesmt_tabs_config', JSON.stringify(sesmtTabsConfig));
+      window.dispatchEvent(new CustomEvent('sesmt-tabs-changed', { detail: sesmtTabsConfig }));
+      showAlert('Configuração do SESMT salva neste dispositivo!', 'warning');
     } finally {
       setActionLoading(false);
     }
@@ -1193,6 +1254,9 @@ export default function ConfigPanel() {
         </button>
         <button onClick={() => setActiveTab('finance')} style={{ ...styles.tabBtn, ...(activeTab === 'finance' ? styles.tabBtnActive : {}) }}>
           <DollarSign size={16} /> Financeiro
+        </button>
+        <button onClick={() => setActiveTab('sesmt')} style={{ ...styles.tabBtn, ...(activeTab === 'sesmt' ? styles.tabBtnActive : {}) }}>
+          <ShieldCheck size={16} /> SESMT
         </button>
       </div>
 
@@ -3016,6 +3080,145 @@ export default function ConfigPanel() {
                   >
                     <Trash2 size={16} />
                     <span>Limpar</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: SESMT (Visibilidade de Abas) */}
+          {activeTab === 'sesmt' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+              <div style={{ ...styles.settingsCard, backgroundColor: 'var(--bg-card)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: '700', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <ShieldCheck size={20} color="var(--primary-color)" />
+                      Visibilidade
+                    </h3>
+                    <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      Ative ou desative as abas do módulo .SESMT para esta clínica (Copa e Exames iniciam desativadas por padrão).
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => handleApplySesmtPreset('default')}
+                      style={{
+                        padding: '0.35rem 0.75rem',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        backgroundColor: 'var(--surface-muted, #f1f5f9)',
+                        color: 'var(--text-primary)',
+                        border: '1px solid var(--border-color)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Padrão
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplySesmtPreset('all')}
+                      style={{
+                        padding: '0.35rem 0.75rem',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        backgroundColor: 'var(--surface-muted, #f1f5f9)',
+                        color: 'var(--text-primary)',
+                        border: '1px solid var(--border-color)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Exibir
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplySesmtPreset('minimal')}
+                      style={{
+                        padding: '0.35rem 0.75rem',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        backgroundColor: 'var(--surface-muted, #f1f5f9)',
+                        color: 'var(--text-primary)',
+                        border: '1px solid var(--border-color)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Ocultar
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                  gap: '1rem',
+                  marginTop: '0.5rem'
+                }}>
+                  {SESMT_TABS_LIST.map((tab) => {
+                    const isChecked = sesmtTabsConfig[tab.id] !== false;
+                    return (
+                      <div
+                        key={tab.id}
+                        onClick={() => handleToggleSesmtTab(tab.id)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '0.85rem 1rem',
+                          borderRadius: '8px',
+                          border: `1px solid ${isChecked ? 'var(--primary-color)' : 'var(--border-color)'}`,
+                          backgroundColor: isChecked ? 'rgba(236, 72, 153, 0.05)' : 'var(--bg-card)',
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: '600', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
+                            {tab.label}
+                          </div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                            {tab.desc}
+                          </div>
+                        </div>
+                        <div style={{
+                          width: '42px',
+                          height: '24px',
+                          borderRadius: '12px',
+                          backgroundColor: isChecked ? 'var(--primary-color, #ec4899)' : '#cbd5e1',
+                          position: 'relative',
+                          transition: 'background-color 0.2s',
+                          flexShrink: 0
+                        }}>
+                          <div style={{
+                            width: '18px',
+                            height: '18px',
+                            borderRadius: '50%',
+                            backgroundColor: '#ffffff',
+                            position: 'absolute',
+                            top: '3px',
+                            left: isChecked ? '21px' : '3px',
+                            transition: 'left 0.2s'
+                          }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={handleSaveSesmtTabs}
+                    className="btn btn-primary"
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1.25rem' }}
+                  >
+                    <Check size={16} />
+                    <span>Salvar</span>
                   </button>
                 </div>
               </div>
