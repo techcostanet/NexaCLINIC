@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import SignaturePad from './SignaturePad';
+import NonConformityEvidenceBox, { normalizeEvidencePhotos } from './NonConformityEvidenceBox';
 import {
   SUBSTATION_CHECKLIST_SECTIONS,
   GENERATOR_CHECKLIST_SECTIONS,
@@ -41,11 +42,23 @@ function buildInitialEvaluations(sections) {
   const evals = {};
   sections.forEach(sec => {
     sec.items.forEach(it => {
-      evals[it.id] = { status: 'C', observation: '' };
+      evals[it.id] = {
+        status: 'C',
+        observation: '',
+        photo: '',
+        photoSize: 0,
+        photos: [],
+        photoSizes: [],
+        videoUrl: '',
+        videoDuration: 0,
+        videoSize: 0
+      };
     });
   });
   return evals;
 }
+
+const hasItemEvidence = (ev) => normalizeEvidencePhotos(ev).length > 0 || !!ev?.videoUrl;
 
 export function printTechnicalChecklistSheet(record, type = 'substation') {
   const preset = CHECKLIST_PRESETS[type] || CHECKLIST_PRESETS.substation;
@@ -225,13 +238,43 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
   };
 
   const handleEvalChange = (itemId, field, value) => {
+    setFormData(prev => {
+      const current = prev.evaluations[itemId] || {
+        status: 'C',
+        observation: '',
+        photo: '',
+        photoSize: 0,
+        photos: [],
+        photoSizes: [],
+        videoUrl: '',
+        videoDuration: 0,
+        videoSize: 0
+      };
+      const clearedEvidence = (field === 'status' && value !== 'NC')
+        ? { photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
+        : {};
+      return {
+        ...prev,
+        evaluations: {
+          ...prev.evaluations,
+          [itemId]: {
+            ...current,
+            [field]: value,
+            ...clearedEvidence
+          }
+        }
+      };
+    });
+  };
+
+  const handleItemEvidenceChange = (itemId, evidencePayload) => {
     setFormData(prev => ({
       ...prev,
       evaluations: {
         ...prev.evaluations,
         [itemId]: {
-          ...(prev.evaluations[itemId] || { status: 'C', observation: '' }),
-          [field]: value
+          ...(prev.evaluations[itemId] || {}),
+          ...evidencePayload
         }
       }
     }));
@@ -241,7 +284,17 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
     setFormData(prev => {
       const updated = { ...prev.evaluations };
       Object.keys(updated).forEach(k => {
-        updated[k] = { ...updated[k], status: 'C' };
+        updated[k] = {
+          ...updated[k],
+          status: 'C',
+          photo: '',
+          photoSize: 0,
+          photos: [],
+          photoSizes: [],
+          videoUrl: '',
+          videoDuration: 0,
+          videoSize: 0
+        };
       });
       return { ...prev, evaluations: updated };
     });
@@ -249,12 +302,36 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setMessage(null);
 
+    const allItems = preset.sections.flatMap(sec => sec.items);
+    const pendingEvidenceItems = allItems.filter(it => {
+      const ev = formData.evaluations[it.id];
+      return ev?.status === 'NC' && !hasItemEvidence(ev);
+    });
+
+    if (pendingEvidenceItems.length > 0) {
+      const names = pendingEvidenceItems.map(it => `"${it.label}"`).join(', ');
+      setMessage({
+        type: 'error',
+        text: `Evidência obrigatória pendente nos itens não conformes: ${names}. Anexe ao menos 1 foto (até 5) ou 1 vídeo (até 15s) para cada item marcado como N/C.`
+      });
+      return;
+    }
+
+    setLoading(true);
+
     try {
+      const ncEvalValues = Object.values(formData.evaluations || {}).filter(ev => ev?.status === 'NC');
+      const allNcPhotos = ncEvalValues.flatMap(ev => normalizeEvidencePhotos(ev).map(p => p.url));
+      const firstNcPhoto = allNcPhotos[0] || '';
+      const firstNcVideo = ncEvalValues.find(ev => ev.videoUrl)?.videoUrl || '';
+
       const payload = {
         ...formData,
+        photo: firstNcPhoto,
+        photos: allNcPhotos.slice(0, 5),
+        videoUrl: firstNcVideo,
         checklistType: type,
         status: summary.ncCount > 0 ? 'NAO_CONFORME' : 'CONFORME',
         nonConformCount: summary.ncCount,
@@ -414,9 +491,26 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
                     {sec.items.map(it => {
                       const ev = formData.evaluations[it.id] || { status: 'C', observation: '' };
                       const isNC = ev.status === 'NC';
+                      const evDone = hasItemEvidence(ev);
                       return (
                         <tr key={it.id} style={{ ...styles.tr, backgroundColor: isNC ? '#fef2f2' : '#ffffff' }}>
-                          <td style={{ ...styles.td, fontWeight: 500 }}>{it.label}</td>
+                          <td style={{ ...styles.td, fontWeight: 500 }}>
+                            <div>{it.label}</div>
+                            {isNC && (
+                              <span style={{
+                                display: 'inline-block',
+                                marginTop: '4px',
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                padding: '2px 6px',
+                                borderRadius: '4px',
+                                backgroundColor: evDone ? '#dcfce7' : '#fee2e2',
+                                color: evDone ? '#15803d' : '#b91c1c'
+                              }}>
+                                {evDone ? '✓ Evidência OK' : '⚠️ Foto ou vídeo obrigatório'}
+                              </span>
+                            )}
+                          </td>
                           <td style={{ ...styles.td, textAlign: 'center' }}>
                             <button
                               type="button"
@@ -444,17 +538,32 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
                             </button>
                           </td>
                           <td style={styles.td}>
-                            <input
-                              type="text"
-                              value={ev.observation || ''}
-                              onChange={(e) => handleEvalChange(it.id, 'observation', e.target.value)}
-                              placeholder={isNC ? 'Descreva a correção / desvio...' : 'Opcional...'}
-                              required={isNC}
-                              style={{
-                                ...styles.obsInput,
-                                borderColor: isNC ? '#fca5a5' : '#cbd5e1'
-                              }}
-                            />
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                              <input
+                                type="text"
+                                value={ev.observation || ''}
+                                onChange={(e) => handleEvalChange(it.id, 'observation', e.target.value)}
+                                placeholder={isNC ? 'Descreva a correção / desvio...' : 'Opcional...'}
+                                required={isNC}
+                                style={{
+                                  ...styles.obsInput,
+                                  borderColor: isNC ? '#fca5a5' : '#cbd5e1'
+                                }}
+                              />
+                              {isNC && (
+                                <NonConformityEvidenceBox
+                                  photos={ev.photos}
+                                  photo={ev.photo}
+                                  photoSize={ev.photoSize}
+                                  videoUrl={ev.videoUrl}
+                                  videoDuration={ev.videoDuration}
+                                  videoSize={ev.videoSize}
+                                  inspectionType={type}
+                                  compact
+                                  onChange={(payload) => handleItemEvidenceChange(it.id, payload)}
+                                />
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );

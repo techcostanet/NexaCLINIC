@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.87',
+      date: '04/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT) — Evidência em Subestação/Geradores e Botões Padronizados',
+      description: 'Padronização dos botões Conforme / N/C em todas as rotinas do SESMT e obrigatoriedade de foto ou vídeo ao marcar Não Conforme nas abas Subestação e Geradores.',
+      changes: [
+        { type: 'Evidências Subestação/Geradores', text: 'Itens N/C agora exigem foto (até 5) ou vídeo (até 15s) e ficam visíveis no Histórico.' },
+        { type: 'Botões Padronizados', text: 'Todas as abas do SESMT (EPI, Copa, Resíduos, Extintores, Hidrantes, Subestação e Geradores) unificadas com o mesmo design de botões C / N/C.' }
+      ]
+    },
+    {
       version: 'v5.0.86',
       date: '04/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT & .CONFIG) — Checklists de Subestação e Geradores e Controle de Abas no Config',

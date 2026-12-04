@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { dbService } from '../../firebase';
 import { Save, Flame, RefreshCw, CheckCircle2, AlertTriangle, LayoutGrid, Table, CheckCheck } from 'lucide-react';
 import SignaturePad from './SignaturePad';
+import SesmtStatusToggle from './SesmtStatusToggle';
 import { normalizeExtinguisherType } from './SesmtEquipmentManager';
 
 export const FIRE_EXTINGUISHER_CRITERIA = [
@@ -264,28 +265,10 @@ export default function WeeklyFireExtinguisherForm({ onSuccess }) {
                               <span style={{ fontSize: '0.72rem', color: '#64748b' }}>{c.sublabel}</span>
                             )}
                           </div>
-                          <div style={styles.touchPillGroup}>
-                            <button
-                              type="button"
-                              onClick={() => handleEvaluationChange(index, c.id, 'C')}
-                              style={{
-                                ...styles.touchPill,
-                                ...(isC ? styles.touchPillCActive : styles.touchPillInactive)
-                              }}
-                            >
-                              C
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleEvaluationChange(index, c.id, 'NC')}
-                              style={{
-                                ...styles.touchPill,
-                                ...(isNC ? styles.touchPillNCActive : styles.touchPillInactive)
-                              }}
-                            >
-                              NC
-                            </button>
-                          </div>
+                          <SesmtStatusToggle
+                            value={item.evaluations[c.id]}
+                            onChange={(val) => handleEvaluationChange(index, c.id, val)}
+                          />
                         </div>
                       );
                     })}
@@ -323,29 +306,15 @@ export default function WeeklyFireExtinguisherForm({ onSuccess }) {
                     <td style={{ ...styles.td, textAlign: 'center' }}>
                       <span style={styles.typeBadge}>{item.type}</span>
                     </td>
-                    {CRITERIA.map(c => {
-                      const isC = item.evaluations[c.id] === 'C';
-                      return (
-                        <td key={c.id} style={{...styles.td, textAlign: 'center'}}>
-                          <select
-                            value={item.evaluations[c.id]}
-                            onChange={(e) => handleEvaluationChange(index, c.id, e.target.value)}
-                            style={{
-                              ...styles.selectSmall,
-                              backgroundColor: isC ? '#f0fdf4' : '#fef2f2',
-                              color: isC ? '#15803d' : '#b91c1c',
-                              borderColor: isC ? '#bbf7d0' : '#fecaca',
-                              fontWeight: 'bold',
-                              textAlign: 'center',
-                              padding: '0.2rem'
-                            }}
-                          >
-                            <option value="C">C</option>
-                            <option value="NC">NC</option>
-                          </select>
-                        </td>
-                      );
-                    })}
+                    {CRITERIA.map(c => (
+                      <td key={c.id} style={{...styles.td, textAlign: 'center'}}>
+                        <SesmtStatusToggle
+                          compact
+                          value={item.evaluations[c.id]}
+                          onChange={(val) => handleEvaluationChange(index, c.id, val)}
+                        />
+                      </td>
+                    ))}
                     <td style={{ ...styles.td, textAlign: 'center' }}>
                       <button
                         type="button"

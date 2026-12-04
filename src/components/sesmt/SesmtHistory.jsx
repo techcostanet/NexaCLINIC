@@ -1486,13 +1486,30 @@ export default function SesmtHistory({
                             {sec.items.map(it => {
                               const ev = evals[it.id] || { status: 'C', observation: '' };
                               const isNC = ev.status === 'NC';
+                              const photos = isNC ? normalizeEvidencePhotos(ev) : [];
                               return (
                                 <tr key={it.id} style={styles.innerTr}>
                                   <td style={styles.innerTd}>{it.label}</td>
                                   <td style={{ ...styles.innerTd, textAlign: 'center', fontWeight: 700, color: isNC ? '#dc2626' : '#059669' }}>
                                     {isNC ? 'N/C' : 'Conforme'}
                                   </td>
-                                  <td style={styles.innerTd}>{ev.observation || '—'}</td>
+                                  <td style={styles.innerTd}>
+                                    <div>{ev.observation || '—'}</div>
+                                    {(photos.length > 0 || ev.videoUrl) && (
+                                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                                        {photos.map((p, pIdx) => (
+                                          <a key={pIdx} href={p.url} target="_blank" rel="noopener noreferrer">
+                                            <img src={p.url} alt={`${it.label} ${pIdx + 1}`} style={{ width: '56px', height: '56px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #cbd5e1' }} />
+                                          </a>
+                                        ))}
+                                        {ev.videoUrl && (
+                                          <a href={ev.videoUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px', backgroundColor: '#f5f3ff', color: '#6d28d9', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, textDecoration: 'none', border: '1px solid #ddd6fe' }}>
+                                            🎬 Vídeo ({ev.videoDuration || 0}s)
+                                          </a>
+                                        )}
+                                      </div>
+                                    )}
+                                  </td>
                                 </tr>
                               );
                             })}

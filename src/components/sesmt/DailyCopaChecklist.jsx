@@ -3,6 +3,7 @@ import { dbService } from '../../firebase';
 import { Save, CheckCircle2, AlertTriangle, LayoutGrid, Table, Coffee, CheckCheck } from 'lucide-react';
 import SignaturePad from './SignaturePad';
 import NonConformityEvidenceBox, { normalizeEvidencePhotos } from './NonConformityEvidenceBox';
+import SesmtStatusToggle from './SesmtStatusToggle';
 
 const SHIFTS = [
   '1º Turno (Manhã)',
@@ -299,39 +300,17 @@ export default function DailyCopaChecklist({ onSuccess }) {
                     </span>
                   </div>
 
-                  {/* Botões Touch Segmentados */}
-                  <div style={styles.touchButtonsRow}>
-                    <button
-                      type="button"
-                      onClick={() => handleEvaluationChange(item.id, 'status', 'C')}
-                      style={{
-                        ...styles.touchPill,
-                        ...(isC ? styles.touchPillCActive : styles.touchPillInactive)
-                      }}
-                    >
-                      <CheckCircle2 size={15} /> Conforme
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEvaluationChange(item.id, 'status', 'NC')}
-                      style={{
-                        ...styles.touchPill,
-                        ...(isNC ? styles.touchPillNCActive : styles.touchPillInactive)
-                      }}
-                    >
-                      <AlertTriangle size={15} /> Não Conforme
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEvaluationChange(item.id, 'status', 'NA')}
-                      style={{
-                        ...styles.touchPill,
-                        ...(isNA ? styles.touchPillNAActive : styles.touchPillInactive)
-                      }}
-                    >
-                      Não Avaliado
-                    </button>
-                  </div>
+                  {/* Botões Padronizados */}
+                  <SesmtStatusToggle
+                    value={evalData.status}
+                    onChange={(val) => handleEvaluationChange(item.id, 'status', val)}
+                    fullWidth
+                    options={[
+                      { value: 'C', label: 'Conforme', icon: <CheckCircle2 size={14} /> },
+                      { value: 'NC', label: 'N/C', icon: <AlertTriangle size={14} /> },
+                      { value: 'NA', label: 'N/A' }
+                    ]}
+                  />
 
                   {/* Observações */}
                   <div style={{ marginTop: '0.25rem' }}>
@@ -380,38 +359,15 @@ export default function DailyCopaChecklist({ onSuccess }) {
                       {item.label}
                     </td>
                     <td style={{...styles.td, textAlign: 'center'}}>
-                      <div style={styles.radioGroup}>
-                        <label style={styles.radioLabel}>
-                          <input 
-                            type="radio" 
-                            name={`status-${item.id}`} 
-                            value="C" 
-                            checked={formData.evaluations[item.id].status === 'C'}
-                            onChange={(e) => handleEvaluationChange(item.id, 'status', e.target.value)}
-                          />
-                          <span style={{ color: '#16a34a', fontWeight: 'bold' }} title="Conforme">C</span>
-                        </label>
-                        <label style={styles.radioLabel}>
-                          <input 
-                            type="radio" 
-                            name={`status-${item.id}`} 
-                            value="NC" 
-                            checked={formData.evaluations[item.id].status === 'NC'}
-                            onChange={(e) => handleEvaluationChange(item.id, 'status', e.target.value)}
-                          />
-                          <span style={{ color: '#dc2626', fontWeight: 'bold' }} title="Não Conforme">NC</span>
-                        </label>
-                        <label style={styles.radioLabel}>
-                          <input 
-                            type="radio" 
-                            name={`status-${item.id}`} 
-                            value="NA" 
-                            checked={formData.evaluations[item.id].status === 'NA'}
-                            onChange={(e) => handleEvaluationChange(item.id, 'status', e.target.value)}
-                          />
-                          <span style={{ color: '#6b7280', fontWeight: 'bold' }} title="Não Avaliado">NA</span>
-                        </label>
-                      </div>
+                      <SesmtStatusToggle
+                        value={formData.evaluations[item.id].status}
+                        onChange={(val) => handleEvaluationChange(item.id, 'status', val)}
+                        options={[
+                          { value: 'C', label: 'C', title: 'Conforme' },
+                          { value: 'NC', label: 'N/C', title: 'Não Conforme' },
+                          { value: 'NA', label: 'N/A', title: 'Não Avaliado' }
+                        ]}
+                      />
                     </td>
                     <td style={styles.td}>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>

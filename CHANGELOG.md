@@ -1,3 +1,10 @@
+## [v5.0.87] - 04 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT) — Evidência Obrigatória em Subestação/Geradores e Padronização Visual dos Botões C / N/C
+- **Evidência Fotográfica e Vídeo Obrigatórios em `Subestação` e `Geradores` (`WeeklyTechnicalChecklist.jsx` & `SesmtHistory.jsx`):**
+  - Itens marcados como `N/C` nas abas **Subestação** e **Geradores** passam a exigir obrigatoriamente ao menos 1 foto (até 5) ou 1 vídeo (até 15s) via `NonConformityEvidenceBox`, com bloqueio de gravação caso falte evidência e exibição completa no modal de detalhes do Histórico.
+- **Padronização dos Botões `Conforme` e `N/C` (`SesmtStatusToggle.jsx`, `DailyEPIChecklist.jsx`, `DailyCopaChecklist.jsx`, `DailyWasteChecklist.jsx`, `WeeklyFireExtinguisherForm.jsx`, `WeeklyFireHydrantForm.jsx`):**
+  - Unificado o padrão visual dos botões de avaliação (`C` / `N/C` / `N/A` / `Conforme` / `Não Conforme`) em todas as rotinas do módulo `.SESMT` (modos Cartões e Tabela), substituindo rádios e selects antigos pelo componente padronizado `SesmtStatusToggle`.
+
 ## [v5.0.86] - 04 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT & .CONFIG) — Checklists Semanais de Subestação e Geradores e Controle de Abas do SESMT no Config
 - **Duas Novas Abas de Checklist Semanal no `.SESMT` (`WeeklyTechnicalChecklist.jsx`, `sesmtConstants.js`, `sesmtService.js`, `SesmtDashboard.jsx`, `SesmtHistory.jsx` & `firestore.rules`):**

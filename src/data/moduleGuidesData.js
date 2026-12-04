@@ -3250,11 +3250,11 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Checklist Semanal da Subestação de Energia',
-        desc: 'Nova aba "Subestação" para conferência semanal de Segurança e Acesso, Equipamentos Elétricos, Condições Ambientais, Sistema de Combate a Incêndio e Aterramento/Continuidade, com assinatura digital e impressão oficial A4.'
+        desc: 'Nova aba "Subestação" para conferência semanal de Segurança e Acesso, Equipamentos Elétricos, Condições Ambientais, Sistema de Combate a Incêndio e Aterramento/Continuidade, com evidência obrigatória por foto ou vídeo em itens N/C, assinatura digital e impressão oficial A4.'
       },
       {
         title: 'Manutenção Preventiva dos Geradores',
-        desc: 'Nova aba "Geradores" com especificações do Gerador CNVN (CUMMINS 313 KVA / 400L), registro de Horímetro Inicial/Final e checklists de Elétrica, Civil e Gerador 1.'
+        desc: 'Nova aba "Geradores" com especificações do Gerador CNVN (CUMMINS 313 KVA / 400L), registro de Horímetro Inicial/Final, checklists de Elétrica, Civil e Gerador 1 e exigência de foto ou vídeo em itens N/C.'
       },
       {
         title: 'Layout Híbrido para Celular e Computador',

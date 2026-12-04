@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import SignaturePad from './SignaturePad';
 import NonConformityEvidenceBox, { normalizeEvidencePhotos } from './NonConformityEvidenceBox';
+import SesmtStatusToggle from './SesmtStatusToggle';
 import { SESMT_SECTORS, getSectorDefaultEmails } from '../../data/sesmtConstants';
 
 const SECTORS = SESMT_SECTORS;
@@ -387,39 +388,17 @@ export default function DailyEPIChecklist({ onSuccess }) {
                     </span>
                   </div>
 
-                  {/* Botões Touch Segmentados */}
-                  <div style={styles.touchButtonsRow}>
-                    <button
-                      type="button"
-                      onClick={() => handleEvaluationChange(item.id, 'status', 'C')}
-                      style={{
-                        ...styles.touchPill,
-                        ...(isC ? styles.touchPillCActive : styles.touchPillInactive)
-                      }}
-                    >
-                      <CheckCircle2 size={15} /> Conforme (C)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEvaluationChange(item.id, 'status', 'NC')}
-                      style={{
-                        ...styles.touchPill,
-                        ...(isNC ? styles.touchPillNCActive : styles.touchPillInactive)
-                      }}
-                    >
-                      <AlertTriangle size={15} /> Não Conforme (NC)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEvaluationChange(item.id, 'status', 'NA')}
-                      style={{
-                        ...styles.touchPill,
-                        ...(isNA ? styles.touchPillNAActive : styles.touchPillInactive)
-                      }}
-                    >
-                      Não Avaliado (NA)
-                    </button>
-                  </div>
+                  {/* Botões Padronizados */}
+                  <SesmtStatusToggle
+                    value={evalData.status}
+                    onChange={(val) => handleEvaluationChange(item.id, 'status', val)}
+                    fullWidth
+                    options={[
+                      { value: 'C', label: 'Conforme', icon: <CheckCircle2 size={14} /> },
+                      { value: 'NC', label: 'N/C', icon: <AlertTriangle size={14} /> },
+                      { value: 'NA', label: 'N/A' }
+                    ]}
+                  />
 
                   {/* Observações */}
                   <div style={{ marginTop: '0.25rem' }}>
@@ -473,38 +452,15 @@ export default function DailyEPIChecklist({ onSuccess }) {
                         <strong>{item.label}</strong>
                       </td>
                       <td style={{ ...styles.td, textAlign: 'center' }}>
-                        <div style={styles.radioGroup}>
-                          <label style={styles.radioLabel}>
-                            <input 
-                              type="radio" 
-                              name={`status_${item.id}`} 
-                              value="C"
-                              checked={evalData.status === 'C'}
-                              onChange={(e) => handleEvaluationChange(item.id, 'status', e.target.value)}
-                            />
-                            <span style={{ color: '#16a34a', fontWeight: 'bold' }} title="Conforme">C</span>
-                          </label>
-                          <label style={styles.radioLabel}>
-                            <input 
-                              type="radio" 
-                              name={`status_${item.id}`} 
-                              value="NC"
-                              checked={evalData.status === 'NC'}
-                              onChange={(e) => handleEvaluationChange(item.id, 'status', e.target.value)}
-                            />
-                            <span style={{ color: '#dc2626', fontWeight: 'bold' }} title="Não Conforme">NC</span>
-                          </label>
-                          <label style={styles.radioLabel}>
-                            <input 
-                              type="radio" 
-                              name={`status_${item.id}`} 
-                              value="NA"
-                              checked={evalData.status === 'NA'}
-                              onChange={(e) => handleEvaluationChange(item.id, 'status', e.target.value)}
-                            />
-                            <span style={{ color: '#6b7280', fontWeight: 'bold' }} title="Não Avaliado">NA</span>
-                          </label>
-                        </div>
+                        <SesmtStatusToggle
+                          value={evalData.status}
+                          onChange={(val) => handleEvaluationChange(item.id, 'status', val)}
+                          options={[
+                            { value: 'C', label: 'C', title: 'Conforme' },
+                            { value: 'NC', label: 'N/C', title: 'Não Conforme' },
+                            { value: 'NA', label: 'N/A', title: 'Não Avaliado' }
+                          ]}
+                        />
                       </td>
                       <td style={styles.td}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>

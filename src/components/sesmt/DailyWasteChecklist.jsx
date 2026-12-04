@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import SignaturePad from './SignaturePad';
 import NonConformityEvidenceBox, { normalizeEvidencePhotos } from './NonConformityEvidenceBox';
+import SesmtStatusToggle from './SesmtStatusToggle';
 import { SESMT_SECTORS, getSectorDefaultEmails } from '../../data/sesmtConstants';
 
 const SECTORS = SESMT_SECTORS;
@@ -377,32 +378,16 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
 
         {/* Seletor de Resultado Principal (Conforme vs Não Conforme) */}
         <div style={styles.resultBox}>
-          <label style={styles.labelSection}>Resultado da Vistoria</label>
-          <div style={styles.resultButtons}>
-            <button
-              type="button"
-              onClick={() => setStatus('CONFORME')}
-              style={{
-                ...styles.resultBtn,
-                ...(formData.status === 'CONFORME' ? styles.resultBtnConformActive : {})
-              }}
-            >
-              <CheckCircle2 size={18} />
-              <span>Conforme</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setStatus('NAO_CONFORME')}
-              style={{
-                ...styles.resultBtn,
-                ...(formData.status === 'NAO_CONFORME' ? styles.resultBtnNotConformActive : {})
-              }}
-            >
-              <AlertTriangle size={18} />
-              <span>Não Conforme</span>
-            </button>
-          </div>
+          <label style={styles.labelSection}>Resultado</label>
+          <SesmtStatusToggle
+            value={formData.status}
+            onChange={(val) => setStatus(val)}
+            fullWidth
+            options={[
+              { value: 'CONFORME', label: 'Conforme', icon: <CheckCircle2 size={16} /> },
+              { value: 'NAO_CONFORME', label: 'Não Conforme', icon: <AlertTriangle size={16} /> }
+            ]}
+          />
         </div>
 
         {/* Itens de Checagem RDC 222 / NR-32 */}
