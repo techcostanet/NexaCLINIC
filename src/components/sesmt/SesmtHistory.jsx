@@ -127,7 +127,7 @@ export default function SesmtHistory({
       displayTime: item.startTime || '-',
       displaySector: item.equipment || 'Subestação de Energia',
       displayShift: item.period || 'Semanal',
-      responsible: item.technician || '-'
+      responsible: item.responsible || item.technician || '-'
     })),
     ...generatorData.map(item => ({
       ...item,
@@ -137,7 +137,7 @@ export default function SesmtHistory({
       displayTime: item.startTime || '-',
       displaySector: item.equipmentCode || 'Gerador CNVN',
       displayShift: item.period || 'Semanal',
-      responsible: item.technician || '-'
+      responsible: item.responsible || item.technician || '-'
     }))
   ].sort((a, b) => {
     const keyA = (a.displayDate || '') + ' ' + (a.displayTime && a.displayTime !== '-' ? a.displayTime : '');
@@ -1463,6 +1463,10 @@ export default function SesmtHistory({
                 const evals = selectedItem.evaluations || {};
                 return (
                   <div style={{ marginTop: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    <div style={{ padding: '0.7rem 1rem', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', fontSize: '0.82rem', display: 'flex', gap: '1.25rem', flexWrap: 'wrap' }}>
+                      <span><strong>Responsável:</strong> {selectedItem.responsible || '-'}</span>
+                      <span><strong>Técnico:</strong> {selectedItem.technician || '-'}</span>
+                    </div>
                     {selectedItem.recordType === 'GENERATOR' && (
                       <div style={{ padding: '0.75rem 1rem', backgroundColor: '#fff7ed', border: '1px solid #fed7aa', borderRadius: '8px', fontSize: '0.82rem', display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
                         <span><strong>Modelo:</strong> {selectedItem.model || '-'}</span>

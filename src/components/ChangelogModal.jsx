@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.88',
+      date: '04/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT — Subestação e Geradores) — Campos de Responsável e Técnico no Bloco Final',
+      description: 'Padronizado o bloco final das abas Subestação e Geradores (WeeklyTechnicalChecklist.jsx) com os campos Responsável e Técnico logo acima da Assinatura Digital, mantendo consistência com as demais abas do SESMT e exibição completa na impressão A4 e no Histórico.',
+      changes: [
+        { type: 'Campos de Assinatura', text: 'Incluídos os campos Responsável e Técnico no rodapé das abas Subestação e Geradores, refletidos na impressão e no Histórico.' }
+      ]
+    },
+    {
       version: 'v5.0.87',
       date: '04/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT) — Evidência em Subestação/Geradores e Botões Padronizados',

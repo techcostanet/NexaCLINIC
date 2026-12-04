@@ -166,7 +166,7 @@ export function printTechnicalChecklistSheet(record, type = 'substation') {
         <tr>
           <td><strong>Hora de início:</strong> ${record.startTime || '____:____'}</td>
           <td><strong>Hora de término:</strong> ${record.endTime || '____:____'}</td>
-          <td><strong>Técnico Responsável:</strong> ${record.technician || preset.defaultTech}</td>
+          <td><strong>Responsável:</strong> ${record.responsible || '-'} • <strong>Técnico:</strong> ${record.technician || preset.defaultTech}</td>
         </tr>
       </table>
 
@@ -208,6 +208,7 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
     date: new Date().toISOString().split('T')[0],
     period: preset.periodLabel,
     equipment: preset.equipmentLabel,
+    responsible: '',
     technician: preset.defaultTech,
     startTime: new Date().toTimeString().substring(0, 5),
     endTime: '',
@@ -422,10 +423,6 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
             <input type="text" name="equipment" value={formData.equipment} onChange={handleFieldChange} style={styles.input} />
           </div>
           <div style={styles.fieldGroup}>
-            <label style={styles.label}>Técnico</label>
-            <input type="text" name="technician" value={formData.technician} onChange={handleFieldChange} required style={styles.input} />
-          </div>
-          <div style={styles.fieldGroup}>
             <label style={styles.label}>Início</label>
             <input type="time" name="startTime" value={formData.startTime} onChange={handleFieldChange} style={styles.input} />
           </div>
@@ -575,23 +572,49 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
           ))}
         </div>
 
-        {/* Resumo e Assinatura */}
-        <div style={styles.footerGrid}>
-          <div style={styles.summaryBox}>
-            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Resumo</div>
-            <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem', fontSize: '0.9rem', fontWeight: 700 }}>
-              <span style={{ color: '#059669' }}>Conformes: {summary.cCount}</span>
-              <span style={{ color: summary.ncCount > 0 ? '#dc2626' : '#64748b' }}>N/C: {summary.ncCount}</span>
+        {/* Resumo, Identificação (Responsável e Técnico) e Assinatura */}
+        <div style={styles.summaryBox}>
+          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Resumo</div>
+          <div style={{ display: 'flex', gap: '1rem', marginTop: '0.4rem', fontSize: '0.9rem', fontWeight: 700 }}>
+            <span style={{ color: '#059669' }}>Conformes: {summary.cCount}</span>
+            <span style={{ color: summary.ncCount > 0 ? '#dc2626' : '#64748b' }}>N/C: {summary.ncCount}</span>
+          </div>
+        </div>
+
+        <div style={styles.signaturesSection}>
+          <div style={styles.grid2}>
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Responsável</label>
+              <input
+                type="text"
+                name="responsible"
+                value={formData.responsible || ''}
+                onChange={handleFieldChange}
+                placeholder="Nome do responsável"
+                required
+                style={styles.input}
+              />
+            </div>
+            <div style={styles.fieldGroup}>
+              <label style={styles.label}>Técnico</label>
+              <input
+                type="text"
+                name="technician"
+                value={formData.technician || ''}
+                onChange={handleFieldChange}
+                placeholder="Nome do técnico"
+                required
+                style={styles.input}
+              />
             </div>
           </div>
 
-          <div style={{ flex: 1 }}>
-            <SignaturePad
-              label="Assinatura"
-              value={formData.signature}
-              onChange={(sig) => setFormData(prev => ({ ...prev, signature: sig }))}
-            />
-          </div>
+          <SignaturePad
+            label="Assinatura"
+            value={formData.signature}
+            onChange={(sig) => setFormData(prev => ({ ...prev, signature: sig }))}
+            placeholder="Assine com o dedo ou caneta touch no celular ou tablet"
+          />
         </div>
 
         <div style={styles.submitRow}>
@@ -775,18 +798,25 @@ const styles = {
     fontSize: '0.82rem',
     outline: 'none'
   },
-  footerGrid: {
+  signaturesSection: {
+    backgroundColor: '#f8fafc',
+    border: '1px solid #e2e8f0',
+    borderRadius: '10px',
+    padding: '1rem',
     display: 'flex',
-    gap: '1rem',
-    flexWrap: 'wrap',
-    alignItems: 'flex-start'
+    flexDirection: 'column',
+    gap: '1rem'
+  },
+  grid2: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+    gap: '0.85rem'
   },
   summaryBox: {
     backgroundColor: '#f8fafc',
     border: '1px solid #e2e8f0',
     borderRadius: '10px',
-    padding: '0.9rem 1.2rem',
-    minWidth: '210px'
+    padding: '0.8rem 1rem'
   },
   submitRow: {
     display: 'flex',

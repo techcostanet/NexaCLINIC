@@ -1,3 +1,9 @@
+## [v5.0.88] - 04 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT — Subestação & Geradores) — Campos Responsável e Técnico no Final do Formulário
+- **Padronização de Rodapé (`WeeklyTechnicalChecklist.jsx` & `SesmtHistory.jsx`):**
+  - Adicionados os campos **Responsável** e **Técnico** logo acima da **Assinatura** nas abas **Subestação** e **Geradores**, seguindo o padrão das demais abas do `.SESMT`.
+  - Atualizados a impressão A4 (`printTechnicalChecklistSheet`) e o modal de detalhes / listagem do `SesmtHistory.jsx` para exibir tanto `Responsável` quanto `Técnico`.
+
 ## [v5.0.87] - 04 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT) — Evidência Obrigatória em Subestação/Geradores e Padronização Visual dos Botões C / N/C
 - **Evidência Fotográfica e Vídeo Obrigatórios em `Subestação` e `Geradores` (`WeeklyTechnicalChecklist.jsx` & `SesmtHistory.jsx`):**
