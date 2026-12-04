@@ -3221,8 +3221,8 @@ export const MODULE_GUIDES = {
         desc: 'Rotina especializada de vistoria de segregação hospitalar com checklist de 6 itens técnicos (saco branco leitoso, lixeira com pedal íntegro, limite de 2/3, identificação de infectante, separação estrita de perfurocortantes e uso de EPI), cálculo instantâneo de conformidade e comparativo setorial fiel ao padrão das auditorias (D.P, Salão 1, Salão 2, Salão 3).'
       },
       {
-        title: 'Dashboard Estratégica com Painel Executivo de Resíduos',
-        desc: 'Painel em tempo real com 12 KPIs gerais do SESMT e seção executiva dedicada ao descarte infectante com banners destacados de Conformidade e Não Conformidade, tabela comparativa com percentuais e gráfico de barras agrupadas.'
+        title: 'Dashboard Dinâmico Alinhado às Abas Ativas',
+        desc: 'Painel em tempo real com KPIs e gráficos filtrados exclusivamente pelas abas visíveis configuradas no .CONFIG > SESMT (EPI, Resíduos, Extintores, Hidrantes, Subestação, Geradores, Copa e Exames), garantindo aderência real sem exibir métricas de módulos ocultos.'
       },
       {
         title: 'Alertas Críticos e Integração com Assistência (.ASSIST)',

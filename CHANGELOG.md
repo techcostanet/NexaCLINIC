@@ -1,3 +1,12 @@
+## [v5.0.89] - 04 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT) — Dashboard Dinâmico por Abas Ativas e Remoção de Botão Duplicado
+- **Cabeçalho do Módulo (`SesmtDashboard.jsx`):**
+  - Removido o botão duplicado **Relatórios** da lateral direita do `ModuleHeader`, mantendo exclusivamente o botão global **Relatórios** na barra superior (`Navbar.jsx`).
+- **Indicadores e Gráficos Alinhados às Abas Visíveis (`SesmtDashboard.jsx`):**
+  - Toda a aba **Dashboard** (KPIs, totalizadores, seção executiva de Resíduos e gráficos `Desvios`, `Extintores`, `Aderência` e `Desvios Mais Frequentes`) agora considera exclusivamente as abas ativas em `.CONFIG > SESMT`.
+  - Ocultados automaticamente cards de módulos desativados (como `Copa` e `Conservação`) e removidos placeholders fictícios (`18/2/1` extintores e setor `Copa` sintético).
+  - Adicionados novos KPIs interativos e barras de aderência para **Subestação**, **Geradores** e **Exames** (quando visíveis), com mapeamento automático de itens N/C dessas novas rotinas no ranking de desvios.
+
 ## [v5.0.88] - 04 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT — Subestação & Geradores) — Campos Responsável e Técnico no Final do Formulário
 - **Padronização de Rodapé (`WeeklyTechnicalChecklist.jsx` & `SesmtHistory.jsx`):**

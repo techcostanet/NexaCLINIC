@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.89',
+      date: '04/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT) — Limpeza de Botão Duplicado e Dashboard Dinâmico por Abas Visíveis',
+      description: 'Removido o botão duplicado de Relatórios do cabeçalho do módulo (mantendo apenas o botão Relatórios global do topo) e reestruturada a aba Dashboard do SESMT para calcular e exibir exclusivamente indicadores, gráficos e seções de abas visíveis no .CONFIG > SESMT — incluindo novos KPIs e barras de aderência para Subestação, Geradores e Exames.',
+      changes: [
+        { type: 'Cabeçalho Limpo', text: 'Removido botão duplicado de Relatórios em ModuleHeader do .SESMT, preservando o atalho único da barra superior.' },
+        { type: 'Dashboard Inteligente', text: 'Cards, gráficos e desvios exibem somente módulos ativos/visíveis (removendo Copa/Conservação quando oculta e dados fictícios) e adicionam KPIs de Subestação, Geradores e Exames.' }
+      ]
+    },
+    {
       version: 'v5.0.88',
       date: '04/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT — Subestação e Geradores) — Campos de Responsável e Técnico no Bloco Final',

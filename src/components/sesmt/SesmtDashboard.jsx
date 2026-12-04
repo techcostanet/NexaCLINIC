@@ -16,19 +16,16 @@ import {
   Flame,
   Droplet,
   Coffee,
-  FileText,
   Layers,
   Thermometer,
   AlertOctagon,
   UserCheck,
-  CheckCheck,
   Trash2,
-  ArrowRight,
   Stethoscope,
   Zap,
   Cpu
 } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import DailyEPIChecklist from './DailyEPIChecklist';
 import DailyCopaChecklist from './DailyCopaChecklist';
 import DailyWasteChecklist from './DailyWasteChecklist';
@@ -40,10 +37,14 @@ import SesmtEquipmentManager from './SesmtEquipmentManager';
 import SesmtReportsModal from './SesmtReportsModal';
 import OccupationalExamsTab, { computeEmployeesExamOverview, sanitizeEmployeesForExams } from '../common/OccupationalExamsTab';
 import ModuleHeader from '../common/ModuleHeader';
-import { DEFAULT_SESMT_TABS_CONFIG } from '../../data/sesmtConstants';
+import {
+  DEFAULT_SESMT_TABS_CONFIG,
+  SUBSTATION_CHECKLIST_SECTIONS,
+  GENERATOR_CHECKLIST_SECTIONS
+} from '../../data/sesmtConstants';
 
 const COLORS = ['#10b981', '#f59e0b', '#ef4444'];
-const CATEGORY_COLORS = ['#10b981', '#d97706', '#f97316', '#0284c7'];
+const CATEGORY_COLORS = ['#10b981', '#059669', '#d97706', '#f97316', '#0284c7', '#2563eb', '#ea580c'];
 
 const SECTOR_OPTIONS = [
   'TODOS',
@@ -245,8 +246,20 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
     return true;
   };
 
+  // Flags de visibilidade das abas configuradas no .CONFIG > SESMT
+  const showEquipTab = sesmtTabsConfig.equipamentos !== false;
+  const showEpiTab = sesmtTabsConfig.epi !== false;
+  const showWasteTab = sesmtTabsConfig.residuos !== false;
+  const showCopaTab = sesmtTabsConfig.copa !== false;
+  const showExtTab = sesmtTabsConfig.extintores !== false;
+  const showHydTab = sesmtTabsConfig.hidrantes !== false;
+  const showSubstationTab = sesmtTabsConfig.subestacao !== false;
+  const showGeneratorTab = sesmtTabsConfig.geradores !== false;
+  const showExamsTab = sesmtTabsConfig.exams !== false;
+
   // Checklists de EPI filtrados
   const filteredEpiData = useMemo(() => {
+    if (!showEpiTab) return [];
     return epiData.filter(item => {
       if (!isDateInPeriod(item.date)) return false;
       if (selectedSector !== 'TODOS') {
@@ -258,41 +271,61 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
       if (selectedShift !== 'TODOS' && item.shift !== selectedShift) return false;
       return true;
     });
-  }, [epiData, periodPreset, customStartDate, customEndDate, selectedSector, selectedShift]);
+  }, [showEpiTab, epiData, periodPreset, customStartDate, customEndDate, selectedSector, selectedShift]);
 
   // Checklists da Copa filtrados
   const filteredCopaData = useMemo(() => {
+    if (!showCopaTab) return [];
     return copaData.filter(item => {
       if (!isDateInPeriod(item.date)) return false;
       if (selectedShift !== 'TODOS' && item.shift !== selectedShift) return false;
       return true;
     });
-  }, [copaData, periodPreset, customStartDate, customEndDate, selectedShift]);
+  }, [showCopaTab, copaData, periodPreset, customStartDate, customEndDate, selectedShift]);
 
   // Inspeções de Extintores filtradas
   const filteredExtData = useMemo(() => {
+    if (!showExtTab) return [];
     return extinguisherData.filter(item => isDateInPeriod(item.date));
-  }, [extinguisherData, periodPreset, customStartDate, customEndDate]);
+  }, [showExtTab, extinguisherData, periodPreset, customStartDate, customEndDate]);
 
   // Inspeções de Hidrantes filtradas
   const filteredHydData = useMemo(() => {
+    if (!showHydTab) return [];
     return hydrantData.filter(item => isDateInPeriod(item.date));
-  }, [hydrantData, periodPreset, customStartDate, customEndDate]);
+  }, [showHydTab, hydrantData, periodPreset, customStartDate, customEndDate]);
 
-  // Dados combinados de checklist (EPI e Copa) conforme período e seletores
+  // Inspeções Semanais da Subestação filtradas
+  const filteredSubData = useMemo(() => {
+    if (!showSubstationTab) return [];
+    return substationData.filter(item => isDateInPeriod(item.date));
+  }, [showSubstationTab, substationData, periodPreset, customStartDate, customEndDate]);
+
+  // Manutenções Preventivas dos Geradores filtradas
+  const filteredGenData = useMemo(() => {
+    if (!showGeneratorTab) return [];
+    return generatorData.filter(item => isDateInPeriod(item.date));
+  }, [showGeneratorTab, generatorData, periodPreset, customStartDate, customEndDate]);
+
+  // Dados combinados de auditorias/checklists das abas visíveis conforme período e seletores
   const filteredChecklistData = useMemo(() => {
     return [
       ...filteredEpiData.map(item => ({ ...item, isCopa: false })),
-      ...(selectedSector === 'TODOS' || selectedSector === 'Copa' ? filteredCopaData.map(item => ({ ...item, isCopa: true, sector: 'Copa' })) : [])
+      ...(showCopaTab && (selectedSector === 'TODOS' || selectedSector === 'Copa')
+        ? filteredCopaData.map(item => ({ ...item, isCopa: true, sector: 'Copa' }))
+        : []),
+      ...(showSubstationTab ? filteredSubData.map(item => ({ ...item, sector: 'Subestação' })) : []),
+      ...(showGeneratorTab ? filteredGenData.map(item => ({ ...item, sector: 'Geradores' })) : [])
     ];
-  }, [filteredEpiData, filteredCopaData, selectedSector]);
+  }, [filteredEpiData, filteredCopaData, filteredSubData, filteredGenData, showCopaTab, showSubstationTab, showGeneratorTab, selectedSector]);
 
   // ==========================================
-  // CÁLCULO DOS 12 INDICADORES EXECUTIVOS DO SESMT
+  // CÁLCULO DOS INDICADORES EXECUTIVOS DO SESMT (APENAS ABAS VISÍVEIS)
   // ==========================================
 
   // Vistorias de Resíduos Infectantes filtradas
   const filteredWasteData = useMemo(() => {
+    if (!showWasteTab) return [];
     return wasteData.filter(item => {
       if (!isDateInPeriod(item.date)) return false;
       if (selectedSector !== 'TODOS') {
@@ -422,22 +455,38 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
 
   const complianceRate = epiTotalEval > 0 ? Math.round((epiConformEval / epiTotalEval) * 100) : 100;
 
-  // 2. Total Geral de Formulários e Inspeções
-  const totalInspectionsCount = filteredEpiData.length + filteredCopaData.length + filteredExtData.length + filteredHydData.length + filteredWasteData.length;
+  // Total Geral de Formulários e Inspeções (somente abas visíveis)
+  const visibleAuditLabels = [];
+  if (showEpiTab) visibleAuditLabels.push('EPI');
+  if (showWasteTab) visibleAuditLabels.push('Resíduos');
+  if (showCopaTab) visibleAuditLabels.push('Copa');
+  if (showExtTab) visibleAuditLabels.push('Extintores');
+  if (showHydTab) visibleAuditLabels.push('Hidrantes');
+  if (showSubstationTab) visibleAuditLabels.push('Subestação');
+  if (showGeneratorTab) visibleAuditLabels.push('Geradores');
 
-  // 3, 4, 5. Status de Validade dos Extintores (Monitoramento dinâmico do cadastro ativo)
+  const totalInspectionsCount =
+    filteredEpiData.length +
+    filteredCopaData.length +
+    filteredExtData.length +
+    filteredHydData.length +
+    filteredWasteData.length +
+    filteredSubData.length +
+    filteredGenData.length;
+
+  // Status de Validade dos Extintores (Monitoramento dinâmico real)
   let extValid = 0;
   let extExpiring = 0;
   let extExpired = 0;
-  
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const next60Days = new Date();
-  next60Days.setDate(today.getDate() + 60);
 
-  const activeExtinguishers = equipmentData.filter(item => (item.category || 'EXTINGUISHER') === 'EXTINGUISHER' && item.status === 'ATIVO');
+  if (showExtTab) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const next60Days = new Date();
+    next60Days.setDate(today.getDate() + 60);
 
-  if (activeExtinguishers.length > 0) {
+    const activeExtinguishers = equipmentData.filter(item => (item.category || 'EXTINGUISHER') === 'EXTINGUISHER' && item.status === 'ATIVO');
+
     activeExtinguishers.forEach(ext => {
       if (ext.validityDate) {
         const vDate = new Date(ext.validityDate + 'T00:00:00');
@@ -448,13 +497,9 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
         extValid++;
       }
     });
-  } else {
-    extValid = 18;
-    extExpiring = 2;
-    extExpired = 1;
   }
 
-  // 6. Taxa de Integridade Operacional de Hidrantes
+  // Taxa de Integridade Operacional de Hidrantes
   let hydItemsTot = 0;
   let hydItemsConf = 0;
   filteredHydData.forEach(h => {
@@ -462,76 +507,131 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
       Object.values(it.evaluations || {}).forEach(val => {
         if (val !== 'NA') hydItemsTot++;
         if (val === 'C') hydItemsConf++;
-        if (val === 'NC') totalDeviationsCount++;
+        if (val === 'NC') {
+          totalDeviationsCount++;
+          sectorNC['Hidrantes'] = (sectorNC['Hidrantes'] || 0) + 1;
+        }
       });
     });
   });
   const hydrantRate = hydItemsTot > 0 ? Math.round((hydItemsConf / hydItemsTot) * 100) : 100;
 
-  // 7. Conformidade Sanitária da Copa
+  // Conformidade Sanitária da Copa (apenas se aba visível)
   let copaTotalEval = 0;
   let copaConformEval = 0;
-  filteredCopaData.forEach(c => {
-    Object.entries(c.evaluations || {}).forEach(([k, ev]) => {
-      if (ev.status !== 'NA') copaTotalEval++;
-      if (ev.status === 'C') copaConformEval++;
-      if (ev.status === 'NC') {
-        totalDeviationsCount++;
-        sectorNC['Copa'] = (sectorNC['Copa'] || 0) + 1;
-        itemNCDict[k] = (itemNCDict[k] || 0) + 1;
-      }
+  if (showCopaTab) {
+    filteredCopaData.forEach(c => {
+      Object.entries(c.evaluations || {}).forEach(([k, ev]) => {
+        if (ev.status !== 'NA') copaTotalEval++;
+        if (ev.status === 'C') copaConformEval++;
+        if (ev.status === 'NC') {
+          totalDeviationsCount++;
+          sectorNC['Copa'] = (sectorNC['Copa'] || 0) + 1;
+          itemNCDict[k] = (itemNCDict[k] || 0) + 1;
+        }
+      });
     });
-  });
+  }
   const copaRate = copaTotalEval > 0 ? Math.round((copaConformEval / copaTotalEval) * 100) : 100;
 
-  // 8. Conservação e Armazenamento (Boas Práticas na Copa & Superfícies)
+  // Conservação e Armazenamento (apenas se Copa visível)
   let storageTot = 0;
   let storageConf = 0;
-  filteredCopaData.forEach(c => {
-    const ev = c.evaluations || {};
-    ['conservacao', 'bancadas_superficies', 'descarte'].forEach(key => {
-      if (ev[key]) {
-        storageTot++;
-        if (ev[key].status === 'C') storageConf++;
-      }
+  if (showCopaTab) {
+    filteredCopaData.forEach(c => {
+      const ev = c.evaluations || {};
+      ['conservacao', 'bancadas_superficies', 'descarte'].forEach(key => {
+        if (ev[key]) {
+          storageTot++;
+          if (ev[key].status === 'C') storageConf++;
+        }
+      });
     });
-  });
+  }
   const preservationRate = storageTot > 0 ? Math.round((storageConf / storageTot) * 100) : 100;
 
-  // 10. Aderência a EPIs Críticos de Barreira (Uso do EPI, Higienização e Adorno Zero - NR-32)
+  // Indicadores da Aba Subestação
+  let subTotalEval = 0;
+  let subConformEval = 0;
+  let subNcCount = 0;
+  if (showSubstationTab) {
+    filteredSubData.forEach(s => {
+      Object.entries(s.evaluations || {}).forEach(([k, ev]) => {
+        if (ev.status !== 'NA') subTotalEval++;
+        if (ev.status === 'C') subConformEval++;
+        if (ev.status === 'NC') {
+          subNcCount++;
+          totalDeviationsCount++;
+          sectorNC['Subestação'] = (sectorNC['Subestação'] || 0) + 1;
+          itemNCDict[k] = (itemNCDict[k] || 0) + 1;
+        }
+      });
+    });
+  }
+  const substationRate = subTotalEval > 0 ? Math.round((subConformEval / subTotalEval) * 100) : 100;
+
+  // Indicadores da Aba Geradores
+  let genTotalEval = 0;
+  let genConformEval = 0;
+  let genNcCount = 0;
+  if (showGeneratorTab) {
+    filteredGenData.forEach(g => {
+      Object.entries(g.evaluations || {}).forEach(([k, ev]) => {
+        if (ev.status !== 'NA') genTotalEval++;
+        if (ev.status === 'C') genConformEval++;
+        if (ev.status === 'NC') {
+          genNcCount++;
+          totalDeviationsCount++;
+          sectorNC['Geradores'] = (sectorNC['Geradores'] || 0) + 1;
+          itemNCDict[k] = (itemNCDict[k] || 0) + 1;
+        }
+      });
+    });
+  }
+  const generatorRate = genTotalEval > 0 ? Math.round((genConformEval / genTotalEval) * 100) : 100;
+
+  // Soma N/C de Resíduos no contador total quando aba visível
+  if (showWasteTab && wasteNotConform > 0) {
+    totalDeviationsCount += wasteNotConform;
+    filteredWasteData.filter(i => i.status === 'NAO_CONFORME').forEach(w => {
+      const sec = w.sector || 'Resíduos';
+      sectorNC[sec] = (sectorNC[sec] || 0) + 1;
+    });
+  }
+
+  // Aderência a EPIs Críticos de Barreira (NR-32)
   let critTot = 0;
   let critConf = 0;
-  filteredEpiData.forEach(i => {
-    const ev = i.evaluations || {};
-    ['uso_epi', 'higienizacao', 'ausencia_adornos'].forEach(key => {
-      if (ev[key]) {
-        critTot++;
-        if (ev[key].status === 'C') critConf++;
-      }
+  if (showEpiTab) {
+    filteredEpiData.forEach(i => {
+      const ev = i.evaluations || {};
+      ['uso_epi', 'higienizacao', 'ausencia_adornos'].forEach(key => {
+        if (ev[key]) {
+          critTot++;
+          if (ev[key].status === 'C') critConf++;
+        }
+      });
     });
-  });
+  }
   const criticalEpiRate = critTot > 0 ? Math.round((critConf / critTot) * 100) : 100;
 
-  // 11. Total de Ativos de Segurança Cadastrados
-  const totalEquipmentsCount = equipmentData.length || 27;
+  // Total de Ativos de Segurança Cadastrados
+  const totalEquipmentsCount = equipmentData.length;
 
-  // 12. Setores Auditados no Período
-  const monitoredSectorsSet = new Set(filteredChecklistData.map(i => i.sector || 'Geral'));
+  // Setores Auditados no Período (todas as abas visíveis)
+  const monitoredSectorsSet = new Set([
+    ...filteredChecklistData.map(i => i.sector || 'Geral'),
+    ...filteredWasteData.map(i => i.sector || 'Resíduos')
+  ]);
   const monitoredSectorsCount = monitoredSectorsSet.size;
 
-  // Gráfico: Inconformidades por Setor
+  // Gráfico: Inconformidades por Setor (somente desvios reais das abas visíveis)
   const sectorData = Object.keys(sectorNC).map(sector => ({
     name: sector,
     'Não Conforme': sectorNC[sector]
   })).sort((a, b) => b['Não Conforme'] - a['Não Conforme']);
 
-  const displaySectorData = sectorData.length > 0 ? sectorData : (
-    filteredChecklistData.length > 0 ? [] : [
-      { name: 'Bloco Cirúrgico', 'Não Conforme': 0 },
-      { name: 'Salão Hemodiálise 1', 'Não Conforme': 0 },
-      { name: 'Copa', 'Não Conforme': 0 }
-    ]
-  );
+  const displaySectorData = sectorData;
 
   // Gráfico Pizza: Status de Validade dos Extintores
   const pieData = [
@@ -540,15 +640,18 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
     { name: 'Vencidos', value: extExpired }
   ];
 
-  // Gráfico Barras: Conformidade por Categoria
+  // Gráfico Barras: Conformidade por Categoria (somente abas visíveis)
   const categoryBarData = [
-    { name: 'EPI', taxa: complianceRate },
-    { name: 'Copa', taxa: copaRate },
-    { name: 'Extintores', taxa: extExpired === 0 ? 100 : Math.round((extValid / (extValid + extExpiring + extExpired || 1)) * 100) },
-    { name: 'Hidrantes', taxa: hydrantRate }
+    ...(showEpiTab ? [{ name: 'EPI', taxa: complianceRate }] : []),
+    ...(showWasteTab ? [{ name: 'Resíduos', taxa: Math.round(wasteComplianceRate) }] : []),
+    ...(showCopaTab ? [{ name: 'Copa', taxa: copaRate }] : []),
+    ...(showExtTab ? [{ name: 'Extintores', taxa: extExpired === 0 ? 100 : Math.round((extValid / (extValid + extExpiring + extExpired || 1)) * 100) }] : []),
+    ...(showHydTab ? [{ name: 'Hidrantes', taxa: hydrantRate }] : []),
+    ...(showSubstationTab ? [{ name: 'Subestação', taxa: substationRate }] : []),
+    ...(showGeneratorTab ? [{ name: 'Geradores', taxa: generatorRate }] : [])
   ];
 
-  // Top 5 Desvios Mais Frequentes
+  // Top 5 Desvios Mais Frequentes (incluindo itens técnicos de Subestação e Geradores)
   const itemLabelsMap = {
     uso_epi: 'Uso inadequado de EPI',
     higienizacao: 'Higienização das mãos',
@@ -560,7 +663,11 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
     bancadas_superficies: 'Bancadas desorganizadas',
     produtos_quimicos: 'Identificação química',
     fds_quimicos: 'FDS química ausente',
-    condicoes_unhas: 'Unhas inadequadas'
+    condicoes_unhas: 'Unhas inadequadas',
+    ...Object.fromEntries([
+      ...SUBSTATION_CHECKLIST_SECTIONS.flatMap(s => s.items.map(it => [it.id, it.label])),
+      ...GENERATOR_CHECKLIST_SECTIONS.flatMap(s => s.items.map(it => [it.id, it.label]))
+    ])
   };
 
   const topDeviations = Object.entries(itemNCDict)
@@ -579,17 +686,6 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
         icon={Shield}
         gradient="linear-gradient(135deg, #0891b2, #0e7490)"
         dotColor="#0891b2"
-        actions={
-          <button
-            type="button"
-            onClick={() => setShowReportsModal(true)}
-            style={styles.headerReportsBtn}
-            title="Abrir Central de Relatórios do SESMT"
-          >
-            <FileText size={16} color="#0891b2" />
-            <span>Relatórios</span>
-          </button>
-        }
       />
 
       {/* Navegação por Abas (controlada dinamicamente via Config -> SESMT) */}
@@ -817,90 +913,137 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
             </div>
           </div>
 
-          {/* Grid com 12 Cards e Indicadores Executivos do SESMT */}
+          {/* Grid Dinâmico de Indicadores Executivos do SESMT (apenas abas visíveis) */}
           <div style={styles.kpiGrid}>
-            {/* Card 1: Conformidade EPI */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #10b981'}}>
-              <div style={styles.kpiHeader}>
-                <span style={styles.kpiLabel}>Conformidade</span>
-                <ShieldCheck size={18} color="#10b981" />
+            {/* Conformidade EPI */}
+            {showEpiTab && (
+              <div onClick={() => setActiveTab('epi')} style={{ ...styles.kpiCard, borderLeft: '4px solid #10b981', cursor: 'pointer' }}>
+                <div style={styles.kpiHeader}>
+                  <span style={styles.kpiLabel}>EPI</span>
+                  <ShieldCheck size={18} color="#10b981" />
+                </div>
+                <div style={styles.kpiValue}>{complianceRate}%</div>
+                <span style={styles.kpiSub}>Conformidade no período</span>
               </div>
-              <div style={styles.kpiValue}>{complianceRate}%</div>
-              <span style={styles.kpiSub}>Checklists de EPI no período</span>
-            </div>
-            
-            {/* Card 2: Total de Inspeções */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #0891b2'}}>
+            )}
+
+            {/* Total de Inspeções */}
+            <div style={{ ...styles.kpiCard, borderLeft: '4px solid #0891b2' }}>
               <div style={styles.kpiHeader}>
                 <span style={styles.kpiLabel}>Inspeções</span>
                 <Activity size={18} color="#0891b2" />
               </div>
               <div style={styles.kpiValue}>{totalInspectionsCount}</div>
-              <span style={styles.kpiSub}>EPI, Copa, Extintores e Hidrantes</span>
+              <span style={styles.kpiSub}>{visibleAuditLabels.join(', ') || 'Sem módulos ativos'}</span>
             </div>
 
-            {/* Card 3: Extintores Regulares */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #10b981'}}>
-              <div style={styles.kpiHeader}>
-                <span style={styles.kpiLabel}>Extintores</span>
-                <Flame size={18} color="#10b981" />
+            {/* Subestação */}
+            {showSubstationTab && (
+              <div onClick={() => setActiveTab('subestacao')} style={{ ...styles.kpiCard, borderLeft: '4px solid #0284c7', cursor: 'pointer' }}>
+                <div style={styles.kpiHeader}>
+                  <span style={styles.kpiLabel}>Subestação</span>
+                  <Zap size={18} color="#0284c7" />
+                </div>
+                <div style={styles.kpiValue}>{substationRate}%</div>
+                <span style={styles.kpiSub}>{filteredSubData.length} vistoria(s) • {subNcCount} N/C</span>
               </div>
-              <div style={{ ...styles.kpiValue, color: '#10b981' }}>{extValid}</div>
-              <span style={styles.kpiSub}>Cargas 100% regulares</span>
-            </div>
+            )}
 
-            {/* Card 4: Extintores a Vencer */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #f59e0b'}}>
-              <div style={styles.kpiHeader}>
-                <span style={styles.kpiLabel}>A Vencer</span>
-                <AlertTriangle size={18} color="#f59e0b" />
+            {/* Geradores */}
+            {showGeneratorTab && (
+              <div onClick={() => setActiveTab('geradores')} style={{ ...styles.kpiCard, borderLeft: '4px solid #ea580c', cursor: 'pointer' }}>
+                <div style={styles.kpiHeader}>
+                  <span style={styles.kpiLabel}>Geradores</span>
+                  <Cpu size={18} color="#ea580c" />
+                </div>
+                <div style={styles.kpiValue}>{generatorRate}%</div>
+                <span style={styles.kpiSub}>{filteredGenData.length} manutenção(ões) • {genNcCount} N/C</span>
               </div>
-              <div style={{ ...styles.kpiValue, color: '#f59e0b' }}>{extExpiring}</div>
-              <span style={styles.kpiSub}>Expiração em até 60 dias</span>
-            </div>
+            )}
 
-            {/* Card 5: Extintores Vencidos */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #ef4444'}}>
-              <div style={styles.kpiHeader}>
-                <span style={styles.kpiLabel}>Vencidos</span>
-                <ShieldAlert size={18} color="#ef4444" />
+            {/* Extintores */}
+            {showExtTab && (
+              <>
+                <div onClick={() => setActiveTab('extintores')} style={{ ...styles.kpiCard, borderLeft: '4px solid #10b981', cursor: 'pointer' }}>
+                  <div style={styles.kpiHeader}>
+                    <span style={styles.kpiLabel}>Extintores</span>
+                    <Flame size={18} color="#10b981" />
+                  </div>
+                  <div style={{ ...styles.kpiValue, color: '#10b981' }}>{extValid}</div>
+                  <span style={styles.kpiSub}>Cargas regulares</span>
+                </div>
+
+                <div onClick={() => setActiveTab('equipamentos')} style={{ ...styles.kpiCard, borderLeft: '4px solid #f59e0b', cursor: 'pointer' }}>
+                  <div style={styles.kpiHeader}>
+                    <span style={styles.kpiLabel}>Vencendo</span>
+                    <AlertTriangle size={18} color="#f59e0b" />
+                  </div>
+                  <div style={{ ...styles.kpiValue, color: '#f59e0b' }}>{extExpiring}</div>
+                  <span style={styles.kpiSub}>Extintores em até 60 dias</span>
+                </div>
+
+                <div onClick={() => setActiveTab('equipamentos')} style={{ ...styles.kpiCard, borderLeft: '4px solid #ef4444', cursor: 'pointer' }}>
+                  <div style={styles.kpiHeader}>
+                    <span style={styles.kpiLabel}>Vencidos</span>
+                    <ShieldAlert size={18} color="#ef4444" />
+                  </div>
+                  <div style={{ ...styles.kpiValue, color: '#ef4444' }}>{extExpired}</div>
+                  <span style={styles.kpiSub}>Extintores com recarga pendente</span>
+                </div>
+              </>
+            )}
+
+            {/* Hidrantes */}
+            {showHydTab && (
+              <div onClick={() => setActiveTab('hidrantes')} style={{ ...styles.kpiCard, borderLeft: '4px solid #0284c7', cursor: 'pointer' }}>
+                <div style={styles.kpiHeader}>
+                  <span style={styles.kpiLabel}>Hidrantes</span>
+                  <Droplet size={18} color="#0284c7" />
+                </div>
+                <div style={styles.kpiValue}>{hydrantRate}%</div>
+                <span style={styles.kpiSub}>Abrigos, mangueiras e válvulas</span>
               </div>
-              <div style={{ ...styles.kpiValue, color: '#ef4444' }}>{extExpired}</div>
-              <span style={styles.kpiSub}>Exigem recarga imediata</span>
-            </div>
+            )}
 
-            {/* Card 6: Integridade de Hidrantes */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #0284c7'}}>
-              <div style={styles.kpiHeader}>
-                <span style={styles.kpiLabel}>Hidrantes</span>
-                <Droplet size={18} color="#0284c7" />
+            {/* Copa & Conservação (exibidos apenas quando Copa está visível) */}
+            {showCopaTab && (
+              <>
+                <div onClick={() => setActiveTab('copa')} style={{ ...styles.kpiCard, borderLeft: '4px solid #d97706', cursor: 'pointer' }}>
+                  <div style={styles.kpiHeader}>
+                    <span style={styles.kpiLabel}>Copa</span>
+                    <Coffee size={18} color="#d97706" />
+                  </div>
+                  <div style={styles.kpiValue}>{copaRate}%</div>
+                  <span style={styles.kpiSub}>Boas práticas sanitárias</span>
+                </div>
+
+                <div onClick={() => setActiveTab('copa')} style={{ ...styles.kpiCard, borderLeft: '4px solid #6366f1', cursor: 'pointer' }}>
+                  <div style={styles.kpiHeader}>
+                    <span style={styles.kpiLabel}>Conservação</span>
+                    <Thermometer size={18} color="#6366f1" />
+                  </div>
+                  <div style={styles.kpiValue}>{preservationRate}%</div>
+                  <span style={styles.kpiSub}>Armazenamento e temperatura</span>
+                </div>
+              </>
+            )}
+
+            {/* Exames Ocupacionais ASO (exibido apenas quando Exames está visível) */}
+            {showExamsTab && (
+              <div onClick={() => setActiveTab('exams')} style={{ ...styles.kpiCard, borderLeft: '4px solid #0d9488', cursor: 'pointer' }}>
+                <div style={styles.kpiHeader}>
+                  <span style={styles.kpiLabel}>Exames</span>
+                  <Stethoscope size={18} color="#0d9488" />
+                </div>
+                <div style={{ ...styles.kpiValue, color: examAlertMetrics.expired > 0 ? '#dc2626' : '#0f172a' }}>
+                  {examAlertMetrics.totalPendingOrAlert}
+                </div>
+                <span style={styles.kpiSub}>{examAlertMetrics.expired} vencidos • {examAlertMetrics.expiring} a vencer</span>
               </div>
-              <div style={styles.kpiValue}>{hydrantRate}%</div>
-              <span style={styles.kpiSub}>Abrigos, mangueiras e válvulas</span>
-            </div>
+            )}
 
-            {/* Card 7: Conformidade Copa */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #d97706'}}>
-              <div style={styles.kpiHeader}>
-                <span style={styles.kpiLabel}>Copa</span>
-                <Coffee size={18} color="#d97706" />
-              </div>
-              <div style={styles.kpiValue}>{copaRate}%</div>
-              <span style={styles.kpiSub}>Boas práticas sanitárias</span>
-            </div>
-
-            {/* Card 8: Conservação & Temperatura */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #6366f1'}}>
-              <div style={styles.kpiHeader}>
-                <span style={styles.kpiLabel}>Conservação</span>
-                <Thermometer size={18} color="#6366f1" />
-              </div>
-              <div style={styles.kpiValue}>{preservationRate}%</div>
-              <span style={styles.kpiSub}>Armazenamento e temperatura</span>
-            </div>
-
-            {/* Card 9: Total de Desvios */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #dc2626'}}>
+            {/* Total de Desvios */}
+            <div style={{ ...styles.kpiCard, borderLeft: '4px solid #dc2626' }}>
               <div style={styles.kpiHeader}>
                 <span style={styles.kpiLabel}>Desvios</span>
                 <AlertOctagon size={18} color="#dc2626" />
@@ -908,43 +1051,48 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
               <div style={{ ...styles.kpiValue, color: totalDeviationsCount > 0 ? '#dc2626' : '#10b981' }}>
                 {totalDeviationsCount}
               </div>
-              <span style={styles.kpiSub}>Itens não conformes no período</span>
+              <span style={styles.kpiSub}>Não conformidades no período</span>
             </div>
 
-            {/* Card 10: Adesão EPI Crítico */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #8b5cf6'}}>
-              <div style={styles.kpiHeader}>
-                <span style={styles.kpiLabel}>EPI Crítico</span>
-                <UserCheck size={18} color="#8b5cf6" />
+            {/* Adesão EPI Crítico (apenas se EPI visível) */}
+            {showEpiTab && (
+              <div onClick={() => setActiveTab('epi')} style={{ ...styles.kpiCard, borderLeft: '4px solid #8b5cf6', cursor: 'pointer' }}>
+                <div style={styles.kpiHeader}>
+                  <span style={styles.kpiLabel}>Barreira</span>
+                  <UserCheck size={18} color="#8b5cf6" />
+                </div>
+                <div style={styles.kpiValue}>{criticalEpiRate}%</div>
+                <span style={styles.kpiSub}>Máscara, higiene e adorno zero</span>
               </div>
-              <div style={styles.kpiValue}>{criticalEpiRate}%</div>
-              <span style={styles.kpiSub}>Máscara, óculos e adorno zero</span>
-            </div>
+            )}
 
-            {/* Card 11: Total de Ativos */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #475569'}}>
-              <div style={styles.kpiHeader}>
-                <span style={styles.kpiLabel}>Inventário</span>
-                <Layers size={18} color="#475569" />
+            {/* Total de Ativos (apenas se Equipamentos visível) */}
+            {showEquipTab && (
+              <div onClick={() => setActiveTab('equipamentos')} style={{ ...styles.kpiCard, borderLeft: '4px solid #475569', cursor: 'pointer' }}>
+                <div style={styles.kpiHeader}>
+                  <span style={styles.kpiLabel}>Inventário</span>
+                  <Layers size={18} color="#475569" />
+                </div>
+                <div style={styles.kpiValue}>{totalEquipmentsCount}</div>
+                <span style={styles.kpiSub}>Equipamentos cadastrados</span>
               </div>
-              <div style={styles.kpiValue}>{totalEquipmentsCount}</div>
-              <span style={styles.kpiSub}>Equipamentos de segurança</span>
-            </div>
+            )}
 
-            {/* Card 12: Setores Monitorados */}
-            <div style={{...styles.kpiCard, borderLeft: '4px solid #0d9488'}}>
+            {/* Setores Monitorados */}
+            <div style={{ ...styles.kpiCard, borderLeft: '4px solid #0d9488' }}>
               <div style={styles.kpiHeader}>
                 <span style={styles.kpiLabel}>Setores</span>
                 <Building2 size={18} color="#0d9488" />
               </div>
               <div style={styles.kpiValue}>{monitoredSectorsCount}</div>
-              <span style={styles.kpiSub}>Com inspeções ativas no período</span>
+              <span style={styles.kpiSub}>Locais auditados no período</span>
             </div>
           </div>
 
           {/* ==================================================== */}
           {/* SEÇÃO EXECUTIVA: DESCARTE DE RESÍDUOS INFECTANTES (PDF) */}
           {/* ==================================================== */}
+          {showWasteTab && (
           <div style={styles.wasteSectionCard}>
             <div style={styles.wasteSectionHeader}>
               <div>
@@ -1100,16 +1248,17 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
               </div>
             </div>
           </div>
+          )}
 
           {/* Seção de Gráficos e Análise de Risco */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.25rem', marginBottom: '1.25rem' }}>
             {/* Gráfico 1: Inconformidades por Setor */}
             <div style={styles.kpiCard}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>Desvios por Setor</h3>
-                <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '500' }}>({filteredChecklistData.length} inspeções)</span>
+                <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>Desvios</h3>
+                <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '500' }}>({totalInspectionsCount} registros)</span>
               </div>
-              {filteredChecklistData.length === 0 ? (
+              {totalInspectionsCount === 0 ? (
                 <div style={styles.emptyChartBox}>
                   <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.85rem' }}>Nenhum checklist registrado no período selecionado.</p>
                 </div>
@@ -1134,62 +1283,74 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
               )}
             </div>
 
-            {/* Gráfico 2: Status de Validade dos Extintores */}
-            <div style={styles.kpiCard}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>Validade dos Extintores</h3>
-                <button 
-                  onClick={() => setActiveTab('equipamentos')} 
-                  style={{ background: 'none', border: 'none', color: '#0891b2', fontSize: '0.75rem', fontWeight: '700', cursor: 'pointer' }}
-                >
-                  Gerenciar →
-                </button>
-              </div>
-              <div style={{ height: '280px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={pieData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={55}
-                      outerRadius={75}
-                      paddingAngle={5}
-                      dataKey="value"
-                      label={({name, percent}) => `${name} ${(percent * 100).toFixed(0)}%`}
+            {/* Gráfico 2: Status de Validade dos Extintores (somente se Extintores visível) */}
+            {showExtTab && (
+              <div style={styles.kpiCard}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                  <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>Extintores</h3>
+                  {showEquipTab && (
+                    <button 
+                      onClick={() => setActiveTab('equipamentos')} 
+                      style={{ background: 'none', border: 'none', color: '#0891b2', fontSize: '0.75rem', fontWeight: '700', cursor: 'pointer' }}
                     >
-                      {pieData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
+                      Gerenciar →
+                    </button>
+                  )}
+                </div>
+                {extValid + extExpiring + extExpired === 0 ? (
+                  <div style={styles.emptyChartBox}>
+                    <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.85rem' }}>Nenhum extintor cadastrado.</p>
+                  </div>
+                ) : (
+                  <div style={{ height: '280px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={pieData}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={55}
+                          outerRadius={75}
+                          paddingAngle={5}
+                          dataKey="value"
+                          label={({name, percent}) => `${name} ${(percent * 100).toFixed(0)}%`}
+                        >
+                          {pieData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
               </div>
-            </div>
+            )}
 
-            {/* Gráfico 3: Conformidade por Categoria */}
-            <div style={styles.kpiCard}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>Aderência por Categoria</h3>
-                <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '500' }}>Meta: ≥ 95%</span>
+            {/* Gráfico 3: Conformidade por Categoria (apenas abas visíveis) */}
+            {categoryBarData.length > 0 && (
+              <div style={styles.kpiCard}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                  <h3 style={{ fontSize: '0.95rem', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>Aderência</h3>
+                  <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '500' }}>Meta: ≥ 95%</span>
+                </div>
+                <div style={{ height: '280px' }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={categoryBarData} margin={{ top: 10, right: 20, left: -10, bottom: 5 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                      <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                      <Tooltip formatter={(val) => [`${val}%`, 'Aderência']} />
+                      <Bar dataKey="taxa" radius={[4, 4, 0, 0]}>
+                        {categoryBarData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={CATEGORY_COLORS[index % CATEGORY_COLORS.length]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
-              <div style={{ height: '280px' }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={categoryBarData} margin={{ top: 10, right: 20, left: -10, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                    <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
-                    <Tooltip formatter={(val) => [`${val}%`, 'Aderência']} />
-                    <Bar dataKey="taxa" radius={[4, 4, 0, 0]}>
-                      {categoryBarData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={CATEGORY_COLORS[index % CATEGORY_COLORS.length]} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
+            )}
 
             {/* Widget 4: Top 5 Desvios Mais Frequentes */}
             <div style={styles.kpiCard}>
@@ -1302,21 +1463,6 @@ const styles = {
     flexDirection: 'column',
     gap: '1.25rem',
     fontFamily: 'Inter, system-ui, sans-serif'
-  },
-  headerReportsBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.45rem',
-    padding: '0.48rem 0.95rem',
-    borderRadius: '8px',
-    backgroundColor: '#ecfeff',
-    color: '#0891b2',
-    border: '1px solid #a5f3fc',
-    fontSize: '0.85rem',
-    fontWeight: '700',
-    cursor: 'pointer',
-    transition: 'all 0.15s',
-    boxShadow: '0 1px 2px rgba(8,145,178,0.06)'
   },
   tabContainer: {
     display: 'flex',
