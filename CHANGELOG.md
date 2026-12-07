@@ -1,3 +1,10 @@
+## [v5.0.92] - 07 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE — Contas a Pagar) — Busca de Fornecedor por CNPJ
+- **Campo `CNPJ` com Busca Automática (`FinancePanel.jsx`):**
+  - Adicionado o campo **CNPJ** com máscara automática (`00.000.000/0000-00`), lista de autocomplete e botão **Buscar** no formulário de lançamento/edição da aba `Pagar`.
+  - Ao digitar os 14 dígitos ou clicar em **Buscar**, o sistema localiza o fornecedor primeiro na base cadastrada da clínica (`suppliersList`) e, caso não exista localmente, consulta automaticamente a Receita Federal via BrasilAPI preenchendo a razão social no campo **Fornecedor**.
+  - Preenchimento bidirecional: ao selecionar um fornecedor pelo nome, o CNPJ cadastrado também é preenchido automaticamente.
+
 ## [v5.0.91] - 07 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT — Subestação & Geradores) — Notificação Automática por E-mail em Não Conformidades
 - **Envio de E-mail de Alerta (`sesmtService.js`, `sesmtConstants.js` & `WeeklyTechnicalChecklist.jsx`):**

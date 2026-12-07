@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.92',
+      date: '07/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE — Aba Pagar) — Busca de Fornecedor por CNPJ',
+      description: 'Incluído o campo CNPJ com máscara automática e botão Buscar no formulário de novo lançamento e edição do Contas a Pagar, consultando o cadastro local de fornecedores e a Receita Federal (BrasilAPI) para preencher automaticamente o nome do fornecedor.',
+      changes: [
+        { type: 'Busca por CNPJ', text: 'Campo CNPJ com autocomplete dos fornecedores cadastrados e consulta automática ao completar 14 dígitos.' },
+        { type: 'Integração Receita', text: 'Fallback via BrasilAPI preenchendo a razão social mesmo para fornecedores ainda não cadastrados.' }
+      ]
+    },
+    {
       version: 'v5.0.91',
       date: '07/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT — Subestação & Geradores) — Alerta por E-mail em Não Conformidades',

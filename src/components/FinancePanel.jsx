@@ -373,6 +373,8 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
   const [previewBoletoItem, setPreviewBoletoItem] = useState(null);
   const [copiedToast, setCopiedToast] = useState('');
   const [manualBoletoLoading, setManualBoletoLoading] = useState(false);
+  const [payableCnpjSearching, setPayableCnpjSearching] = useState(false);
+  const [payableCnpjStatus, setPayableCnpjStatus] = useState(null);
 
   const [newPayable, setNewPayable] = useState({
     supplier: '',
@@ -1088,6 +1090,96 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     }
   };
 
+  const formatCnpjMask = (val) => {
+    const digits = String(val || '').replace(/\D/g, '').slice(0, 14);
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 5) return `${digits.slice(0, 2)}.${digits.slice(2)}`;
+    if (digits.length <= 8) return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5)}`;
+    if (digits.length <= 12) return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8)}`;
+    return `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`;
+  };
+
+  const findSupplierByCnpj = (rawCnpj) => {
+    const targetDigits = String(rawCnpj || '').replace(/\D/g, '');
+    if (!targetDigits) return null;
+    const matchFn = (s) => String(s?.cnpj || '').replace(/\D/g, '') === targetDigits;
+    return currentSuppliersList.find(matchFn) || suppliersList.find(matchFn) || null;
+  };
+
+  const findSupplierByName = (rawName) => {
+    const clean = String(rawName || '').trim().toLowerCase();
+    if (!clean) return null;
+    const matchFn = (s) =>
+      String(s?.name || '').trim().toLowerCase() === clean ||
+      String(s?.fantasia || '').trim().toLowerCase() === clean;
+    return currentSuppliersList.find(matchFn) || suppliersList.find(matchFn) || null;
+  };
+
+  const applyPayablePatch = (patch) => {
+    if (editingPayable) {
+      setEditingPayable(prev => ({ ...prev, ...patch }));
+    } else {
+      setNewPayable(prev => ({ ...prev, ...patch }));
+    }
+  };
+
+  const handlePayableCnpjLookup = async (rawCnpj, forceExternal = false) => {
+    const digits = String(rawCnpj || '').replace(/\D/g, '');
+    if (!digits) {
+      setPayableCnpjStatus({ type: 'error', text: 'Digite o CNPJ para buscar.' });
+      return;
+    }
+
+    const localMatch = findSupplierByCnpj(digits);
+    if (localMatch) {
+      applyPayablePatch({
+        cnpj: formatCnpjMask(localMatch.cnpj || digits),
+        supplier: localMatch.name || localMatch.fantasia || ''
+      });
+      setPayableCnpjStatus({
+        type: 'success',
+        text: `Fornecedor cadastrado: ${localMatch.name}${localMatch.city ? ' (' + localMatch.city + ')' : ''}`
+      });
+      return;
+    }
+
+    if (digits.length < 14) {
+      if (forceExternal) {
+        setPayableCnpjStatus({ type: 'error', text: 'Informe os 14 dígitos do CNPJ.' });
+      }
+      return;
+    }
+
+    setPayableCnpjSearching(true);
+    setPayableCnpjStatus(null);
+    try {
+      const resp = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
+      if (!resp.ok) {
+        setPayableCnpjStatus({ type: 'error', text: 'CNPJ não encontrado.' });
+        return;
+      }
+      const data = await resp.json();
+      const supName = (data?.razao_social || data?.nome_fantasia || '').trim();
+      if (supName) {
+        applyPayablePatch({
+          cnpj: formatCnpjMask(digits),
+          supplier: supName
+        });
+        const loc = [data?.municipio, data?.uf].filter(Boolean).join('/');
+        setPayableCnpjStatus({
+          type: 'success',
+          text: `Receita Federal: ${supName}${loc ? ' (' + loc + ')' : ''}`
+        });
+      } else {
+        setPayableCnpjStatus({ type: 'error', text: 'CNPJ não encontrado.' });
+      }
+    } catch {
+      setPayableCnpjStatus({ type: 'info', text: 'Não encontrado na base local.' });
+    } finally {
+      setPayableCnpjSearching(false);
+    }
+  };
+
   // Save Payable (Create or Edit)
   const handleSavePayable = async (e) => {
     e.preventDefault();
@@ -1107,6 +1199,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
       });
       setShowAddPayable(false);
       setEditingPayable(null);
+      setPayableCnpjStatus(null);
       setNewPayable({
         supplier: '',
         cnpj: '',
@@ -2739,6 +2832,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                   type="button"
                   onClick={() => {
                     setEditingPayable(null);
+                    setPayableCnpjStatus(null);
                     setShowAddPayable(!showAddPayable);
                   }} 
                   style={styles.btnPrimary}
@@ -2940,6 +3034,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                   onClick={() => {
                     setShowAddPayable(false);
                     setEditingPayable(null);
+                    setPayableCnpjStatus(null);
                   }} 
                   style={{ border: 'none', background: 'none', cursor: 'pointer' }}
                 >
@@ -2949,22 +3044,89 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
 
               <div style={styles.formGrid}>
                 <div style={styles.inputGroup}>
+                  <label style={styles.label}>CNPJ</label>
+                  <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      list="suppliers-cnpj-datalist"
+                      value={editingPayable ? (editingPayable.cnpj || '') : (newPayable.cnpj || '')}
+                      onChange={e => {
+                        const masked = formatCnpjMask(e.target.value);
+                        const digits = masked.replace(/\D/g, '');
+                        setPayableCnpjStatus(null);
+                        applyPayablePatch({ cnpj: masked });
+                        if (digits.length === 14) {
+                          handlePayableCnpjLookup(masked, false);
+                        }
+                      }}
+                      placeholder="00.000.000/0000-00"
+                      maxLength={18}
+                      style={{ ...styles.input, flex: 1 }}
+                    />
+                    <button
+                      type="button"
+                      disabled={payableCnpjSearching}
+                      onClick={() => handlePayableCnpjLookup(editingPayable ? editingPayable.cnpj : newPayable.cnpj, true)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                        padding: '0.52rem 0.75rem',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        backgroundColor: '#f8fafc',
+                        color: '#334155',
+                        fontSize: '0.8rem',
+                        fontWeight: '600',
+                        cursor: payableCnpjSearching ? 'wait' : 'pointer',
+                        whiteSpace: 'nowrap'
+                      }}
+                      title="Procurar fornecedor pelo CNPJ"
+                    >
+                      <Search size={14} />
+                      <span>{payableCnpjSearching ? '...' : 'Buscar'}</span>
+                    </button>
+                  </div>
+                  <datalist id="suppliers-cnpj-datalist">
+                    {suppliersList
+                      .filter(s => s.cnpj)
+                      .map((s, idx) => (
+                        <option key={s.id || idx} value={formatCnpjMask(s.cnpj)}>
+                          {s.name}
+                        </option>
+                      ))}
+                  </datalist>
+                  {payableCnpjStatus && (
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: '600',
+                      color: payableCnpjStatus.type === 'success' ? '#059669' : payableCnpjStatus.type === 'error' ? '#dc2626' : '#64748b'
+                    }}>
+                      {payableCnpjStatus.text}
+                    </span>
+                  )}
+                </div>
+                <div style={styles.inputGroup}>
                   <label style={styles.label}>Fornecedor</label>
                   <input 
                     type="text" 
                     list="suppliers-payable-datalist"
                     value={editingPayable ? editingPayable.supplier : newPayable.supplier} 
                     onChange={e => {
-                      if (editingPayable) setEditingPayable({ ...editingPayable, supplier: e.target.value });
-                      else setNewPayable({ ...newPayable, supplier: e.target.value });
+                      const val = e.target.value;
+                      const matched = findSupplierByName(val);
+                      const patch = matched?.cnpj
+                        ? { supplier: val, cnpj: formatCnpjMask(matched.cnpj) }
+                        : { supplier: val };
+                      applyPayablePatch(patch);
                     }} 
                     placeholder="Nome do fornecedor"
                     style={styles.input} 
                     required 
                   />
                   <datalist id="suppliers-payable-datalist">
-                    {currentSuppliersList.map(s => (
-                      <option key={s.id} value={s.name}>
+                    {suppliersList.map((s, idx) => (
+                      <option key={s.id || idx} value={s.name}>
                         {s.cnpj ? `${s.cnpj}${s.city ? ' - ' + s.city : ''}` : (s.fantasia || '')}
                       </option>
                     ))}
@@ -3162,6 +3324,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                   onClick={() => {
                     setShowAddPayable(false);
                     setEditingPayable(null);
+                    setPayableCnpjStatus(null);
                   }} 
                   style={styles.btnSecondary}
                 >

@@ -134,7 +134,7 @@ export const MODULE_GUIDES = {
         title: 'Como Lançar uma Conta a Pagar',
         steps: [
           'Acesse a aba "Contas a Pagar" e clique no botão "+ Despesa".',
-          'Preencha o Fornecedor, CNPJ, Categoria (ex: MatMed, Medicamentos), Centro de Custo, Valor e a Filial (Betim ou Taguatinga).',
+          'Informe o CNPJ (com busca automática no cadastro de fornecedores da clínica e na Receita Federal via BrasilAPI) ou digite diretamente o Fornecedor, selecionando Categoria, Centro de Custo, Valor e Filial.',
           'Defina a Data de Vencimento e anexe o comprovante ou Nota Fiscal se houver.',
           'Clique em "Salvar". O título entrará automaticamente nas projeções de fluxo de caixa.'
         ]
