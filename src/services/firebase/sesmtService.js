@@ -995,7 +995,111 @@ export const deleteWasteInspection = async (id) => {
 // CHECKLISTS TÉCNICOS SEMANAIS (SUBESTAÇÃO E GERADORES)
 // ==========================================
 
-const createTechnicalInspectionCrud = (collectionName, cacheKey, prefix) => ({
+async function sendTechnicalInspectionAlertEmail(savedResult, item, type) {
+  const emailRecipients = [item.email1, item.email2]
+    .map(e => (e || '').trim())
+    .filter(e => e.length > 0 && e.includes('@'));
+
+  const ncEntries = Object.entries(item.evaluations || {}).filter(([_, ev]) => ev?.status === 'NC');
+  savedResult.emailSent = false;
+  savedResult.emailRecipients = [];
+
+  if (ncEntries.length === 0 || emailRecipients.length === 0) {
+    return;
+  }
+
+  try {
+    const { sendSystemEmail } = await import('./systemService');
+    const { SUBSTATION_CHECKLIST_SECTIONS, GENERATOR_CHECKLIST_SECTIONS } = await import('../../data/sesmtConstants');
+    const sections = type === 'generator' ? GENERATOR_CHECKLIST_SECTIONS : SUBSTATION_CHECKLIST_SECTIONS;
+    const labelMap = {};
+    sections.forEach(sec => {
+      sec.items.forEach(it => { labelMap[it.id] = `${sec.title} • ${it.label}`; });
+    });
+
+    const titleLabel = type === 'generator' ? 'Geradores' : 'Subestação de Energia';
+    const ncItemsHtml = ncEntries.map(([k, ev]) => {
+      const label = labelMap[k] || k;
+      const photoList = Array.isArray(ev.photos) && ev.photos.length > 0
+        ? ev.photos
+        : (ev.photo ? [ev.photo] : []);
+      const photosHtml = photoList.map((pUrl, idx) => `
+        <div style="margin-top: 6px;">
+          <img src="${pUrl}" alt="${label} ${idx + 1}" style="max-width: 100%; max-height: 280px; border-radius: 6px; border: 1px solid #cbd5e1; display: block;" />
+          ${pUrl.startsWith('http') ? `<a href="${pUrl}" target="_blank" style="font-size: 0.75rem; color: #0284c7;">Abrir / Baixar Foto ${idx + 1}</a>` : ''}
+        </div>
+      `).join('');
+      const videoHtml = ev.videoUrl ? `
+        <div style="margin-top: 8px; padding: 8px 10px; background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 6px;">
+          <a href="${ev.videoUrl}" target="_blank" style="font-weight: 700; color: #6d28d9; text-decoration: none; font-size: 0.82rem;">🎬 Assistir / Baixar Vídeo da Evidência${ev.videoDuration ? ` (${ev.videoDuration}s)` : ''}</a>
+        </div>
+      ` : '';
+      return `
+        <div style="margin-bottom: 14px; padding: 12px; background-color: #ffffff; border-radius: 8px; border: 1px solid #fca5a5;">
+          <div style="font-weight: 700; color: #b91c1c; font-size: 0.9rem; margin-bottom: 4px;">
+            ❌ ${label}
+          </div>
+          ${ev.observation ? `<div style="font-size: 0.85rem; color: #7f1d1d; margin-bottom: 8px;"><strong>Obs:</strong> ${ev.observation}</div>` : ''}
+          ${photosHtml}
+          ${videoHtml}
+        </div>
+      `;
+    }).join('');
+
+    const formattedDate = item.date ? item.date.split('-').reverse().join('/') : '-';
+    const horimetroRow = type === 'generator'
+      ? `<tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0; color: #64748b; font-weight: 600;">Horímetro:</td><td style="padding: 8px 0; font-weight: 700;">Inicial: ${item.hourmeterInitial || '-'} | Final: ${item.hourmeterFinal || '-'}</td></tr>`
+      : '';
+
+    const htmlContent = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 620px; margin: 0 auto; padding: 24px; border: 1px solid #fecaca; border-radius: 12px; background-color: #ffffff; color: #1e293b;">
+        <div style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); padding: 18px 22px; border-radius: 8px; color: #ffffff;">
+          <h2 style="margin: 0; font-size: 1.25rem; font-weight: 700;">🚨 Alerta de Não Conformidade — SESMT (${titleLabel})</h2>
+          <p style="margin: 4px 0 0; font-size: 0.85rem; opacity: 0.95;">Inspeção Semanal Técnica • Nex-Ai CLINIC</p>
+        </div>
+        <div style="margin-top: 20px; font-size: 0.9rem; line-height: 1.6;">
+          <p>Foi registrada uma <strong>Não Conformidade</strong> durante a inspeção de <strong>${titleLabel}</strong>.</p>
+          <table style="width: 100%; border-collapse: collapse; margin-top: 12px; margin-bottom: 16px;">
+            <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0; color: #64748b; font-weight: 600;">Data/Horário:</td><td style="padding: 8px 0; font-weight: 700;">${formattedDate} (${item.startTime || '-'} às ${item.endTime || '-'})</td></tr>
+            <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0; color: #64748b; font-weight: 600;">Equipamento:</td><td style="padding: 8px 0; font-weight: 700; color: #b91c1c;">${item.equipmentCode || item.equipment || titleLabel}</td></tr>
+            ${horimetroRow}
+            <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0; color: #64748b; font-weight: 600;">Responsável:</td><td style="padding: 8px 0; font-weight: 700;">${item.responsible || '-'}</td></tr>
+            <tr style="border-bottom: 1px solid #f1f5f9;"><td style="padding: 8px 0; color: #64748b; font-weight: 600;">Técnico:</td><td style="padding: 8px 0; font-weight: 700;">${item.technician || '-'}</td></tr>
+          </table>
+          <div style="background-color: #fef2f2; border-left: 4px solid #ef4444; padding: 12px 16px; border-radius: 4px; margin-bottom: 16px;">
+            <strong style="color: #991b1b; display: block; margin-bottom: 10px;">Itens Reprovados (${ncEntries.length}):</strong>
+            ${ncItemsHtml}
+          </div>
+          <p style="font-size: 0.8rem; color: #94a3b8; margin-top: 24px; border-top: 1px solid #f1f5f9; padding-top: 12px;">
+            Mensagem automática gerada pelo módulo SESMT do sistema Nex-Ai CLINIC.
+          </p>
+        </div>
+      </div>
+    `;
+
+    const plainSubject = `🚨 [SESMT Não Conformidade ${titleLabel}] ${formattedDate}`;
+    const plainBody = `Alerta SESMT Não Conformidade — ${titleLabel}\nData: ${formattedDate} (${item.startTime || '-'} às ${item.endTime || '-'})\nResponsável: ${item.responsible || '-'}\nTécnico: ${item.technician || '-'}\nItens reprovados:\n${ncEntries.map(([k, ev]) => `- ${labelMap[k] || k}${ev.observation ? ': ' + ev.observation : ''}`).join('\n')}`;
+
+    const emailRes = await sendSystemEmail({
+      to: emailRecipients,
+      subject: plainSubject,
+      body: plainBody,
+      html: htmlContent,
+      moduleSource: 'SESMT'
+    });
+    savedResult.emailSent = !!emailRes?.delivered;
+    savedResult.emailQueuedPending = !!emailRes?.queuedPending;
+    savedResult.emailError = emailRes?.error || '';
+    savedResult.emailRecipients = emailRecipients;
+    savedResult.emailMailto = { to: emailRecipients, subject: plainSubject, body: plainBody };
+  } catch (emailErr) {
+    console.warn(`Erro ao enviar e-mail de alerta (${titleLabel}):`, emailErr);
+    savedResult.emailError = emailErr.message || 'Falha ao enviar e-mail';
+    savedResult.emailRecipients = emailRecipients;
+  }
+}
+
+const createTechnicalInspectionCrud = (collectionName, cacheKey, prefix, type) => ({
   getAll: async () => {
     try {
       const { getFirestore, collection, getDocs, orderBy, query } = await import('firebase/firestore');
@@ -1051,6 +1155,7 @@ const createTechnicalInspectionCrud = (collectionName, cacheKey, prefix) => ({
       savedResult = { id: fallbackId, ...dataToSave };
     }
     updateLocalCache(cacheKey, savedResult);
+    await sendTechnicalInspectionAlertEmail(savedResult, item, type);
     return savedResult;
   },
   remove: async (id) => {
@@ -1074,8 +1179,8 @@ const createTechnicalInspectionCrud = (collectionName, cacheKey, prefix) => ({
   }
 });
 
-const substationCrud = createTechnicalInspectionCrud('sesmt_substation_inspections', 'nexai_sesmt_substation_cache', 'sub_');
-const generatorCrud = createTechnicalInspectionCrud('sesmt_generator_inspections', 'nexai_sesmt_generator_cache', 'gen_');
+const substationCrud = createTechnicalInspectionCrud('sesmt_substation_inspections', 'nexai_sesmt_substation_cache', 'sub_', 'substation');
+const generatorCrud = createTechnicalInspectionCrud('sesmt_generator_inspections', 'nexai_sesmt_generator_cache', 'gen_', 'generator');
 
 export const getSubstationInspections = substationCrud.getAll;
 export const saveSubstationInspection = substationCrud.save;

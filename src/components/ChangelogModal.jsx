@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.91',
+      date: '07/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT — Subestação & Geradores) — Alerta por E-mail em Não Conformidades',
+      description: 'As abas Subestação e Geradores agora contam com o mesmo fluxo de notificação por e-mail das demais rotinas do SESMT: sempre que houver itens N/C, exibe os campos E-mail 1 e E-mail 2 (pré-preenchidos para Manutenção e SESMT) e envia o alerta com as fotos e vídeos anexados.',
+      changes: [
+        { type: 'Alerta por E-mail', text: 'Campos E-mail 1 e E-mail 2 com botão Restaurar exibidos automaticamente quando houver N/C em Subestação ou Geradores.' },
+        { type: 'E-mail com Evidências', text: 'Envio HTML consolidado incluindo horímetros, desvios, observações, fotos e vídeo, além de botão E-mail de contingência.' }
+      ]
+    },
+    {
       version: 'v5.0.90',
       date: '04/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT) — Central de Relatórios Completa com Subestação, Geradores, Resíduos, Exames e Evidências',

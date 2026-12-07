@@ -1,3 +1,9 @@
+## [v5.0.91] - 07 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT — Subestação & Geradores) — Notificação Automática por E-mail em Não Conformidades
+- **Envio de E-mail de Alerta (`sesmtService.js`, `sesmtConstants.js` & `WeeklyTechnicalChecklist.jsx`):**
+  - Adicionado o bloco **Notificação por E-mail** (`E-mail 1`, `E-mail 2` e botão `Restaurar`) nas abas **Subestação** e **Geradores** sempre que houver ao menos 1 item marcado como `N/C`, pré-preenchido com `manutencao@dialize.com.br` e `sesmt@dialize.com.br`.
+  - Disparo automático de e-mail HTML completo (`sendTechnicalInspectionAlertEmail`) contendo dados da inspeção, horímetros (Geradores), itens reprovados, observações, fotos e links de vídeo das evidências, com retorno de status real da fila e botão de contingência `E-mail` (`mailto:`).
+
 ## [v5.0.90] - 04 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT) — Central Completa de Relatórios (Subestação, Geradores, Resíduos, Exames e Evidências)
 - **Expansão da Central de Relatórios (`SesmtReportsModal.jsx` & `SesmtDashboard.jsx`):**

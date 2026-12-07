@@ -6,7 +6,9 @@ import {
   Printer,
   CheckCheck,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  Mail,
+  RotateCcw
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import SignaturePad from './SignaturePad';
@@ -14,7 +16,8 @@ import NonConformityEvidenceBox, { normalizeEvidencePhotos } from './NonConformi
 import {
   SUBSTATION_CHECKLIST_SECTIONS,
   GENERATOR_CHECKLIST_SECTIONS,
-  DEFAULT_GENERATOR_SPECS
+  DEFAULT_GENERATOR_SPECS,
+  getSectorDefaultEmails
 } from '../../data/sesmtConstants';
 
 const CHECKLIST_PRESETS = {
@@ -203,6 +206,8 @@ export function printTechnicalChecklistSheet(record, type = 'substation') {
 export default function WeeklyTechnicalChecklist({ type = 'substation', onSuccess }) {
   const preset = CHECKLIST_PRESETS[type] || CHECKLIST_PRESETS.substation;
   const Icon = type === 'generator' ? Cpu : Zap;
+  const sectorEmailKey = type === 'generator' ? 'geradores' : 'subestação';
+  const initialEmails = getSectorDefaultEmails(sectorEmailKey);
 
   const [formData, setFormData] = useState(() => ({
     date: new Date().toISOString().split('T')[0],
@@ -219,12 +224,16 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
     autonomy: DEFAULT_GENERATOR_SPECS.autonomy,
     hourmeterInitial: '',
     hourmeterFinal: '',
+    email1: initialEmails.email1 || '',
+    email2: initialEmails.email2 || '',
+    sendEmailAlert: true,
     signature: '',
     evaluations: buildInitialEvaluations(preset.sections)
   }));
 
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState(null);
+  const [emailFallbackUrl, setEmailFallbackUrl] = useState('');
 
   const summary = useMemo(() => {
     const values = Object.values(formData.evaluations || {});
@@ -236,6 +245,15 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
   const handleFieldChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+  };
+
+  const handleResetEmails = () => {
+    const defEmails = getSectorDefaultEmails(sectorEmailKey);
+    setFormData(prev => ({
+      ...prev,
+      email1: defEmails.email1 || '',
+      email2: defEmails.email2 || ''
+    }));
   };
 
   const handleEvalChange = (itemId, field, value) => {
@@ -321,6 +339,7 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
     }
 
     setLoading(true);
+    setEmailFallbackUrl('');
 
     try {
       const ncEvalValues = Object.values(formData.evaluations || {}).filter(ev => ev?.status === 'NC');
@@ -339,18 +358,37 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
         createdAt: new Date().toISOString()
       };
 
-      if (type === 'generator') {
-        await dbService.saveGeneratorInspection(payload);
-      } else {
-        await dbService.saveSubstationInspection(payload);
-      }
+      const res = type === 'generator'
+        ? await dbService.saveGeneratorInspection(payload)
+        : await dbService.saveSubstationInspection(payload);
 
-      setMessage({
-        type: 'success',
-        text: `${preset.subtitle} salvo com sucesso!`
-      });
+      let timeoutMs = 5000;
+      if (res?.emailSent && res?.emailRecipients?.length > 0) {
+        setMessage({
+          type: 'success',
+          text: `${preset.subtitle} salvo com sucesso! Alerta de Não Conformidade enviado por e-mail para: ${res.emailRecipients.join(', ')}.`
+        });
+      } else if (res?.emailQueuedPending || res?.emailError) {
+        const recipientsStr = (res.emailRecipients || []).join(', ');
+        if (res.emailMailto?.to?.length > 0) {
+          const mailto = `mailto:${res.emailMailto.to.join(',')}?subject=${encodeURIComponent(res.emailMailto.subject)}&body=${encodeURIComponent(res.emailMailto.body)}`;
+          setEmailFallbackUrl(mailto);
+        }
+        setMessage({
+          type: 'warning',
+          text: res.emailError
+            ? `${preset.subtitle} salvo com sucesso! Porém houve falha ao enviar e-mail (${res.emailError}). Destinatários: ${recipientsStr}.`
+            : `${preset.subtitle} salvo com sucesso! O alerta entrou na fila (${recipientsStr}), mas o servidor de e-mail em nuvem está pausado (Plano Blaze inativo).`
+        });
+        timeoutMs = 12000;
+      } else {
+        setMessage({
+          type: 'success',
+          text: `${preset.subtitle} salvo com sucesso!`
+        });
+      }
       if (onSuccess) onSuccess();
-      setTimeout(() => setMessage(null), 4000);
+      setTimeout(() => { setMessage(null); setEmailFallbackUrl(''); }, timeoutMs);
     } catch (err) {
       console.error('Erro ao salvar checklist técnico:', err);
       setMessage({ type: 'error', text: 'Erro ao salvar checklist.' });
@@ -398,12 +436,35 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
       {message && (
         <div style={{
           ...styles.alert,
-          backgroundColor: message.type === 'success' ? '#f0fdf4' : '#fef2f2',
-          color: message.type === 'success' ? '#166534' : '#991b1b',
-          borderColor: message.type === 'success' ? '#86efac' : '#fca5a5'
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          backgroundColor: message.type === 'success' ? '#f0fdf4' : message.type === 'warning' ? '#fffbeb' : '#fef2f2',
+          color: message.type === 'success' ? '#166534' : message.type === 'warning' ? '#92400e' : '#991b1b',
+          borderColor: message.type === 'success' ? '#86efac' : message.type === 'warning' ? '#fbbf24' : '#fca5a5'
         }}>
-          {message.type === 'success' ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
-          <span>{message.text}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
+            {message.type === 'success' ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+            <span>{message.text}</span>
+          </div>
+          {emailFallbackUrl && (
+            <a
+              href={emailFallbackUrl}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                padding: '0.4rem 0.75rem',
+                borderRadius: '6px',
+                backgroundColor: '#b45309',
+                color: '#ffffff',
+                fontSize: '0.8rem',
+                fontWeight: '700',
+                textDecoration: 'none'
+              }}
+            >
+              <Mail size={14} /> E-mail
+            </a>
+          )}
         </div>
       )}
 
@@ -571,6 +632,56 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
             </div>
           ))}
         </div>
+
+        {/* Bloco de Notificação por E-mail (Exibido se houver ao menos 1 item N/C) */}
+        {summary.ncCount > 0 && (
+          <div style={styles.emailContainer}>
+            <div style={styles.emailBox}>
+              <div style={styles.emailHeader}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Mail size={18} color="#0284c7" />
+                  <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>Notificação por E-mail</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResetEmails}
+                  style={styles.resetEmailBtn}
+                  title="Restaurar e-mails sugeridos"
+                >
+                  <RotateCcw size={13} />
+                  <span>Restaurar</span>
+                </button>
+              </div>
+              <span style={styles.emailSubtext}>
+                Ao salvar com N/C, o alerta com evidências será enviado automaticamente para os e-mails abaixo:
+              </span>
+              <div style={styles.grid2}>
+                <div style={styles.fieldGroup}>
+                  <label style={styles.label}>E-mail 1</label>
+                  <input
+                    type="email"
+                    name="email1"
+                    placeholder="ex.: manutencao@dialize.com.br"
+                    value={formData.email1 || ''}
+                    onChange={handleFieldChange}
+                    style={styles.input}
+                  />
+                </div>
+                <div style={styles.fieldGroup}>
+                  <label style={styles.label}>E-mail 2</label>
+                  <input
+                    type="email"
+                    name="email2"
+                    placeholder="ex.: sesmt@dialize.com.br"
+                    value={formData.email2 || ''}
+                    onChange={handleFieldChange}
+                    style={styles.input}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Resumo, Identificação (Responsável e Técnico) e Assinatura */}
         <div style={styles.summaryBox}>
@@ -817,6 +928,43 @@ const styles = {
     border: '1px solid #e2e8f0',
     borderRadius: '10px',
     padding: '0.8rem 1rem'
+  },
+  emailContainer: {
+    backgroundColor: '#fef2f2',
+    border: '1px solid #fecaca',
+    borderRadius: '10px',
+    padding: '0.9rem'
+  },
+  emailBox: {
+    padding: '0.9rem',
+    borderRadius: '8px',
+    backgroundColor: '#ffffff',
+    border: '1px solid #bae6fd',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.65rem'
+  },
+  emailHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center'
+  },
+  resetEmailBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.35rem',
+    padding: '0.25rem 0.55rem',
+    borderRadius: '4px',
+    border: '1px solid #cbd5e1',
+    backgroundColor: '#f8fafc',
+    color: '#475569',
+    fontSize: '0.75rem',
+    fontWeight: 600,
+    cursor: 'pointer'
+  },
+  emailSubtext: {
+    fontSize: '0.76rem',
+    color: '#64748b'
   },
   submitRow: {
     display: 'flex',
