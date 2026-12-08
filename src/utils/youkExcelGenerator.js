@@ -138,7 +138,7 @@ export function buildYoukSpreadsheetRows(payslips) {
     const aprendiz = 'Não';
     const deficiencia = 'Não';
     const cargoFuncao = ps.role || emp.role || '';
-    const cbo = ps.cbo || '322205';
+    const cbo = ps.cbo || emp.cbo || '322205';
     const cargaHoraria = emp.workSchedule?.includes('12X36') ? '180' : '220';
     const dataAdmissao = formatDateBR(ps.admissionDate || emp.admissionDate || '');
     const msgHolerite = '';
@@ -165,7 +165,14 @@ export function buildYoukSpreadsheetRows(payslips) {
 
     // Bases e Totais
     const valorBaseFgts = ps.baseFgts || 0;
-    const inssVerba = Array.isArray(ps.events) ? ps.events.find(ev => ev && (ev.code === '998' || (ev.description && ev.description.includes('INSS')))) : null;
+    const inssVerba = Array.isArray(ps.events)
+      ? ps.events.find(ev =>
+          ev && (
+            ev.code === '998' ||
+            (ev.description && ev.description.replace(/\./g, '').toUpperCase().includes('INSS') && (ev.discounts || 0) > 0)
+          )
+        )
+      : null;
     const valorInss = inssVerba ? inssVerba.discounts : 0;
     const valorBaseInss = ps.baseInss || 0;
     const valorFgts = ps.fgtsValue || 0;

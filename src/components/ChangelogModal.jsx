@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.93',
+      date: '08/12/2026',
+      title: 'Nex-Ai CLINIC (.HR — Aba Folha) — Importação de PDF Único Multipágina & Conferência 100% para Youk / Flit',
+      description: 'Atualizado o motor de leitura da aba Folha para importar diretamente o PDF único consolidado da contabilidade (multipágina com 2 vias por folha no padrão Domínio/Alterdata), mantendo compatibilidade total com pacotes .ZIP. Inclui extração direta de CPF, nomes extensos completos, cargo, todas as rubricas e conferência matemática integral.',
+      changes: [
+        { type: 'PDF Multipágina', text: 'Processamento página a página de arquivos PDF grandes (centenas de colaboradores) com barra de progresso em tempo real, preservando a importação tradicional via .ZIP.' },
+        { type: 'Precisão 100% Verbas', text: 'Coordenadas dinâmicas nas colunas Referência, Vencimentos e Descontos (sem confundir referências numéricas com proventos), captura de CPF e validação automática contra os totais do contracheque.' }
+      ]
+    },
+    {
       version: 'v5.0.92',
       date: '07/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE — Aba Pagar) — Busca de Fornecedor por CNPJ',

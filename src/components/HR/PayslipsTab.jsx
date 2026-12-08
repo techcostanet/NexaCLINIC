@@ -77,6 +77,16 @@ export default function PayslipsTab({ employees = [], currentUser }) {
           type: 'warning',
           text: `Leitura concluída com ${result.summary.totalCount} holerites. Atenção: ${result.summary.errorsCount} arquivo(s) não puderam ser lidos.`
         });
+      } else if (result.summary?.integrityErrorsCount > 0) {
+        setFeedbackMsg({
+          type: 'warning',
+          text: `Leitura concluída (${result.summary.totalCount} holerites), mas ${result.summary.integrityErrorsCount} holerite(s) apresentaram divergência entre rubricas e totais. Confira os detalhes.`
+        });
+      } else if (result.summary?.totalCount > 0) {
+        setFeedbackMsg({
+          type: 'success',
+          text: `${result.summary.totalCount} holerites carregados com 100% de conferência entre rubricas e totais.`
+        });
       }
     } catch (err) {
       console.error('Erro no processamento da folha:', err);
@@ -263,7 +273,7 @@ export default function PayslipsTab({ employees = [], currentUser }) {
         </div>
 
         <div style={styles.headerNotice}>
-          <span style={styles.badgeInfo}>Compatível com Alterdata & Youk Manager (ZIP até 10MB)</span>
+          <span style={styles.badgeInfo}>Domínio & Alterdata • PDF único ou ZIP até 50MB (Youk / Flit)</span>
         </div>
       </div>
 
@@ -311,7 +321,7 @@ export default function PayslipsTab({ employees = [], currentUser }) {
             <div style={styles.emptyState}>
               <Clock size={40} color="#94a3b8" />
               <p style={{ marginTop: '0.75rem', fontWeight: 600, color: '#64748b' }}>Nenhum lote exportado ainda</p>
-              <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Importe o primeiro arquivo ZIP de folha para gerar o histórico.</p>
+              <p style={{ fontSize: '0.85rem', color: '#94a3b8' }}>Importe o arquivo PDF único ou ZIP da folha para gerar o histórico.</p>
             </div>
           ) : (
             <div style={styles.tableWrapper}>
@@ -369,14 +379,20 @@ export default function PayslipsTab({ employees = [], currentUser }) {
                 style={{ display: 'none' }}
                 accept=".zip,.pdf" 
                 multiple
-                onChange={(e) => handleFiles(e.target.files)}
+                onChange={(e) => {
+                  const selected = e.target.files;
+                  if (selected && selected.length > 0) {
+                    handleFiles(selected);
+                  }
+                  e.target.value = '';
+                }}
               />
               <div style={styles.dropzoneIconWrapper}>
                 <UploadCloud size={46} color="#059669" />
               </div>
-              <h4 style={styles.dropzoneTitle}>Arraste o arquivo ZIP ou PDFs da folha</h4>
+              <h4 style={styles.dropzoneTitle}>Arraste o PDF único ou ZIP da folha</h4>
               <p style={styles.dropzoneSubtitle}>
-                Suporte otimizado para pacotes ZIP de até 10MB contendo dezenas a centenas de contracheques
+                Aceita o PDF consolidado da contabilidade (centenas de páginas), PDFs avulsos ou pacotes ZIP (até 50MB)
               </p>
               <div style={styles.dropzoneButton}>
                 Selecionar
@@ -663,6 +679,7 @@ export default function PayslipsTab({ employees = [], currentUser }) {
               <div style={styles.infoRow}>
                 <div><strong>Empresa:</strong> {selectedPayslip.companyName}</div>
                 <div><strong>CNPJ:</strong> {selectedPayslip.companyCnpj}</div>
+                <div><strong>CPF:</strong> {selectedPayslip.matchedEmployee?.cpf || selectedPayslip.cpf || '-'}</div>
                 <div><strong>Competência:</strong> {selectedPayslip.periodLabel || `${selectedPayslip.month}/${selectedPayslip.year}`}</div>
               </div>
 

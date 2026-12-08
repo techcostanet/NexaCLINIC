@@ -1,3 +1,12 @@
+## [v5.0.93] - 08 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR — Aba Folha) — Suporte a PDF Único Consolidado & Extração Integral para Youk / Flit
+- **Parser de Folha Multipágina (`payslipPdfParser.js`, `PayslipsTab.jsx`):**
+  - Adicionado suporte completo à importação de arquivo **PDF único consolidado** da contabilidade (centenas de páginas no padrão Domínio/Alterdata com 2 vias por página), mantendo 100% compatível a importação tradicional via **.ZIP** e múltiplos PDFs avulsos (até 50MB).
+  - Isolamento estrito da via superior (sem duplicação de eventos), limites horizontais dinâmicos pelas coordenadas do cabeçalho (`Referência`, `Vencimentos`, `Descontos`) e auditoria matemática por colaborador garantindo que zero rubricas se percam.
+  - Captura direta de **CPF**, código/matrícula, **nomes completos extensos sem corte**, CBO, cargo/função, data de admissão, todas as 6 bases legais e cruzamento prioritário por CPF.
+- **Exportadores Youk / Flit (`youkExcelGenerator.js`, `payslipPdfGenerator.js`):**
+  - Ajuste na exibição de nomes extensos e `Faixa IRRF` no PDF unificado de recibos e detecção aprimorada de rubrica `I.N.S.S.` na planilha oficial de 79 colunas.
+
 ## [v5.0.92] - 07 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE — Contas a Pagar) — Busca de Fornecedor por CNPJ
 - **Campo `CNPJ` com Busca Automática (`FinancePanel.jsx`):**

@@ -254,8 +254,8 @@ export const MODULE_GUIDES = {
     color: '#ec4899',
     recursos: [
       {
-        title: 'Leitor Inteligente de Folha, Exportador Youk & PDF Unificado',
-        desc: 'Processamento em lote de arquivos compactados (.ZIP) contendo os contracheques individuais em PDF. Extração posicional automática com isolamento estrito de dados cadastrais, cruzamento inteligente de colaboradores com enriquecimento de CPF, e geração de 3 formatos oficiais: PDF Unificado de Contracheques (1 página por colaborador pronta para o Youk Manager e assinatura do trabalhador), PDF de Relatório Tabular Consolidado (paisagem) e Planilha Excel homologada de 79 colunas (ReciboPgAlterdata_Youk_9.0).'
+        title: 'Leitor Inteligente de Folha (PDF Único & ZIP), Exportador Youk/Flit & Recibos',
+        desc: 'Processamento em lote tanto de arquivo único consolidado em PDF da contabilidade (Domínio / Alterdata multipágina com 2 vias por folha) quanto de pacotes compactados (.ZIP) ou PDFs individuais. Extração posicional com isolamento de uma via, captura direta de CPF, matrícula, cargo, bases e todas as verbas com conferência matemática 100%, gerando os 3 formatos oficiais para o Youk Manager / Flit: PDF Unificado (1 holerite por página), Relatório Tabular Consolidado e Planilha Excel de 79 colunas (ReciboPgAlterdata_Youk_9.0).'
       },
       {
         title: 'Mural de Aniversariantes & Felicitações WhatsApp',
@@ -340,14 +340,14 @@ export const MODULE_GUIDES = {
     ],
     tutorial: [
       {
-        title: 'Como Processar a Folha em ZIP/PDF e Exportar para Youk ou PDF Unificado',
+        title: 'Como Processar a Folha em PDF Único ou ZIP e Exportar para Youk / Flit',
         steps: [
           'No módulo de RH (.HR), clique diretamente na aba "Folha" na barra de navegação.',
-          'Arraste o arquivo .ZIP recebido da contabilidade (pacotes de até 10MB contendo os PDFs individuais de contracheque) ou selecione arquivos PDF diretamente na área de upload.',
-          'O Nexa CLINIC processará cada contracheque na memória com barra de progresso em tempo real, exibindo o total de holerites, vinculados e valor líquido.',
-          'Confira a tabela de conferência. Caso algum funcionário não seja vinculado automaticamente, selecione seu nome no seletor de vínculo com busca rápida (autocomplete sem corte) para associar instantaneamente.',
-          'Clique no botão "Ver" em qualquer linha para inspecionar todas as verbas, bases e totais do holerite extraído.',
-          'Escolha o formato de exportação desejado: "Recibos" para baixar o PDF unificado com 1 contracheque por página oficial e CPF enriquecido (ideal para o Youk Manager e assinatura digital), "Relatório" para baixar o demonstrativo tabular executivo em PDF (paisagem), ou "Planilha" para baixar o arquivo Excel de 79 colunas no leiaute homologado Youk (ReciboPgAlterdata_Youk_9.0).'
+          'Arraste o PDF único consolidado da contabilidade (ex.: arquivo com todas as páginas dos colaboradores), o arquivo .ZIP tradicional ou PDFs individuais (até 50MB) para a área de upload.',
+          'O Nex-Ai CLINIC lê página por página com barra de progresso em tempo real, isola automaticamente uma única via por folha (sem duplicar verbas), captura CPF, matrícula, cargo e valida matematicamente todas as rubricas contra os totais do recibo.',
+          'Confira a tabela de conferência. Caso algum funcionário não seja vinculado automaticamente por CPF, matrícula ou nome, selecione seu nome no seletor rápido para associar instantaneamente.',
+          'Clique no botão "Ver" em qualquer linha para inspecionar CPF, empresa, todas as verbas (Referência, Proventos e Descontos), bases legais e totais extraídos.',
+          'Escolha o formato de exportação desejado: "Recibos" para baixar o PDF unificado com 1 contracheque por página oficial e CPF validado (pronto para envio no Youk Manager / Flit), "Relatório" para o demonstrativo tabular executivo em PDF (paisagem), ou "Planilha" para o Excel oficial de 79 colunas (ReciboPgAlterdata_Youk_9.0).'
         ]
       },
       {
@@ -496,8 +496,8 @@ export const MODULE_GUIDES = {
         resposta: 'O Youk Manager suporta duas formas de importação: via planilha Excel (.xlsx de 79 colunas no layout ReciboPgAlterdata_Youk_9.0) e via upload direto de arquivo PDF unificado de contracheques na tela de envio de documentos ("Enviar" -> "Adicionar"). Como muitas empresas encontram a tela do Youk configurada para aceitar exclusivamente arquivos PDF, o Nexa CLINIC oferece o botão "Recibos", que consolida todos os contracheques em um único PDF oficial de alta qualidade com o CPF enriquecido de cada funcionário, permitindo o upload imediato no Youk.'
       },
       {
-        pergunta: 'Como o Nexa CLINIC localiza o CPF do colaborador se o PDF da contabilidade não tem CPF impresso?',
-        resposta: 'O leitor extrai o Código/Matrícula e o Nome do funcionário do PDF e cruza em tempo real com a base de colaboradores do Nexa CLINIC, preenchendo o CPF, data de nascimento e endereço na planilha do Youk e no PDF unificado de contracheques automaticamente.'
+        pergunta: 'Como o Nex-Ai CLINIC localiza o CPF do colaborador no PDF ou ZIP da contabilidade?',
+        resposta: 'Nos PDFs da contabilidade padrão Domínio que já trazem o CPF impresso, o leitor extrai o CPF diretamente do cabeçalho do colaborador com precisão de 100%. Além disso, cruza automaticamente CPF, Matrícula e Nome com a base cadastrada no Nex-Ai CLINIC para enriquecer data de nascimento, endereço, dados bancários e PIS na planilha Youk e no PDF unificado.'
       },
       {
         pergunta: 'Como o sistema garante que todos os descontos (como Vale Transporte) sejam incluídos na planilha do Youk?',

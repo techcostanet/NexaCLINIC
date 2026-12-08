@@ -118,10 +118,10 @@ export function exportUnifiedPayslipsPdf(payslips, customFileName = '', clinicIn
     doc.text('ADMISSÃO', marginX + 158, currentY + 4.5);
 
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
+    doc.setFontSize(nome.length > 48 ? 7.2 : 8.5);
     doc.setTextColor(15, 23, 42);
     doc.text(matricula, marginX + 3, currentY + 8.5);
-    doc.text(nome.substring(0, 52), marginX + 24, currentY + 8.5);
+    doc.text(nome.substring(0, 68), marginX + 24, currentY + 8.5);
     doc.text(cbo, marginX + 130, currentY + 8.5);
     doc.text(admissao || '-', marginX + 158, currentY + 8.5);
 
@@ -170,7 +170,7 @@ export function exportUnifiedPayslipsPdf(payslips, customFileName = '', clinicIn
       styles: {
         font: 'helvetica',
         fontSize: 7.5,
-        cellPadding: 1.5,
+        cellPadding: 1.15,
         lineColor: [226, 232, 240],
         lineWidth: 0.15,
         textColor: [30, 41, 59]
@@ -259,7 +259,7 @@ export function exportUnifiedPayslipsPdf(payslips, customFileName = '', clinicIn
       { label: 'BASE CÁLC. FGTS', val: formatCurrencyBR(ps.baseFgts) },
       { label: 'F.G.T.S DO MÊS', val: formatCurrencyBR(ps.fgtsValue) },
       { label: 'BASE CÁLC. IRRF', val: formatCurrencyBR(ps.baseIrrf) },
-      { label: 'FAIXA IRRF', val: ps.irrfRate ? `${ps.irrfRate}%` : '15,00%' }
+      { label: 'FAIXA IRRF', val: `${formatCurrencyBR(ps.irrfRate || 0)}%` }
     ];
 
     bases.forEach((b, bIdx) => {

@@ -1,8 +1,10 @@
 /**
  * payslipPdfParser.js
- * Extrator especializado em Holerites / Recibos de Pagamento (PDF) e pacotes compactados (.ZIP).
- * Extrai dados cadastrais, bases, totais e rubricas detalhadas (proventos e descontos)
- * para integração com o Youk Manager e o módulo RH do Nexa CLINIC.
+ * Extrator especializado em Holerites / Recibos de Pagamento (PDF único multipágina,
+ * PDFs individuais e pacotes compactados .ZIP).
+ * Extrai dados cadastrais (incluindo CPF e Cargo), bases, totais e todas as rubricas
+ * detalhadas (proventos, descontos e referências) para integração com Youk Manager / Flit
+ * e o módulo RH do Nex-Ai CLINIC.
  */
 
 import * as pdfjsLib from 'pdfjs-dist';
@@ -19,7 +21,7 @@ try {
 
 // Utilitários de parsing de valores monetários e números em PT-BR
 export function parseCurrencyBR(valStr) {
-  if (!valStr) return 0;
+  if (valStr === null || valStr === undefined || valStr === '') return 0;
   if (typeof valStr === 'number') return valStr;
   const clean = String(valStr)
     .replace(/[^\d,-]/g, '')
@@ -31,6 +33,10 @@ export function parseCurrencyBR(valStr) {
 export function formatCurrencyBR(num) {
   if (num === null || num === undefined) return '0,00';
   return Number(num).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function normalizeDigits(val) {
+  return String(val || '').replace(/\D/g, '');
 }
 
 // Normalizador de texto para comparação de nomes (remove acentos e espaços extras)
@@ -46,16 +52,18 @@ export function normalizeName(str) {
 }
 
 /**
- * Extrai texto posicional com coordenadas de um PDF
+ * Extrai texto posicional com coordenadas de um PDF, agrupado por página.
  */
-export async function extractPdfTextItems(arrayBuffer) {
+export async function extractPdfTextItemsByPage(arrayBuffer) {
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const pdf = await loadingTask.promise;
-  const allItems = [];
+  const pages = [];
 
   try {
-    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    const totalPages = pdf.numPages;
+    for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
       const page = await pdf.getPage(pageNum);
+      const viewport = page.getViewport({ scale: 1 });
       const textContent = await page.getTextContent();
       const items = (textContent.items || [])
         .map(it => ({
@@ -68,7 +76,13 @@ export async function extractPdfTextItems(arrayBuffer) {
         }))
         .filter(it => it.str.length > 0);
 
-      allItems.push(...items);
+      pages.push({
+        pageNum,
+        totalPages,
+        height: viewport.height || 842,
+        width: viewport.width || 595,
+        items
+      });
     }
   } finally {
     try {
@@ -78,14 +92,22 @@ export async function extractPdfTextItems(arrayBuffer) {
     } catch (_) {}
   }
 
-  return allItems;
+  return pages;
+}
+
+/**
+ * Compatibilidade: retorna todos os itens planos de todas as páginas de um PDF.
+ */
+export async function extractPdfTextItems(arrayBuffer) {
+  const pages = await extractPdfTextItemsByPage(arrayBuffer);
+  return pages.flatMap(p => p.items);
 }
 
 /**
  * Agrupa itens do PDF em linhas baseadas na coordenada Y (tolerância de +- 3px)
  */
 export function groupItemsIntoLines(items) {
-  // Ordena prioritariamente por página, depois por Y decrescente (topo para baixo) e X crescente (esquerda para direita)
+  // Ordena por página, depois por Y decrescente (topo para baixo) e X crescente (esquerda para direita)
   const sorted = [...items].sort((a, b) => {
     if (a.page !== b.page) return a.page - b.page;
     if (Math.abs(b.y - a.y) > 3) return b.y - a.y;
@@ -119,26 +141,40 @@ export function groupItemsIntoLines(items) {
   return lines;
 }
 
-// Lista de termos que identificam rubricas, seções ou verbas e NUNCA devem ser aceitos como nome de colaborador
-const INVALID_NAME_TERMS = [
-  'NORMAIS', 'HORAS', 'DIAS', 'SALARIO', 'SALÁRIO', 'VENCIMENTOS', 'DESCONTOS', 
-  'LIQUIDO', 'LÍQUIDO', 'DEMONSTRATIVO', 'FOLHA', 'RECIBO', 'PAGAMENTO', 
-  'ASSINATURA', 'INSS', 'I.N.S.S', 'FGTS', 'F.G.T.S', 'IRRF', 'INSALUBRIDADE', 
-  'ALIMENTACAO', 'ALIMENTAÇÃO', 'TRANSPORTE', 'EMPRESTIMO', 'EMPRÉSTIMO', 
-  'VALE', 'PISO', 'EXTRAS', 'REFLEXO', 'DSR', 'TROCO', 'BASE', 'MENSAL', 'MENSALISTA',
-  'COMPLEMENTO', 'CARGO', 'FUNCAO', 'FUNÇÃO'
+// Frases de cabeçalho/rubricas que nunca representam o nome de um colaborador
+const INVALID_EXACT_PHRASES = [
+  'NOME DO FUNCIONARIO', 'ASSINATURA DO FUNCIONARIO', 'RECIBO DE PAGAMENTO',
+  'DEMONSTRATIVO DE PAGAMENTO', 'FOLHA MENSAL', 'TOTAL DE VENCIMENTOS',
+  'TOTAL DE DESCONTOS', 'VALOR LIQUIDO', 'SALARIO BASE', 'DIAS NORMAIS',
+  'VALE TRANSPORTE', 'TROCO DO MES', 'HORAS EXTRAS'
 ];
 
-export function isValidEmployeeName(name) {
+// Termos usados apenas quando validamos heurísticas soltas (nome de arquivo / fallback)
+const STRICT_NON_NAME_WORDS = [
+  'NORMAIS', 'VENCIMENTOS', 'DESCONTOS', 'LIQUIDO', 'DEMONSTRATIVO',
+  'FOLHA', 'RECIBO', 'PAGAMENTO', 'ASSINATURA', 'INSS', 'FGTS', 'IRRF',
+  'INSALUBRIDADE', 'ALIMENTACAO', 'TRANSPORTE', 'EMPRESTIMO',
+  'PISO', 'EXTRAS', 'REFLEXO', 'DSR', 'MENSALISTA', 'COMPLEMENTO', 'FUNCAO'
+];
+
+export function isValidEmployeeName(name, strict = false) {
   if (!name || typeof name !== 'string') return false;
-  const clean = name.trim().toUpperCase();
+  const clean = normalizeName(name);
   if (clean.length < 3) return false;
-  // Deve conter ao menos uma palavra com 3 letras
-  if (!/[A-ZÀ-ÿ]{3,}/.test(clean)) return false;
-  // Não pode conter termos de eventos ou verbas
-  for (const term of INVALID_NAME_TERMS) {
-    if (clean.includes(term)) return false;
+  // Deve conter ao menos uma palavra com 2+ letras
+  if (!/[A-Z]{2,}/.test(clean)) return false;
+
+  for (const phrase of INVALID_EXACT_PHRASES) {
+    if (clean === phrase || clean.startsWith(phrase + ' ')) return false;
   }
+
+  if (strict) {
+    const words = new Set(clean.split(' '));
+    for (const term of STRICT_NON_NAME_WORDS) {
+      if (words.has(term)) return false;
+    }
+  }
+
   return true;
 }
 
@@ -229,24 +265,68 @@ export function nameSimilarity(str1, str2) {
   return (levScore * 0.4) + (dice * 0.3) + (tokenJaccard * 0.3);
 }
 
-/**
- * Analisa e extrai dados de um único PDF de contracheque
- */
-export async function parseSinglePayslipPdf(arrayBuffer, fileName = '') {
-  const items = await extractPdfTextItems(arrayBuffer);
-  const lines = groupItemsIntoLines(items);
+function isTableHeaderLine(lineStr) {
+  const norm = normalizeName(lineStr);
+  return norm.includes('CODIGO') && norm.includes('DESCRICAO') && norm.includes('VENCIMENTOS');
+}
 
-  // Metadados iniciais
+function parseFilenameMetadata(fileName) {
+  const meta = { month: '', year: '', employeeCode: '', employeeName: '' };
+  if (!fileName) return meta;
+
+  // Padrão Alterdata: 370-09-2026-M-5-SUILAJULIANARODRIGUESNOGUEIRA-Recibo de Pagamento.pdf
+  const fnMatch = fileName.match(/(\d+)-(\d{2})-(\d{4})-[A-Za-z]+-(\d+)-([A-Za-z0-9_]+)/i);
+  if (fnMatch) {
+    meta.month = fnMatch[2];
+    meta.year = fnMatch[3];
+    meta.employeeCode = fnMatch[4];
+    meta.employeeName = fnMatch[5].replace(/_/g, ' ').trim();
+    return meta;
+  }
+
+  // Padrão individual: "5 - SUILA JULIANA.pdf"
+  const altMatch1 = fileName.match(/^(\d+)[\s_-]+([A-Za-zÀ-ÿ\s]+?)(?:[-_.]|$)/);
+  if (altMatch1) {
+    meta.employeeCode = altMatch1[1];
+    meta.employeeName = altMatch1[2].trim();
+    return meta;
+  }
+
+  const cleanFn = fileName.replace(/\.pdf$/i, '').replace(/[-_]/g, ' ').trim();
+  // Só aproveita nome solto do arquivo se parecer nome de pessoa, não nome de lote como "HOLERITES NOVEMBRO"
+  const fnNorm = normalizeName(cleanFn);
+  if (
+    /[A-Za-zÀ-ÿ]{3,}/.test(cleanFn) &&
+    !fnNorm.includes('HOLERITE') &&
+    !fnNorm.includes('FOLHA') &&
+    isValidEmployeeName(cleanFn, true)
+  ) {
+    meta.employeeName = cleanFn;
+  }
+
+  return meta;
+}
+
+/**
+ * Analisa uma única página (que pode ter 1 via ou 2 vias idênticas empilhadas)
+ * e retorna o objeto estruturado do contracheque.
+ */
+export function parsePayslipPageItems(pageItems, fileName = '', pageHeight = 842, pageNum = 1) {
+  const allLines = groupItemsIntoLines(pageItems);
+  const fnMeta = parseFilenameMetadata(fileName);
+
   const payslip = {
     fileName,
+    pageNumber: pageNum,
     companyName: 'DIALIZE BETIM SOLUCOES MEDICAS LTDA',
     companyCnpj: '58.476.786/0001-06',
     receiptType: 'Demonstrativo de Pagamento',
-    month: '',
-    year: '',
+    month: fnMeta.month || '',
+    year: fnMeta.year || '',
     periodLabel: '',
-    employeeCode: '',
+    employeeCode: fnMeta.employeeCode || '',
     employeeName: '',
+    cpf: '',
     role: '',
     cbo: '',
     admissionDate: '',
@@ -263,71 +343,92 @@ export async function parseSinglePayslipPdf(arrayBuffer, fileName = '') {
     baseIrrf: 0,
     irrfRate: 0,
     events: [],
-    rawLines: lines
+    rawLines: allLines
   };
 
-  // 1. Tentar extrair do nome do arquivo
-  let filenameEmployeeName = '';
-  let filenameEmployeeCode = '';
+  // Detecta páginas com 2 vias empilhadas (superior y > midY e inferior y <= midY).
+  // Isola apenas UMA via completa para impedir duplicação de verbas ou interferência nos blocos finais.
+  const midY = pageHeight ? Math.round(pageHeight * 0.495) : 420;
+  const topLines = allLines.filter(l => l[0].y > midY);
+  const bottomLines = allLines.filter(l => l[0].y <= midY);
 
-  if (fileName) {
-    // Padrão Alterdata: 370-09-2026-M-5-SUILAJULIANARODRIGUESNOGUEIRA-Recibo de Pagamento.pdf
-    const fnMatch = fileName.match(/(\d+)-(\d{2})-(\d{4})-[A-Za-z]+-(\d+)-([A-Za-z0-9_]+)/i);
-    if (fnMatch) {
-      payslip.month = fnMatch[2];
-      payslip.year = fnMatch[3];
-      filenameEmployeeCode = fnMatch[4];
-      filenameEmployeeName = fnMatch[5].replace(/_/g, ' ').trim();
-    } else {
-      // Outros padrões comuns: "5 - SUILA JULIANA RODRIGUES NOGUEIRA.pdf" ou "005 - SUILA JULIANA.pdf"
-      const altMatch1 = fileName.match(/^(\d+)[\s_-]+([A-Za-zÀ-ÿ\s]+?)(?:[-_.]|$)/);
-      if (altMatch1) {
-        filenameEmployeeCode = altMatch1[1];
-        filenameEmployeeName = altMatch1[2].trim();
-      } else {
-        const cleanFn = fileName.replace(/\.pdf$/i, '').replace(/[-_]/g, ' ').trim();
-        if (/[A-Za-zÀ-ÿ]{3,}/.test(cleanFn) && isValidEmployeeName(cleanFn)) {
-          filenameEmployeeName = cleanFn;
-        }
-      }
-    }
-    if (filenameEmployeeCode) payslip.employeeCode = filenameEmployeeCode;
+  const hasTopTable = topLines.some(l => isTableHeaderLine(l.map(it => it.str).join(' ')));
+  const hasBottomTable = bottomLines.some(l => isTableHeaderLine(l.map(it => it.str).join(' ')));
+
+  let targetLines = allLines;
+  if (hasTopTable && hasBottomTable) {
+    // Ambas as vias estão completas (padrão Domínio e Alterdata 2 vias): usar via superior por ter menor risco de corte no rodapé
+    targetLines = topLines;
+  } else if (hasTopTable && !hasBottomTable) {
+    // Só a via superior tem tabela -> verifica se toda a página faz parte de uma via única
+    targetLines = allLines;
+  } else if (!hasTopTable && hasBottomTable) {
+    targetLines = bottomLines;
   }
 
-  // 2. Pre-calcular limites verticais da tabela de verbas/rubricas
-  // Nos recibos Alterdata com 2 vias por página (via da empresa e via do funcionário),
-  // isolamos a 2ª via (y <= 420) para evitar duplicidade de rubricas e conflitos com o bloco superior.
-  const hasBottomCopy = lines.some(l => {
-    const text = l.map(it => it.str).join(' ');
-    return l[0].y <= 420 && text.includes('Código') && text.includes('Descrição') && text.includes('Vencimentos');
-  });
-
-  const targetLines = hasBottomCopy ? lines.filter(l => l[0].y <= 420) : lines;
-
+  // Localiza limites verticais e coordenadas horizontais dinâmicas das colunas da tabela
   let headerY = null;
   let footerY = null;
+  let refColX = null;
+  let earnColX = null;
+  let discColX = null;
+  let sigHeaderX = null;
+
   for (const l of targetLines) {
     const text = l.map(it => it.str).join(' ');
-    if (text.includes('Código') && text.includes('Descrição') && text.includes('Vencimentos')) {
+    for (const it of l) {
+      if (it.str.includes('Assinatura') && it.x > 500) {
+        sigHeaderX = sigHeaderX === null ? it.x : Math.min(sigHeaderX, it.x);
+      }
+    }
+
+    if (isTableHeaderLine(text)) {
       if (headerY === null || l[0].y > headerY) {
         headerY = l[0].y;
+        refColX = l.find(it => normalizeName(it.str).includes('REFERENCIA'))?.x ?? null;
+        earnColX = l.find(it => normalizeName(it.str).includes('VENCIMENTOS'))?.x ?? null;
+        discColX = l.find(it => normalizeName(it.str).includes('DESCONTOS'))?.x ?? null;
       }
     }
     if (text.includes('Total de Vencimentos') || text.includes('Salário Base') || text.includes('Valor Líquido')) {
-      if (footerY === null || l[0].y < footerY) {
-        footerY = l[0].y;
+      if (footerY === null || l[0].y > footerY) {
+        // Primeiro rodapé abaixo da tabela
+        if (!text.includes('Salário Base') || footerY === null) {
+          footerY = l[0].y;
+        }
       }
     }
   }
 
-  // 3. Extração linha a linha das informações estruturais
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+  // Limites X exatos calculados a partir dos cabeçalhos da tabela (com margens seguras)
+  const descMaxX = refColX ? Math.min(Math.max(refColX - 2, 265), 300) : 295;
+  const earnMinX = (refColX && earnColX)
+    ? Math.round((refColX + 45 + earnColX) / 2)
+    : 353;
+  const discMinX = (earnColX && discColX)
+    ? Math.round((earnColX + 60 + discColX) / 2)
+    : 442;
+  const tableMaxX = (sigHeaderX && sigHeaderX > 510) ? sigHeaderX - 8 : 525;
+
+  let grossExplicitlyRead = false;
+  let discExplicitlyRead = false;
+  let netExplicitlyRead = false;
+
+  // Extração estrutural apenas dentro da via selecionada (targetLines)
+  for (let i = 0; i < targetLines.length; i++) {
+    const line = targetLines[i];
     const lineStr = line.map(it => it.str).join(' ');
 
     // Razão Social da Empresa
-    if (lineStr.includes('DIALIZE') || lineStr.includes('SOLUCOES MEDICAS') || (i === 0 && lineStr.length > 5)) {
-      payslip.companyName = lineStr;
+    if (
+      (lineStr.includes('DIALIZE') || lineStr.includes('SOLUCOES MEDICAS') || (i === 0 && lineStr.length > 5 && !lineStr.includes('CNPJ'))) &&
+      !lineStr.includes('Vencimentos') &&
+      !lineStr.includes('Nome do Funcionário')
+    ) {
+      const cleanedCompany = lineStr.replace(/CNPJ:\s*[\d./-]+.*$/i, '').replace(/^\d+\s*-\s*/, '').trim();
+      if (cleanedCompany.length > 3) {
+        payslip.companyName = cleanedCompany;
+      }
     }
 
     // CNPJ da Empresa
@@ -336,7 +437,7 @@ export async function parseSinglePayslipPdf(arrayBuffer, fileName = '') {
       payslip.companyCnpj = cnpjMatch[1];
     }
 
-    // Competência / Mês e Ano (ex: "Setembro de 2026")
+    // Competência / Mês e Ano (ex: "Novembro de 2026" ou "11/2026")
     const monthYearMatch = lineStr.match(/(Janeiro|Fevereiro|Março|Marco|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro)\s+de\s+(\d{4})/i);
     if (monthYearMatch) {
       const monthMap = {
@@ -347,6 +448,12 @@ export async function parseSinglePayslipPdf(arrayBuffer, fileName = '') {
       payslip.month = monthMap[monthYearMatch[1].toLowerCase()] || payslip.month || '01';
       payslip.year = monthYearMatch[2];
       payslip.periodLabel = `${monthYearMatch[1]} de ${monthYearMatch[2]}`;
+    } else if (!payslip.month && (lineStr.includes('Folha') || lineStr.includes('Competência'))) {
+      const slashMonth = lineStr.match(/\b(0[1-9]|1[0-2])\/(20\d{2})\b/);
+      if (slashMonth) {
+        payslip.month = slashMonth[1];
+        payslip.year = slashMonth[2];
+      }
     }
 
     // Tipo do Recibo
@@ -355,8 +462,7 @@ export async function parseSinglePayslipPdf(arrayBuffer, fileName = '') {
       payslip.contractType = 'Mensalista';
     }
 
-    // Identificação do Funcionário (Linha de Código, Nome, CBO, Depto, Filial)
-    // Estritamente ignora tabela de verbas e linha de assinatura
+    // Identificação do Funcionário (Código, Nome, CPF, CBO, Depto, Filial) + Linha seguinte (Cargo + Admissão)
     const isEmployeeHeaderLine = (
       (lineStr.includes('Nome do Funcionário') || lineStr.includes('Nome do Empregado') || lineStr.includes('Nome do Colaborador')) &&
       !lineStr.includes('Assinatura') &&
@@ -365,86 +471,117 @@ export async function parseSinglePayslipPdf(arrayBuffer, fileName = '') {
       !lineStr.includes('Referência')
     );
 
-    if (isEmployeeHeaderLine && i + 1 < lines.length && !payslip.employeeName) {
-      const nextLine = lines[i + 1];
-      const firstItem = nextLine[0];
-      if (firstItem && /^\d+$/.test(firstItem.str) && firstItem.x < 50) {
-        payslip.employeeCode = firstItem.str;
-        // Pega os itens de nome (entre x >= 35 e x < 360)
-        const nameItems = nextLine.filter(it => it.x >= 35 && it.x < 360);
-        if (nameItems.length > 0) {
-          const candidateName = nameItems.map(it => it.str).join(' ').trim();
-          if (isValidEmployeeName(candidateName)) {
-            payslip.employeeName = candidateName;
+    if (isEmployeeHeaderLine && i + 1 < targetLines.length && !payslip.employeeName) {
+      const empLine = targetLines[i + 1];
+      const codeItem = empLine.find(it => it.x < 50 && /^\d+$/.test(it.str));
+      if (codeItem) {
+        payslip.employeeCode = codeItem.str;
+      }
+
+      // Captura CPF na mesma linha do funcionário (padrão Domínio)
+      const cpfItem = empLine.find(it => /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/.test(it.str));
+      if (cpfItem) {
+        const cpfMatch = cpfItem.str.match(/(\d{3}\.\d{3}\.\d{3}-\d{2})/);
+        if (cpfMatch) payslip.cpf = cpfMatch[1];
+      }
+
+      // Nome completo (aceita nomes extensos que avançam visualmente sobre x=270..360, excluindo CPF)
+      const nameItems = empLine.filter(
+        it => it.x >= 35 && it.x < 365 && it !== cpfItem && !/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(it.str)
+      );
+      if (nameItems.length > 0) {
+        const candidateName = nameItems.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+        if (isValidEmployeeName(candidateName, false)) {
+          payslip.employeeName = candidateName;
+        }
+      }
+
+      // CBO, Departamento e Filial
+      const cboItem = empLine.find(it => it.x >= 350 && it.x < 420 && /^\d{4,6}$/.test(it.str));
+      if (cboItem) payslip.cbo = cboItem.str;
+
+      const deptItem = empLine.find(it => it.x >= 420 && it.x < 475 && /^\d+$/.test(it.str));
+      if (deptItem) payslip.department = deptItem.str;
+
+      const branchItem = empLine.find(it => it.x >= 475 && it.x < tableMaxX && /^\d+$/.test(it.str));
+      if (branchItem) payslip.branch = branchItem.str;
+
+      // Linha imediatamente abaixo do nome: Cargo e Data de Admissão (suporta qualquer cargo!)
+      if (i + 2 < targetLines.length) {
+        const roleLine = targetLines[i + 2];
+        const roleLineStr = roleLine.map(it => it.str).join(' ');
+        if (!isTableHeaderLine(roleLineStr)) {
+          const admMatch = roleLineStr.match(/(\d{2}\/\d{2}\/\d{4})/);
+          if (admMatch && !payslip.admissionDate) {
+            payslip.admissionDate = admMatch[1];
+          }
+          const roleItems = roleLine.filter(
+            it => it.x >= 35 && it.x < 365 && !/admiss[aã]o/i.test(it.str) && !/^\d{2}\/\d{2}\/\d{4}$/.test(it.str)
+          );
+          if (roleItems.length > 0 && !payslip.role) {
+            payslip.role = roleItems.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
           }
         }
-        // CBO
-        const cboItem = nextLine.find(it => it.x >= 350 && it.x < 420 && /^\d+$/.test(it.str));
-        if (cboItem) payslip.cbo = cboItem.str;
       }
     }
 
     // Formato inline ("Nome: ...", "Funcionário: ...")
     if (!payslip.employeeName && (lineStr.includes('Nome:') || lineStr.includes('Funcionário:') || lineStr.includes('Empregado:'))) {
       const inlineMatch = lineStr.match(/(?:Nome|Funcionário|Empregado):\s*([A-Za-zÀ-ÿ\s]+)/i);
-      if (inlineMatch && isValidEmployeeName(inlineMatch[1])) {
+      if (inlineMatch && isValidEmployeeName(inlineMatch[1], false)) {
         payslip.employeeName = inlineMatch[1].trim();
       }
     }
 
-    // Cargo e Admissão (normalmente linha logo abaixo do nome)
-    if (lineStr.includes('Admissão:') || lineStr.includes('Técnico') || lineStr.includes('Enfermeir') || lineStr.includes('Médic')) {
+    // Fallback de Cargo e Admissão caso não tenha vindo na estrutura padrão acima
+    if (!payslip.admissionDate && lineStr.includes('Admissão:')) {
       const admMatch = lineStr.match(/(\d{2}\/\d{2}\/\d{4})/);
-      if (admMatch) {
-        payslip.admissionDate = admMatch[1];
-      }
-      // O cargo fica nos itens da esquerda (x < 350)
-      const roleItems = line.filter(it => it.x < 350 && !it.str.includes('Admissão'));
-      if (roleItems.length > 0 && !payslip.role) {
-        payslip.role = roleItems.map(it => it.str).join(' ').trim();
+      if (admMatch) payslip.admissionDate = admMatch[1];
+      if (!payslip.role) {
+        const roleItems = line.filter(it => it.x >= 35 && it.x < 365 && !/admiss[aã]o/i.test(it.str));
+        if (roleItems.length > 0) payslip.role = roleItems.map(it => it.str).join(' ').trim();
       }
     }
 
     // Totais de Vencimentos e Descontos
     if (lineStr.includes('Total de Vencimentos') || lineStr.includes('Total de Descontos')) {
-      if (i + 1 < lines.length) {
-        const nextLine = lines[i + 1];
-        const earnVal = nextLine.find(it => it.x >= 360 && it.x < 440);
-        const discVal = nextLine.find(it => it.x >= 440 && it.x < 520);
+      if (i + 1 < targetLines.length) {
+        const nextLine = targetLines[i + 1];
+        const earnVal = nextLine.find(it => it.x >= earnMinX && it.x < discMinX && /[\d.,]+/.test(it.str));
+        const discVal = nextLine.find(it => it.x >= discMinX && it.x < tableMaxX && /[\d.,]+/.test(it.str));
         if (earnVal) {
-          const val = parseCurrencyBR(earnVal.str);
-          if (val > 0) payslip.grossEarnings = val;
+          payslip.grossEarnings = parseCurrencyBR(earnVal.str);
+          grossExplicitlyRead = true;
         }
         if (discVal) {
-          const val = parseCurrencyBR(discVal.str);
-          if (val > 0) payslip.totalDiscounts = val;
+          payslip.totalDiscounts = parseCurrencyBR(discVal.str);
+          discExplicitlyRead = true;
         }
       }
     }
 
     // Valor Líquido
     if (lineStr.includes('Valor Líquido')) {
-      const netValItem = line.find(it => it.x >= 420 && it.x < 520 && /[\d.,]+/.test(it.str));
+      const netValItem = line.find(it => it.x >= discMinX - 25 && it.x < tableMaxX && /\d/.test(it.str));
       if (netValItem) {
-        const val = parseCurrencyBR(netValItem.str);
-        if (val > 0) payslip.netSalary = val;
-      } else if (i + 1 < lines.length) {
-        const nextLine = lines[i + 1];
-        const nextNetVal = nextLine.find(it => it.x >= 420 && it.x < 520 && /[\d.,]+/.test(it.str));
+        payslip.netSalary = parseCurrencyBR(netValItem.str);
+        netExplicitlyRead = true;
+      } else if (i + 1 < targetLines.length) {
+        const nextLine = targetLines[i + 1];
+        const nextNetVal = nextLine.find(it => it.x >= discMinX - 25 && it.x < tableMaxX && /\d/.test(it.str));
         if (nextNetVal) {
-          const val = parseCurrencyBR(nextNetVal.str);
-          if (val > 0) payslip.netSalary = val;
+          payslip.netSalary = parseCurrencyBR(nextNetVal.str);
+          netExplicitlyRead = true;
         }
       }
     }
 
     // Linha de Bases (Salário Base, Sal. Contr. INSS, Base Cálc. FGTS, F.G.T.S do Mês, Base Cálc. IRRF, Faixa IRRF)
     if (lineStr.includes('Salário Base') || lineStr.includes('Sal. Contr. INSS') || lineStr.includes('Base Cálc. FGTS')) {
-      // Localiza a linha logo abaixo que de fato contém os valores monetários (salta texto de declaração se houver)
       let baseLine = null;
-      for (let k = i + 1; k < Math.min(i + 4, lines.length); k++) {
-        if (lines[k].some(it => /^\d{1,3}(?:\.\d{3})*,\d{2}$/.test(it.str))) {
-          baseLine = lines[k];
+      for (let k = i + 1; k < Math.min(i + 4, targetLines.length); k++) {
+        if (targetLines[k].some(it => /^\d{1,3}(?:\.\d{3})*,\d{2}$/.test(it.str))) {
+          baseLine = targetLines[k];
           break;
         }
       }
@@ -459,22 +596,24 @@ export async function parseSinglePayslipPdf(arrayBuffer, fileName = '') {
         const fgtsItem = baseLine.find(it => it.x >= 180 && it.x < 280);
         if (fgtsItem) payslip.baseFgts = parseCurrencyBR(fgtsItem.str);
 
-        const fgtsMonthItem = baseLine.find(it => it.x >= 280 && it.x < 360);
+        const fgtsMonthItem = baseLine.find(it => it.x >= 280 && it.x < earnMinX);
         if (fgtsMonthItem) payslip.fgtsValue = parseCurrencyBR(fgtsMonthItem.str);
 
-        const irrfItem = baseLine.find(it => it.x >= 360 && it.x < 440);
+        const irrfItem = baseLine.find(it => it.x >= earnMinX && it.x < discMinX);
         if (irrfItem) payslip.baseIrrf = parseCurrencyBR(irrfItem.str);
 
-        const irrfRateItem = baseLine.find(it => it.x >= 440 && it.x < 520);
+        const irrfRateItem = baseLine.find(it => it.x >= discMinX && it.x < tableMaxX);
         if (irrfRateItem) payslip.irrfRate = parseCurrencyBR(irrfRateItem.str);
       }
     }
   }
 
-  // 4. Extração das Rubricas / Verbas estritamente dentro da tabela de eventos (sem conflitos com margem de assinatura)
+  // Extração das Rubricas / Verbas estritamente dentro da tabela de eventos (sem margem de assinatura)
   for (const line of targetLines) {
     const firstIt = line[0];
-    const isWithinTableBounds = headerY && footerY ? (firstIt.y < headerY && firstIt.y > footerY) : true;
+    const isWithinTableBounds = (headerY && footerY)
+      ? (firstIt.y < headerY - 2 && firstIt.y > footerY + 2)
+      : true;
 
     if (isWithinTableBounds && firstIt && /^\d{1,5}$/.test(firstIt.str) && firstIt.x < 35) {
       const lineStrFull = line.map(it => it.str).join(' ');
@@ -487,39 +626,42 @@ export async function parseSinglePayslipPdf(arrayBuffer, fileName = '') {
         !lineStrFull.includes('CBO')
       ) {
         const code = firstIt.str;
-        // Pega os itens de descrição estritamente na faixa horizontal de descrição (evita margem de assinatura à direita)
-        const descItems = line.filter(it => it.x >= 35 && it.x < 300);
-        const refItem = line.find(it => it.x >= 300 && it.x < 360);
-        const earnItem = line.find(it => it.x >= 360 && it.x < 440);
-        const discItem = line.find(it => it.x >= 440 && it.x < 520);
+        const descItems = line.filter(it => it.x >= 35 && it.x < descMaxX);
+        const refItems = line.filter(it => it.x >= descMaxX && it.x < earnMinX);
+        const earnItems = line.filter(it => it.x >= earnMinX && it.x < discMinX);
+        const discItems = line.filter(it => it.x >= discMinX && it.x < tableMaxX);
 
-        const description = descItems.map(it => it.str).join(' ');
-        const reference = refItem ? refItem.str : '0';
-        const earnings = earnItem ? parseCurrencyBR(earnItem.str) : 0;
-        const discounts = discItem ? parseCurrencyBR(discItem.str) : 0;
+        const description = descItems.map(it => it.str).join(' ').replace(/\s+/g, ' ').trim();
+        const reference = refItems.length > 0 ? refItems.map(it => it.str).join(' ').trim() : '0';
+        const earnings = earnItems.length > 0
+          ? earnItems.reduce((acc, it) => acc + parseCurrencyBR(it.str), 0)
+          : 0;
+        const discounts = discItems.length > 0
+          ? discItems.reduce((acc, it) => acc + parseCurrencyBR(it.str), 0)
+          : 0;
 
         if (description && (earnings > 0 || discounts > 0 || code)) {
           payslip.events.push({
             code,
             description,
             reference,
-            earnings,
-            discounts
+            earnings: Math.round(earnings * 100) / 100,
+            discounts: Math.round(discounts * 100) / 100
           });
         }
       }
     }
   }
 
-  // Fallbacks: caso o nome ou código não tenham sido lidos do PDF, usa o nome do arquivo
-  if (!payslip.employeeName && filenameEmployeeName && isValidEmployeeName(filenameEmployeeName)) {
-    payslip.employeeName = filenameEmployeeName;
+  // Fallbacks: caso o nome ou código não tenham sido lidos do PDF, usa os metadados do arquivo
+  if (!payslip.employeeName && fnMeta.employeeName && isValidEmployeeName(fnMeta.employeeName, true)) {
+    payslip.employeeName = fnMeta.employeeName;
   }
-  if (!payslip.employeeCode && filenameEmployeeCode) {
-    payslip.employeeCode = filenameEmployeeCode;
+  if (!payslip.employeeCode && fnMeta.employeeCode) {
+    payslip.employeeCode = fnMeta.employeeCode;
   }
 
-  // Backup para salário base caso zerado mas tenha DIAS NORMAIS
+  // Backup para salário base caso zerado mas tenha DIAS NORMAIS / SALARIO
   if (!payslip.baseSalary && payslip.events.length > 0) {
     const normalDays = payslip.events.find(e => e.description.includes('NORMAIS') || e.description.includes('SALARIO'));
     if (normalDays && normalDays.earnings > 0) {
@@ -527,31 +669,109 @@ export async function parseSinglePayslipPdf(arrayBuffer, fileName = '') {
     }
   }
 
-  // Validação e recálculo de totais a partir das rubricas caso zerados ou multi-páginas
+  // Validação matemática: confere soma das verbas contra Total de Vencimentos / Descontos / Líquido
   const sumEventsEarnings = Math.round(payslip.events.reduce((acc, ev) => acc + (ev.earnings || 0), 0) * 100) / 100;
   const sumEventsDiscounts = Math.round(payslip.events.reduce((acc, ev) => acc + (ev.discounts || 0), 0) * 100) / 100;
 
-  if (!payslip.grossEarnings && sumEventsEarnings > 0) {
+  if (!grossExplicitlyRead && sumEventsEarnings > 0) {
     payslip.grossEarnings = sumEventsEarnings;
   }
-  if (!payslip.totalDiscounts && sumEventsDiscounts > 0) {
+  if (!discExplicitlyRead && sumEventsDiscounts > 0) {
     payslip.totalDiscounts = sumEventsDiscounts;
   }
-  if (!payslip.netSalary) {
+  if (!netExplicitlyRead) {
     payslip.netSalary = Math.round((payslip.grossEarnings - payslip.totalDiscounts) * 100) / 100;
   }
+
+  const earningsDiff = Math.abs(sumEventsEarnings - payslip.grossEarnings);
+  const discountsDiff = Math.abs(sumEventsDiscounts - payslip.totalDiscounts);
+  const netDiff = Math.abs((Math.round((payslip.grossEarnings - payslip.totalDiscounts) * 100) / 100) - payslip.netSalary);
+
+  payslip.sumEventsEarnings = sumEventsEarnings;
+  payslip.sumEventsDiscounts = sumEventsDiscounts;
+  payslip.hasMathMismatch = payslip.events.length > 0 && (earningsDiff > 0.02 || discountsDiff > 0.02 || netDiff > 0.02);
 
   return payslip;
 }
 
 /**
- * Cruza o holerite lido com a base de colaboradores do Nexa CLINIC
- * Utiliza cascata inteligente de correspondência (Matrícula, Nome Exato, Nome Compacto, 
- * Token Overlap e Similaridade Fuzzy por Proximidade).
+ * Lê um Buffer PDF (de 1 página ou multipágina, como o PDF grande da contabilidade)
+ * e retorna um array com todos os holerites encontrados, com progresso por página.
+ */
+export async function parseSinglePdfPages(arrayBuffer, fileName = '', onPageProgress = null) {
+  const pages = await extractPdfTextItemsByPage(arrayBuffer);
+  const results = [];
+
+  for (let i = 0; i < pages.length; i++) {
+    const pg = pages[i];
+    const parsed = parsePayslipPageItems(pg.items, fileName, pg.height, pg.pageNum);
+
+    if (typeof onPageProgress === 'function') {
+      await onPageProgress(pg.pageNum, pg.totalPages, parsed);
+    }
+
+    // Ignora páginas completamente vazias/em branco sem colaborador nem verbas
+    const hasContent = parsed.events.length > 0 || parsed.employeeName || parsed.grossEarnings > 0;
+    if (!hasContent) continue;
+
+    // Caso raro: continuação de um mesmo colaborador cuja página anterior não teve Totais
+    const prev = results[results.length - 1];
+    const isContinuation =
+      prev &&
+      !prev.netSalary &&
+      prev.grossEarnings === 0 &&
+      prev.employeeCode &&
+      parsed.employeeCode === prev.employeeCode &&
+      parsed.events.length > 0;
+
+    if (isContinuation) {
+      prev.events.push(...parsed.events);
+      if (parsed.grossEarnings > 0) prev.grossEarnings = parsed.grossEarnings;
+      if (parsed.totalDiscounts > 0) prev.totalDiscounts = parsed.totalDiscounts;
+      if (parsed.netSalary > 0) prev.netSalary = parsed.netSalary;
+      if (parsed.baseSalary > 0) prev.baseSalary = parsed.baseSalary;
+      if (parsed.baseInss > 0) prev.baseInss = parsed.baseInss;
+      if (parsed.baseFgts > 0) prev.baseFgts = parsed.baseFgts;
+      if (parsed.fgtsValue > 0) prev.fgtsValue = parsed.fgtsValue;
+      if (parsed.baseIrrf > 0) prev.baseIrrf = parsed.baseIrrf;
+      prev.sumEventsEarnings = Math.round(prev.events.reduce((a, e) => a + (e.earnings || 0), 0) * 100) / 100;
+      prev.sumEventsDiscounts = Math.round(prev.events.reduce((a, e) => a + (e.discounts || 0), 0) * 100) / 100;
+      prev.hasMathMismatch =
+        Math.abs(prev.sumEventsEarnings - prev.grossEarnings) > 0.02 ||
+        Math.abs(prev.sumEventsDiscounts - prev.totalDiscounts) > 0.02;
+    } else {
+      results.push(parsed);
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Analisa e extrai dados de um único PDF individual de contracheque (compatibilidade)
+ */
+export async function parseSinglePayslipPdf(arrayBuffer, fileName = '') {
+  const list = await parseSinglePdfPages(arrayBuffer, fileName);
+  return list[0] || parsePayslipPageItems([], fileName, 842, 1);
+}
+
+/**
+ * Cruza o holerite lido com a base de colaboradores do Nex-Ai CLINIC.
+ * Prioriza CPF exato (11 dígitos), seguido por Matrícula, Nome Exato,
+ * Nome Compacto, Token Overlap e Similaridade Fuzzy por Proximidade.
  */
 export function matchEmployee(payslip, employeesList = []) {
   if (!employeesList || employeesList.length === 0) {
     return { isMatched: false, employee: null, confidence: 0, matchMethod: null };
+  }
+
+  // 0. Tentar por CPF exato extraído do holerite (100% determinístico)
+  const pCpfDigits = normalizeDigits(payslip.cpf);
+  if (pCpfDigits.length === 11) {
+    const byCpf = employeesList.find(emp => normalizeDigits(emp.cpf) === pCpfDigits);
+    if (byCpf) {
+      return { isMatched: true, employee: byCpf, confidence: 100, matchMethod: 'cpf' };
+    }
   }
 
   const pCode = payslip.employeeCode ? String(payslip.employeeCode).trim() : '';
@@ -586,7 +806,7 @@ export function matchEmployee(payslip, employeesList = []) {
       return { isMatched: true, employee: byExact, confidence: 100, matchMethod: 'nome_exato' };
     }
 
-    // 3. Tentar por Nome Compacto (sem espaços, para nomes concatenados em arquivos como SUILAJULIANARODRIGUESNOGUEIRA)
+    // 3. Tentar por Nome Compacto (sem espaços)
     const byCompact = employeesList.find(emp => {
       const eNorm = normalizeName(emp.name);
       return eNorm.replace(/\s+/g, '') === pCompact;
@@ -600,7 +820,6 @@ export function matchEmployee(payslip, employeesList = []) {
       const byTokens = employeesList.find(emp => {
         const eTokens = getNameTokens(normalizeName(emp.name));
         if (eTokens.length < 2) return false;
-        // Primeiro nome e último nome coincidem
         return eTokens[0] === pTokens[0] && eTokens[eTokens.length - 1] === pTokens[pTokens.length - 1];
       });
       if (byTokens) {
@@ -635,7 +854,7 @@ export function matchEmployee(payslip, employeesList = []) {
     }
   }
 
-  // 6. Tentativa adicional via nome do arquivo caso o PDF tenha lido texto diferente
+  // 6. Tentativa adicional via nome do arquivo Alterdata
   if (payslip.fileName) {
     const fnMatch = payslip.fileName.match(/(\d+)-(\d{2})-(\d{4})-[A-Za-z]+-(\d+)-([A-Za-z0-9_]+)/i);
     const rawFnName = fnMatch ? fnMatch[5] : '';
@@ -655,23 +874,47 @@ export function matchEmployee(payslip, employeesList = []) {
   return { isMatched: false, employee: null, confidence: 0, matchMethod: null };
 }
 
+function attachMatchAndId(parsed, employeesList, indexNumber) {
+  const matchRes = matchEmployee(parsed, employeesList);
+  return {
+    ...parsed,
+    id: 'ps-' + indexNumber,
+    isMatched: matchRes.isMatched,
+    matchedEmployee: matchRes.employee,
+    matchConfidence: matchRes.confidence || 0,
+    matchMethod: matchRes.matchMethod
+  };
+}
+
 /**
- * Processa um arquivo ZIP ou lista de arquivos PDF (suporta pacotes de até 25MB e centenas de PDFs)
+ * Processa um arquivo ZIP, um PDF grande multipágina ou uma lista de PDFs individuais (até 50MB).
  */
 export async function parsePayslipsBatch(fileOrFiles, employeesList = [], onProgress = () => {}) {
   const payslips = [];
   const errors = [];
 
-  // Validação de tamanho máximo (limite generoso de 25MB)
-  const MAX_BYTES = 25 * 1024 * 1024;
-  if (fileOrFiles instanceof File && fileOrFiles.size > MAX_BYTES) {
-    throw new Error(`Arquivo excede o limite suportado de 25MB (tamanho atual: ${(fileOrFiles.size / (1024 * 1024)).toFixed(1)}MB).`);
+  const MAX_BYTES = 50 * 1024 * 1024;
+  const checkSize = (file) => {
+    if (file && file.size > MAX_BYTES) {
+      throw new Error(`Arquivo "${file.name}" excede o limite suportado de 50MB (tamanho atual: ${(file.size / (1024 * 1024)).toFixed(1)}MB).`);
+    }
+  };
+
+  if (fileOrFiles instanceof File) {
+    checkSize(fileOrFiles);
+  } else if (Array.isArray(fileOrFiles)) {
+    fileOrFiles.forEach(checkSize);
   }
 
-  // Se for um único arquivo ZIP
-  if (fileOrFiles instanceof File && (fileOrFiles.name.endsWith('.zip') || fileOrFiles.type.includes('zip'))) {
+  const singleFile = fileOrFiles instanceof File
+    ? fileOrFiles
+    : (Array.isArray(fileOrFiles) && fileOrFiles.length === 1 ? fileOrFiles[0] : null);
+
+  const isSingleZip = singleFile && (singleFile.name.toLowerCase().endsWith('.zip') || (singleFile.type || '').includes('zip'));
+
+  if (isSingleZip) {
     const zip = new JSZip();
-    const contents = await zip.loadAsync(fileOrFiles);
+    const contents = await zip.loadAsync(singleFile);
     const pdfEntries = [];
 
     contents.forEach((relativePath, zipEntry) => {
@@ -686,49 +929,55 @@ export async function parsePayslipsBatch(fileOrFiles, employeesList = [], onProg
       const percent = total > 0 ? Math.round(((idx + 1) / total) * 100) : 100;
       onProgress({ current: idx + 1, total, fileName: entry.name, percent });
 
-      // Respira o event loop para atualizar a interface
-      await new Promise(r => setTimeout(r, 6));
+      await new Promise(r => setTimeout(r, 4));
 
       try {
         const arrayBuffer = await entry.async('arraybuffer');
-        const parsed = await parseSinglePayslipPdf(arrayBuffer, entry.name);
-        const matchRes = matchEmployee(parsed, employeesList);
-        payslips.push({
-          ...parsed,
-          id: 'ps-' + (idx + 1),
-          isMatched: matchRes.isMatched,
-          matchedEmployee: matchRes.employee,
-          matchConfidence: matchRes.confidence || 0,
-          matchMethod: matchRes.matchMethod
-        });
+        const pagePayslips = await parseSinglePdfPages(arrayBuffer, entry.name);
+        for (const parsed of pagePayslips) {
+          payslips.push(attachMatchAndId(parsed, employeesList, payslips.length + 1));
+        }
       } catch (err) {
         console.warn(`Erro ao processar PDF ${entry.name}:`, err);
         errors.push({ fileName: entry.name, error: err.message || 'Erro de leitura' });
       }
     }
   } else {
-    // Lista de arquivos individuais (PDFs selecionados)
     const files = Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles];
-    const total = files.length;
-    for (let idx = 0; idx < total; idx++) {
+    const totalFiles = files.length;
+
+    for (let idx = 0; idx < totalFiles; idx++) {
       const file = files[idx];
-      const percent = total > 0 ? Math.round(((idx + 1) / total) * 100) : 100;
-      onProgress({ current: idx + 1, total, fileName: file.name, percent });
-
-      await new Promise(r => setTimeout(r, 6));
-
       try {
         const arrayBuffer = await file.arrayBuffer();
-        const parsed = await parseSinglePayslipPdf(arrayBuffer, file.name);
-        const matchRes = matchEmployee(parsed, employeesList);
-        payslips.push({
-          ...parsed,
-          id: 'ps-' + (idx + 1),
-          isMatched: matchRes.isMatched,
-          matchedEmployee: matchRes.employee,
-          matchConfidence: matchRes.confidence || 0,
-          matchMethod: matchRes.matchMethod
-        });
+        const pagePayslips = await parseSinglePdfPages(
+          arrayBuffer,
+          file.name,
+          async (pageNum, totalPages, parsed) => {
+            if (totalFiles === 1) {
+              const percent = totalPages > 0 ? Math.round((pageNum / totalPages) * 100) : 100;
+              const label = parsed.employeeName
+                ? `Página ${pageNum} de ${totalPages} • ${parsed.employeeName}`
+                : `${file.name} (Página ${pageNum} de ${totalPages})`;
+              onProgress({ current: pageNum, total: totalPages, fileName: label, percent });
+            } else {
+              const percent = totalFiles > 0 ? Math.round(((idx + pageNum / Math.max(totalPages, 1)) / totalFiles) * 100) : 100;
+              onProgress({
+                current: idx + 1,
+                total: totalFiles,
+                fileName: `${file.name} (${pageNum}/${totalPages})`,
+                percent
+              });
+            }
+            if (pageNum % 4 === 0 || pageNum === totalPages) {
+              await new Promise(r => setTimeout(r, 0));
+            }
+          }
+        );
+
+        for (const parsed of pagePayslips) {
+          payslips.push(attachMatchAndId(parsed, employeesList, payslips.length + 1));
+        }
       } catch (err) {
         console.warn(`Erro ao processar ${file.name}:`, err);
         errors.push({ fileName: file.name, error: err.message || 'Erro de leitura' });
@@ -736,22 +985,26 @@ export async function parsePayslipsBatch(fileOrFiles, employeesList = [], onProg
     }
   }
 
-  // Resumo
+  // Resumo (alinhado com os filtros da tabela: Vinculado = matched com CPF disponível)
   const totalCount = payslips.length;
   const matchedCount = payslips.filter(p => p.isMatched && (p.matchedEmployee?.cpf || p.cpf)).length;
+  const readyCount = payslips.filter(p => !!(p.matchedEmployee?.cpf || p.cpf)).length;
   const unmatchedCount = totalCount - matchedCount;
-  const totalEarnings = payslips.reduce((acc, p) => acc + (p.grossEarnings || 0), 0);
-  const totalDiscounts = payslips.reduce((acc, p) => acc + (p.totalDiscounts || 0), 0);
-  const totalNet = payslips.reduce((acc, p) => acc + (p.netSalary || 0), 0);
+  const totalEarnings = Math.round(payslips.reduce((acc, p) => acc + (p.grossEarnings || 0), 0) * 100) / 100;
+  const totalDiscounts = Math.round(payslips.reduce((acc, p) => acc + (p.totalDiscounts || 0), 0) * 100) / 100;
+  const totalNet = Math.round(payslips.reduce((acc, p) => acc + (p.netSalary || 0), 0) * 100) / 100;
+  const integrityErrorsCount = payslips.filter(p => p.hasMathMismatch).length;
 
   return {
     summary: {
       totalCount,
       matchedCount,
+      readyCount,
       unmatchedCount,
       totalEarnings,
       totalDiscounts,
       totalNet,
+      integrityErrorsCount,
       errorsCount: errors.length,
       errors
     },
