@@ -513,6 +513,23 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `src/components/ConfigPanel.jsx`, `src/services/firebase/authService.js`.
 - **Complexidade:** Baixa.
 
+---
+
+### [SM-033] Otimização de Build e Code-Splitting de Chunks (Bundle & Legacy)
+- **Data:** 08/12/2026
+- **Módulo:** Geral / Infraestrutura de Build (`vite.config.ts`, `src/App.jsx`)
+- **Título:** Code-Splitting por Módulo e Correção de Imports Dinâmicos Ineficazes
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada durante a validação de build (`vite build`), que levou ~20m 44s e gerou um único chunk principal de ~15,8 MB (`index.js` + `index-legacy.js`), além de múltiplos avisos `INEFFECTIVE_DYNAMIC_IMPORT` (em `src/firebase.js`, `xlsx`, `clinicalService.js`, `systemService.js`, `assistService.js`, `multiService.js`, `sesmtConstants.js`, `passwordPolicy.js` e `firebase/firestore`).
+- **Descrição Técnica:**
+  - Adotar carregamento sob demanda (`React.lazy` + `Suspense`) para os painéis dos módulos em `src/App.jsx` (evitando carregar todos os módulos e bibliotecas pesadas como `xlsx`, `jspdf`, `recharts` e `pdfjs-dist` no bundle inicial).
+  - Configurar `build.rolldownOptions.output.codeSplitting` em `vite.config.ts` para isolar fornecedores pesados (`firebase`, `xlsx`, `recharts`, `pdf`).
+  - Padronizar imports estáticos vs. dinâmicos nos serviços onde há `INEFFECTIVE_DYNAMIC_IMPORT` para que os chunks sejam efetivamente separados.
+  - Revisar a necessidade do `@vitejs/plugin-legacy` para alvos muito antigos se aplicável.
+- **Benefício Operacional:** Redução drástica do tempo de build/deploy e carregamento inicial muito mais rápido da aplicação nos computadores e tablets da clínica.
+- **Arquivos Envolvidos:** `vite.config.ts`, `src/App.jsx`, `src/firebase.js`, `src/services/firebase/*.js`.
+- **Complexidade:** Média.
+
 
 
 
