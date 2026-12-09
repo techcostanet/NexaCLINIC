@@ -334,8 +334,8 @@ export const MODULE_GUIDES = {
         desc: 'Aba dedicada "Marmitas" no RH com sub-abas Pacotes, Fechamento e Terceirizados. Liberação de pacotes (15, 22 ou 26 refeições) para funcionários e prestadores terceirizados, conferência e assinatura digital com o dedo na tela pelo Portal da Empresa (/portal), filtros combináveis (vínculo, aceite, status e busca), emissão do Termo já com assinatura digital e impressão de relatórios gerenciais.'
       },
       {
-        title: 'Atualização Bancária pelo Portal & Exportação XLSX Consolidada',
-        desc: 'Portal do Colaborador configurável no .CONFIG entre Modo Bancários (ativo por padrão enquanto Marmitas permanece oculto) e Modo Marmitas. Colaboradores conferem seu nome e preenchem Tipo (Corrente/Poupança), Banco, Agência, Conta e PIX com CPF + 4 dígitos; o RH sincroniza tudo automaticamente na aba Bancários da ficha e exporta planilha Excel (.xlsx) consolidada com status de preenchimento.'
+        title: 'Atualização Bancária pelo Portal, Controle de Pendentes & Exportação XLSX',
+        desc: 'Portal do Colaborador configurável no .CONFIG entre Modo Bancários (ativo por padrão enquanto Marmitas permanece oculto) e Modo Marmitas. Colaboradores conferem seu nome e preenchem obrigatoriamente Tipo (Corrente/Poupança via radio), Banco, Agência, Conta e PIX com CPF + 4 dígitos; o RH sincroniza tudo automaticamente na aba Bancários da ficha, consulta rapidamente quem falta pelo botão Pendentes (com cobrança via WhatsApp e cópia da lista) e exporta planilha Excel (.xlsx) consolidada.'
       },
       {
         title: 'Apresentações Visuais Interativas, PowerPoint (PPTX) & Vídeo YouTube',

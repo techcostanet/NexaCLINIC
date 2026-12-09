@@ -67,7 +67,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
 
   // Dados Bancários (Modo 'bank_data')
   const [bankForm, setBankForm] = useState({
-    bankAccountType: 'Corrente',
+    bankAccountType: '',
     bankName: '',
     bankAgency: '',
     bankAccount: '',
@@ -264,7 +264,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
       if (portalMode === 'bank_data') {
         const upd = await getEmployeeBankUpdate(session.id);
         setBankForm({
-          bankAccountType: upd?.bankAccountType || session.bankAccountType || 'Corrente',
+          bankAccountType: upd?.bankAccountType || session.bankAccountType || '',
           bankName: upd?.bankName || session.bankName || '',
           bankAgency: upd?.bankAgency || session.bankAgency || '',
           bankAccount: upd?.bankAccount || session.bankAccount || '',
@@ -936,39 +936,55 @@ export default function EmployeeMealPortal({ onExitPortal }) {
 
             <form onSubmit={handleSaveBankData} style={styles.form}>
               <div style={styles.formGroup}>
-                <label style={styles.label}>Tipo</label>
+                <label style={styles.label}>Tipo *</label>
                 <div style={{
                   display: 'grid',
                   gridTemplateColumns: '1fr 1fr',
-                  gap: '8px'
+                  gap: '10px'
                 }}>
                   {['Corrente', 'Poupança'].map((accType) => {
-                    const isActive = (bankForm.bankAccountType || 'Corrente') === accType;
+                    const isActive = bankForm.bankAccountType === accType;
                     return (
-                      <button
+                      <label
                         key={accType}
-                        type="button"
-                        onClick={() => setBankForm(prev => ({ ...prev, bankAccountType: accType }))}
                         style={{
-                          padding: '12px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '10px',
+                          padding: '12px 14px',
                           borderRadius: '10px',
                           border: isActive ? '2px solid #0284c7' : '1px solid #cbd5e1',
                           backgroundColor: isActive ? '#e0f2fe' : '#ffffff',
-                          color: isActive ? '#0369a1' : '#475569',
+                          color: isActive ? '#0369a1' : '#334155',
                           fontWeight: 700,
-                          fontSize: '0.9rem',
+                          fontSize: '0.92rem',
                           cursor: 'pointer'
                         }}
                       >
-                        {accType}
-                      </button>
+                        <input
+                          type="radio"
+                          name="portalBankAccountType"
+                          value={accType}
+                          checked={isActive}
+                          onChange={() => setBankForm(prev => ({ ...prev, bankAccountType: accType }))}
+                          required
+                          style={{
+                            width: '18px',
+                            height: '18px',
+                            margin: 0,
+                            accentColor: '#0284c7',
+                            cursor: 'pointer'
+                          }}
+                        />
+                        <span>{accType}</span>
+                      </label>
                     );
                   })}
                 </div>
               </div>
 
               <div style={styles.formGroup}>
-                <label style={styles.label}>Banco</label>
+                <label style={styles.label}>Banco *</label>
                 <input
                   type="text"
                   list="portal-brazilian-banks"
@@ -997,7 +1013,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                 <div style={styles.formGroup}>
-                  <label style={styles.label}>Agência</label>
+                  <label style={styles.label}>Agência *</label>
                   <input
                     type="text"
                     value={bankForm.bankAgency}
@@ -1009,7 +1025,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                 </div>
 
                 <div style={styles.formGroup}>
-                  <label style={styles.label}>Conta</label>
+                  <label style={styles.label}>Conta *</label>
                   <input
                     type="text"
                     value={bankForm.bankAccount}
@@ -1022,12 +1038,13 @@ export default function EmployeeMealPortal({ onExitPortal }) {
               </div>
 
               <div style={styles.formGroup}>
-                <label style={styles.label}>PIX</label>
+                <label style={styles.label}>PIX *</label>
                 <input
                   type="text"
                   value={bankForm.pixKey}
                   onChange={e => setBankForm(prev => ({ ...prev, pixKey: e.target.value }))}
                   placeholder="CPF, celular, e-mail ou chave aleatória"
+                  required
                   style={{ ...styles.input, paddingLeft: '14px' }}
                 />
               </div>

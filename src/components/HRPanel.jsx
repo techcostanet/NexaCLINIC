@@ -165,6 +165,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
     handleExportFullCadaster,
     handleExportBankDataXlsx,
     bankDataSummary,
+    pendingBankEmployees,
     handleExportBirthdays,
     handleExportWarnings,
     handleSaveDashboardLayout,
@@ -210,6 +211,10 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
   // View Mode: 'compact' (Padrão) | 'normal' | 'cards'
   const [employeeViewMode, setEmployeeViewMode] = useState('compact');
   const [showBirthdayMuralModal, setShowBirthdayMuralModal] = useState(false);
+  const [showPendingBankModal, setShowPendingBankModal] = useState(false);
+  const [pendingBankSearch, setPendingBankSearch] = useState('');
+  const [pendingBankSector, setPendingBankSector] = useState('');
+  const [copiedPendingList, setCopiedPendingList] = useState(false);
   const [pendingExamAdd, setPendingExamAdd] = useState(null);
   const triggerOpenExamAdd = (target = null) => {
     setActiveTab('exams');
@@ -1610,6 +1615,26 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                   <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
                     <button
                       type="button"
+                      onClick={() => setShowPendingBankModal(true)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        padding: '0.55rem 0.9rem',
+                        borderRadius: '8px',
+                        border: bankDataSummary.pending > 0 ? '1px solid #fcd34d' : '1px solid #86efac',
+                        backgroundColor: bankDataSummary.pending > 0 ? '#fffbeb' : '#f0fdf4',
+                        color: bankDataSummary.pending > 0 ? '#b45309' : '#15803d',
+                        fontWeight: '700',
+                        fontSize: '0.82rem',
+                        cursor: 'pointer'
+                      }}
+                      title="Ver lista rápida de colaboradores que ainda não atualizaram os dados bancários"
+                    >
+                      <AlertTriangle size={15} /> Pendentes ({bankDataSummary.pending})
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleExportBankDataXlsx(null)}
                       style={{
                         display: 'inline-flex',
@@ -2357,42 +2382,89 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                             : 'Aguardando preenchimento pelo colaborador ou RH.'}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleExportBankDataXlsx(null)}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.4rem',
-                          padding: '0.5rem 0.9rem',
-                          borderRadius: '8px',
-                          border: '1px solid #86efac',
-                          backgroundColor: '#16a34a',
-                          color: '#ffffff',
-                          fontWeight: '700',
-                          fontSize: '0.8rem',
-                          cursor: 'pointer'
-                        }}
-                        title="Exportar planilha XLSX com dados bancários de todos os colaboradores"
-                      >
-                        <FileSpreadsheet size={15} /> Exportar
-                      </button>
+                      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => setShowPendingBankModal(true)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            padding: '0.5rem 0.85rem',
+                            borderRadius: '8px',
+                            border: bankDataSummary.pending > 0 ? '1px solid #fcd34d' : '1px solid #86efac',
+                            backgroundColor: bankDataSummary.pending > 0 ? '#fffbeb' : '#f0fdf4',
+                            color: bankDataSummary.pending > 0 ? '#b45309' : '#15803d',
+                            fontWeight: '700',
+                            fontSize: '0.8rem',
+                            cursor: 'pointer'
+                          }}
+                          title="Listar rapidamente quem ainda não preencheu os dados bancários"
+                        >
+                          <AlertTriangle size={14} /> Pendentes ({bankDataSummary.pending})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportBankDataXlsx(null)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            padding: '0.5rem 0.9rem',
+                            borderRadius: '8px',
+                            border: '1px solid #86efac',
+                            backgroundColor: '#16a34a',
+                            color: '#ffffff',
+                            fontWeight: '700',
+                            fontSize: '0.8rem',
+                            cursor: 'pointer'
+                          }}
+                          title="Exportar planilha XLSX com dados bancários de todos os colaboradores"
+                        >
+                          <FileSpreadsheet size={15} /> Exportar
+                        </button>
+                      </div>
                     </div>
 
                     <div style={styles.formGrid}>
                       <div className="form-group">
-                        <label>Tipo</label>
-                        <select
-                          className="form-control"
-                          value={empForm.bankAccountType || 'Corrente'}
-                          onChange={e => setEmpForm({ ...empForm, bankAccountType: e.target.value })}
-                        >
-                          <option value="Corrente">Corrente</option>
-                          <option value="Poupança">Poupança</option>
-                        </select>
+                        <label>Tipo *</label>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.2rem' }}>
+                          {['Corrente', 'Poupança'].map((accType) => {
+                            const isChecked = (empForm.bankAccountType || 'Corrente') === accType;
+                            return (
+                              <label
+                                key={accType}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '0.45rem',
+                                  padding: '0.55rem 0.75rem',
+                                  borderRadius: '8px',
+                                  border: isChecked ? '1.5px solid #ec4899' : '1px solid var(--border-color)',
+                                  backgroundColor: isChecked ? 'rgba(236, 72, 153, 0.08)' : '#ffffff',
+                                  fontWeight: '600',
+                                  fontSize: '0.85rem',
+                                  cursor: 'pointer',
+                                  margin: 0
+                                }}
+                              >
+                                <input
+                                  type="radio"
+                                  name="hrBankAccountType"
+                                  value={accType}
+                                  checked={isChecked}
+                                  onChange={() => setEmpForm({ ...empForm, bankAccountType: accType })}
+                                  style={{ width: '16px', height: '16px', margin: 0, accentColor: '#ec4899', cursor: 'pointer' }}
+                                />
+                                <span>{accType}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
                       </div>
                       <div className="form-group">
-                        <label>Banco</label>
+                        <label>Banco *</label>
                         <input
                           type="text"
                           className="form-control"
@@ -2402,7 +2474,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                         />
                       </div>
                       <div className="form-group">
-                        <label>Agência</label>
+                        <label>Agência *</label>
                         <input
                           type="text"
                           className="form-control"
@@ -2412,7 +2484,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                         />
                       </div>
                       <div className="form-group">
-                        <label>Conta</label>
+                        <label>Conta *</label>
                         <input
                           type="text"
                           className="form-control"
@@ -2422,7 +2494,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                         />
                       </div>
                       <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                        <label>PIX</label>
+                        <label>PIX *</label>
                         <input
                           type="text"
                           className="form-control"
@@ -3014,6 +3086,214 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
       />
 
 
+
+      {/* Modal Rápido: Pendentes de Atualização Bancária */}
+      {showPendingBankModal && (() => {
+        const filteredPending = pendingBankEmployees.filter(emp => {
+          const secName = normalizeSectorName(sectors.find(s => s.id === emp.sectorId)?.name || emp.sectorId || '');
+          const matchesSearch = !pendingBankSearch ||
+            (emp.name || '').toLowerCase().includes(pendingBankSearch.toLowerCase()) ||
+            (emp.cpf || '').includes(pendingBankSearch) ||
+            secName.toLowerCase().includes(pendingBankSearch.toLowerCase());
+          const matchesSector = !pendingBankSector || emp.sectorId === pendingBankSector || secName === pendingBankSector;
+          return matchesSearch && matchesSector;
+        });
+
+        const handleCopyPendingList = async () => {
+          const lines = filteredPending.map((emp, idx) => {
+            const secName = normalizeSectorName(sectors.find(s => s.id === emp.sectorId)?.name || emp.sectorId || '-');
+            return `${idx + 1}. ${emp.name} (${secName})`;
+          });
+          const text = `Pendentes — Dados Bancários (${filteredPending.length}):\n${lines.join('\n')}`;
+          try {
+            await navigator.clipboard.writeText(text);
+            setCopiedPendingList(true);
+            setTimeout(() => setCopiedPendingList(false), 2500);
+          } catch (_) {}
+        };
+
+        return (
+          <div style={styles.modalOverlay}>
+            <div style={{ ...styles.modalCard, maxWidth: '760px', width: '95%' }}>
+              <div style={styles.modalHeader}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <AlertTriangle size={20} color="#d97706" />
+                  <h2 style={{ margin: 0, fontSize: '1.1rem' }}>
+                    Pendentes ({filteredPending.length})
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPendingBankModal(false)}
+                  style={styles.closeBtn}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', padding: '0.5rem 0' }}>
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '0.5rem',
+                  backgroundColor: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  borderRadius: '8px',
+                  padding: '0.65rem 0.85rem',
+                  fontSize: '0.82rem',
+                  color: '#92400e'
+                }}>
+                  <span>
+                    <strong>{bankDataSummary.pending}</strong> de <strong>{bankDataSummary.total}</strong> colaboradores ativos ainda precisam preencher todos os dados bancários e chave PIX.
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <div style={{ ...styles.searchWrapper, flex: 1, minWidth: '200px' }}>
+                    <Search size={16} style={styles.searchIcon} />
+                    <input
+                      type="text"
+                      placeholder="Pesquisar colaborador, CPF ou setor..."
+                      value={pendingBankSearch}
+                      onChange={e => setPendingBankSearch(e.target.value)}
+                      style={styles.searchInput}
+                    />
+                  </div>
+                  <select
+                    value={pendingBankSector}
+                    onChange={e => setPendingBankSector(e.target.value)}
+                    style={styles.filterSelect}
+                  >
+                    <option value="">Todos os Setores</option>
+                    {(sectors && sectors.length > 0 ? sectors : STANDARD_SECTORS)
+                      .map(s => ({ ...s, name: normalizeSectorName(s.name) }))
+                      .filter((s, idx, arr) => arr.findIndex(x => x.name === s.name) === idx)
+                      .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+                      .map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+
+                <div style={{ maxHeight: '50vh', overflowY: 'auto', border: '1px solid var(--border-color)', borderRadius: '8px' }}>
+                  <table style={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Colaborador</th>
+                        <th>Setor</th>
+                        <th>Telefone</th>
+                        <th>Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredPending.length === 0 ? (
+                        <tr>
+                          <td colSpan="4" style={styles.noDataCell}>
+                            {bankDataSummary.pending === 0
+                              ? 'Todos os colaboradores ativos já atualizaram seus dados bancários!'
+                              : 'Nenhum pendente encontrado para o filtro aplicado.'}
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredPending.map(emp => {
+                          const secName = normalizeSectorName(sectors.find(s => s.id === emp.sectorId)?.name || emp.sectorId || '-');
+                          const cleanPhone = String(emp.phone || '').replace(/\D/g, '');
+                          const portalLink = `${window.location.origin}/marmitas`;
+                          const waMsg = encodeURIComponent(
+                            `Olá ${emp.name.split(' ')[0]}, por favor acesse o Portal da Empresa (${portalLink}) usando seu CPF e os 4 primeiros dígitos do CPF para atualizar seus dados bancários e chave PIX.`
+                          );
+                          const waUrl = cleanPhone ? `https://wa.me/55${cleanPhone}?text=${waMsg}` : '';
+
+                          return (
+                            <tr key={emp.id}>
+                              <td style={{ fontWeight: '700', color: 'var(--text-primary)' }}>
+                                {emp.name}
+                                <div style={{ fontSize: '0.72rem', fontWeight: '400', color: 'var(--text-muted)' }}>
+                                  {emp.cpf}
+                                </div>
+                              </td>
+                              <td style={{ fontSize: '0.82rem' }}>{secName}</td>
+                              <td style={{ fontSize: '0.82rem' }}>{emp.phone || '-'}</td>
+                              <td>
+                                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                                  {waUrl && (
+                                    <a
+                                      href={waUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '0.25rem',
+                                        padding: '0.25rem 0.55rem',
+                                        borderRadius: '6px',
+                                        backgroundColor: '#16a34a',
+                                        color: '#ffffff',
+                                        fontSize: '0.75rem',
+                                        fontWeight: '700',
+                                        textDecoration: 'none'
+                                      }}
+                                      title="Enviar cobrança direta pelo WhatsApp"
+                                    >
+                                      <MessageCircle size={13} /> WhatsApp
+                                    </a>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setShowPendingBankModal(false);
+                                      handleOpenEmpEdit(emp);
+                                      setEmpActiveTab('bancarios');
+                                    }}
+                                    style={{ ...styles.actionEditBtn, padding: '0.25rem 0.55rem', fontSize: '0.75rem' }}
+                                    title="Abrir aba Bancários na ficha do colaborador"
+                                  >
+                                    Ficha
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', paddingTop: '0.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={handleCopyPendingList}
+                    disabled={filteredPending.length === 0}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      padding: '0.5rem 0.9rem',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-color)',
+                      backgroundColor: copiedPendingList ? '#dcfce7' : '#ffffff',
+                      color: copiedPendingList ? '#15803d' : 'var(--text-primary)',
+                      fontWeight: '700',
+                      fontSize: '0.82rem',
+                      cursor: filteredPending.length === 0 ? 'not-allowed' : 'pointer'
+                    }}
+                  >
+                    <FileText size={15} /> {copiedPendingList ? 'Copiado' : 'Copiar'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPendingBankModal(false)}
+                    className="btn btn-secondary"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 15 HR Reports Modal */}
       {isReportsOpen && (

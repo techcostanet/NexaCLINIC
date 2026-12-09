@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.96',
+      date: '09/12/2026',
+      title: 'Nex-Ai CLINIC (.HR & Portal) — Pendentes Bancários, Radio Button & Campos Obrigatórios',
+      description: 'Incluído botão rápido de Pendentes no RH para cobrar diretamente colaboradores que ainda não enviaram seus dados bancários e chave PIX (com filtro, cópia da lista e envio via WhatsApp), escolha única em formato radio (bolinha) para Corrente/Poupança e obrigatoriedade em todos os campos do Portal.',
+      changes: [
+        { type: 'Lista Pendentes', text: 'Botão Pendentes na barra de funcionários e na aba Bancários listando quem falta preencher, com filtro por setor, WhatsApp direto e botão Copiar.' },
+        { type: 'Radio & Obrigatórios', text: 'Campo Tipo em formato radio (bolinha) para Corrente/Poupança e validação obrigatória de Tipo, Banco, Agência, Conta e PIX.' }
+      ]
+    },
+    {
       version: 'v5.0.95',
       date: '09/12/2026',
       title: 'Nex-Ai CLINIC (.HR & Portal) — Atualização Bancária pelo Colaborador & Exportação XLSX',

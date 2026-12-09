@@ -826,7 +826,10 @@ export async function saveEmployeeBankUpdate({
     throw new Error('Colaborador não identificado.');
   }
 
-  const normalizedType = bankAccountType === 'Poupança' ? 'Poupança' : 'Corrente';
+  if (bankAccountType !== 'Corrente' && bankAccountType !== 'Poupança') {
+    throw new Error('Selecione o tipo de conta (Corrente ou Poupança).');
+  }
+  const normalizedType = bankAccountType;
   const cleanBank = String(bankName || '').trim();
   const cleanAgency = String(bankAgency || '').trim();
   const cleanAccount = String(bankAccount || '').trim();
@@ -835,6 +838,7 @@ export async function saveEmployeeBankUpdate({
   if (!cleanBank) throw new Error('Informe o banco.');
   if (!cleanAgency) throw new Error('Informe a agência.');
   if (!cleanAccount) throw new Error('Informe o número da conta.');
+  if (!cleanPix) throw new Error('Informe a chave PIX.');
 
   const nowIso = new Date().toISOString();
   const payload = {

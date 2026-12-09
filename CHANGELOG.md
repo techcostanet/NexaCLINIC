@@ -1,3 +1,12 @@
+## [v5.0.96] - 09 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR & Portal) — Lista Rápida de Pendentes Bancários, Campos Obrigatórios & Radio Button
+- **Botão Rápido `Pendentes` (`HRPanel.jsx`, `useHRLogic.jsx`):**
+  - Adicionado o botão **Pendentes** ao lado de **Bancários** (na barra de funcionários) e dentro da sub-aba **Bancários** da ficha, abrindo modal direto com todos os colaboradores ativos que ainda não completaram os dados bancários e PIX.
+  - Modal conta com busca rápida, filtro por setor, botão **WhatsApp** com mensagem pronta e link do Portal para cobrança direta, atalho **Ficha** para edição imediata e botão **Copiar** lista de pendentes.
+- **Campos Obrigatórios & Radio Button (`EmployeeMealPortal.jsx`, `HRPanel.jsx`, `mealService.js`):**
+  - Substituída a seleção de **Tipo** (`Corrente` / `Poupança`) por opção de escolha única em formato de bolinha (`radio`) tanto no Portal quanto na sub-aba **Bancários** do `.HR`.
+  - Tornados obrigatórios todos os 5 campos no Portal e na validação de gravação: **Tipo**, **Banco**, **Agência**, **Conta** e **PIX**.
+
 ## [v5.0.95] - 09 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR & .CONFIG & Portal) — Atualização de Dados Bancários pelo Portal & Exportação XLSX
 - **Portal da Empresa (`EmployeeMealPortal.jsx`, `mealService.js`, `firestore.rules`):**

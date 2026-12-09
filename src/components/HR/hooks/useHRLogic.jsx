@@ -1034,12 +1034,18 @@ export function useHRLogic(currentUser) {
 
   const bankDataSummary = useMemo(() => {
     const active = currentEmployees.filter(e => e.status !== 'Inativo');
-    const updated = active.filter(e => Boolean(e.bankName && e.bankAgency && e.bankAccount)).length;
+    const updated = active.filter(e => Boolean(e.bankAccountType && e.bankName && e.bankAgency && e.bankAccount && e.pixKey)).length;
     return {
       total: active.length,
       updated,
       pending: Math.max(0, active.length - updated)
     };
+  }, [currentEmployees]);
+
+  const pendingBankEmployees = useMemo(() => {
+    return [...currentEmployees]
+      .filter(e => e.status !== 'Inativo' && !(e.bankAccountType && e.bankName && e.bankAgency && e.bankAccount && e.pixKey))
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
   }, [currentEmployees]);
 
   const handleExportBankDataXlsx = (singleEmployee = null) => {
@@ -1055,7 +1061,7 @@ export function useHRLogic(currentUser) {
 
     const rows = list.map(e => {
       const secName = sectors.find(s => s.id === e.sectorId)?.name || e.sectorId || '-';
-      const hasBank = Boolean(e.bankName && e.bankAgency && e.bankAccount);
+      const hasBank = Boolean(e.bankAccountType && e.bankName && e.bankAgency && e.bankAccount && e.pixKey);
       const updatedDate = e.bankUpdatedAt ? new Date(e.bankUpdatedAt).toLocaleDateString('pt-BR') : '-';
       return {
         Colaborador: e.name || '',
@@ -2074,6 +2080,7 @@ export function useHRLogic(currentUser) {
     handleExportFullCadaster,
     handleExportBankDataXlsx,
     bankDataSummary,
+    pendingBankEmployees,
     handleExportBirthdays,
     handleExportWarnings,
     handleSaveDashboardLayout,
