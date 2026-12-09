@@ -1,3 +1,14 @@
+## [v5.0.97] - 09 de Dezembro, 2026
+### Nex-Ai CLINIC (.STOCK — Aba Entradas & .FINANCE) — Correção de Duplicidade no Contas a Pagar/Estoque e Boleto por Parcela
+- **Integridade do Vínculo Estoque ↔ Contas a Pagar (`financialService.js`, `mockFirebase.js`, `useStockLogic.jsx`):**
+  - Eliminada a geração duplicada de títulos em `accounts_payable` na finalização de NF-e e NFS-e: agora `createPurchaseInvoice` gera exatamente **1 título por parcela** (com `invoiceId`, `origin: 'stock_invoice'`, `installmentInfo` e metadados de boleto).
+  - Eliminada a soma dupla de `currentStock` e `stock_transactions` em notas de produtos (`skipStockMovement: true`).
+  - Atualização de valor da nota (`handleSaveInvoiceValue`) agora sincroniza o título pendente vinculado no Contas a Pagar; corrigida a verificação de duplicidade e cópia de boletos em `syncStockInvoicesToPayables`, além da limpeza automática de `boletoData` em notas de serviço.
+- **Simplificação de Processo & Remoção de Campos Repetitivos (`StockPanel.jsx`, `useStockLogic.jsx`, `moduleGuidesData.js`):**
+  - Anexação e leitura automática de **Boleto diretamente em cada linha da tabela Faturas** (com visualização, remoção, cópia de linha digitável e alerta de duplicidade), removendo a seção duplicada de Linha Digitável.
+  - Adicionado autocomplete de **Fornecedor** (`datalist`) e busca automática por **CNPJ** na entrada manual; fornecedores já cadastrados agora avançam direto da Etapa 1 para **Financeiro** (Etapa 3).
+  - Removida a repetição do campo `Descrição` de serviço da Etapa 1 e exibidas as parcelas vinculadas com status em tempo real no modal de detalhes da nota.
+
 ## [v5.0.96] - 09 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR & Portal) — Lista Rápida de Pendentes Bancários, Campos Obrigatórios & Radio Button
 - **Botão Rápido `Pendentes` (`HRPanel.jsx`, `useHRLogic.jsx`):**

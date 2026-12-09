@@ -1656,6 +1656,7 @@ export function useStockLogic(currentUser) {
     }]);
 
     setXmlError('');
+    handleRemoveBoleto();
     setEntryMode('manual');
     setXmlWizardStep(1);
     setShowXmlWizard(true);
@@ -1665,6 +1666,7 @@ export function useStockLogic(currentUser) {
     ensureInvoicesAndPayables();
     setDuplicateInvoiceWarning(null);
     setDuplicateBoletoWarning(null);
+    handleRemoveBoleto();
     setXmlData(null);
     setEntryMode('upload');
     setXmlWizardStep(1);
@@ -1790,7 +1792,7 @@ export function useStockLogic(currentUser) {
         }
 
         setDuplicateInvoiceWarning(null);
-        setXmlWizardStep(2);
+        setXmlWizardStep(existingSupplier ? 3 : 2);
       } catch (err) {
         console.error(err);
         setXmlError(err.message || 'Erro ao processar o arquivo PDF da DANFE/NFS-e.');
@@ -1979,7 +1981,7 @@ export function useStockLogic(currentUser) {
           }
 
           setDuplicateInvoiceWarning(null);
-          setXmlWizardStep(2);
+          setXmlWizardStep(existingSupplier ? 3 : 2);
           return;
         }
 
@@ -2129,7 +2131,7 @@ export function useStockLogic(currentUser) {
 
         setDuplicateInvoiceWarning(null);
         setItemMappings(mappings);
-        setXmlWizardStep(2);
+        setXmlWizardStep(existingSupplier ? 3 : 2);
       } catch (err) {
         console.error(err);
         setXmlError(err.message || 'Erro ao processar o arquivo XML.');
@@ -2166,15 +2168,128 @@ export function useStockLogic(currentUser) {
   };
 
   const handleUpdateInstallment = (index, field, value) => {
+    const finalValue = field === 'digitableLine'
+      ? cleanDigitableLine(value)
+      : (field === 'amount' ? (parseFloat(value) || 0) : value);
+
     setXmlData(prev => {
       if (!prev || !prev.installments) return prev;
       const updated = [...prev.installments];
       updated[index] = {
         ...updated[index],
-        [field]: field === 'amount' ? (parseFloat(value) || 0) : value
+        [field]: finalValue
       };
       return { ...prev, installments: updated };
     });
+
+    if (index === 0 && field === 'digitableLine') {
+      setBoletoData(prev => ({ ...prev, digitableLine: finalValue }));
+      const dupCheck = checkDuplicateBoleto(finalValue, 0);
+      if (dupCheck.isDuplicate) {
+        setDuplicateBoletoWarning(dupCheck);
+        setBoletoError(`⚠️ Boleto Duplicado! ${dupCheck.reason}`);
+      } else {
+        setDuplicateBoletoWarning(null);
+        setBoletoError('');
+      }
+    }
+  };
+
+  // Upload e leitura de Boleto diretamente em uma parcela específica
+  const handleInstallmentBoletoUpload = async (index, file) => {
+    if (!file) return;
+    setBoletoError('');
+    setBoletoLoading(true);
+    try {
+      const isPdf = file.name.toLowerCase().endsWith('.pdf') || file.type === 'application/pdf';
+      let parsed = { digitableLine: '', dueDate: '', amount: null };
+
+      if (isPdf) {
+        const buffer = await file.arrayBuffer();
+        parsed = await parseBoletoPdf(buffer);
+      } else {
+        parsed = await parseBoletoImage(file);
+      }
+
+      const currentUnitId = getSelectedUnit();
+      const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const storagePath = `boletos/${currentUnitId}/${Date.now()}_${cleanFileName}`;
+      let uploadedUrl = '';
+
+      if (dbService.uploadFileToStorage) {
+        try {
+          uploadedUrl = await dbService.uploadFileToStorage(file, storagePath);
+        } catch (uploadErr) {
+          console.warn('Aviso: erro ao fazer upload do arquivo de boleto para storage:', uploadErr);
+        }
+      }
+
+      let updatedInsts = [];
+      setXmlData(prev => {
+        if (!prev) return prev;
+        const insts = [...(prev.installments || [])];
+        if (!insts[index]) return prev;
+        const currentAmt = parseFloat(insts[index].amount) || 0;
+        insts[index] = {
+          ...insts[index],
+          digitableLine: parsed.digitableLine || insts[index].digitableLine || '',
+          dueDate: parsed.dueDate || insts[index].dueDate,
+          amount: (parsed.amount && currentAmt <= 0) ? parsed.amount : insts[index].amount,
+          boletoFileName: file.name,
+          boletoUrl: uploadedUrl
+        };
+        updatedInsts = insts;
+        return { ...prev, installments: insts };
+      });
+
+      if (index === 0) {
+        setBoletoData({
+          fileUrl: uploadedUrl,
+          fileName: file.name,
+          digitableLine: parsed.digitableLine || '',
+          dueDate: parsed.dueDate || '',
+          amount: parsed.amount ? String(parsed.amount) : ''
+        });
+      }
+
+      if (parsed.digitableLine) {
+        const dupCheck = checkDuplicateBoleto(parsed.digitableLine, index, updatedInsts);
+        if (dupCheck.isDuplicate) {
+          setDuplicateBoletoWarning(dupCheck);
+          setBoletoError(`⚠️ Boleto Duplicado! ${dupCheck.reason}`);
+          showAlert('Atenção: Este boleto já está cadastrado no sistema!', 'danger');
+          return;
+        }
+        setDuplicateBoletoWarning(null);
+        showAlert(`Boleto da parcela ${index + 1} lido com sucesso!`, 'success');
+      } else {
+        setDuplicateBoletoWarning(null);
+        showAlert(`Boleto da parcela ${index + 1} anexado. Informe o código se desejar.`, 'info');
+      }
+    } catch (err) {
+      console.error('Erro ao ler boleto da parcela:', err);
+      setBoletoError('Falha ao processar o boleto. Você pode preencher o código manualmente.');
+    } finally {
+      setBoletoLoading(false);
+    }
+  };
+
+  const handleRemoveInstallmentBoleto = (index) => {
+    setXmlData(prev => {
+      if (!prev || !prev.installments) return prev;
+      const updated = [...prev.installments];
+      if (!updated[index]) return prev;
+      updated[index] = {
+        ...updated[index],
+        boletoUrl: '',
+        boletoFileName: '',
+        digitableLine: ''
+      };
+      return { ...prev, installments: updated };
+    });
+    if (index === 0) {
+      handleRemoveBoleto();
+    }
   };
 
   const handleAddInstallment = () => {
@@ -2428,6 +2543,29 @@ export function useStockLogic(currentUser) {
       const sumInst = (xmlData?.installments || []).reduce((acc, inst) => acc + (parseFloat(inst.amount) || 0), 0);
       const finalInvoiceTotal = (parseFloat(xmlData?.totalValue) > 0) ? parseFloat(xmlData.totalValue) : (sumInst > 0 ? sumInst : 0);
 
+      // Mescla dados de boleto principal na 1ª parcela quando aplicável e calcula metadados consolidados da nota
+      const rawInsts = (xmlData?.installments && xmlData.installments.length > 0)
+        ? xmlData.installments
+        : [{ installmentNumber: '1/1', dueDate: xmlData?.issueDate || getLocalDateString(), amount: finalInvoiceTotal }];
+
+      const mergedInstallments = rawInsts.map((inst, idx) => {
+        if (idx === 0) {
+          return {
+            ...inst,
+            boletoUrl: inst.boletoUrl || boletoData?.fileUrl || '',
+            boletoFileName: inst.boletoFileName || boletoData?.fileName || '',
+            digitableLine: inst.digitableLine || boletoData?.digitableLine || ''
+          };
+        }
+        return inst;
+      });
+
+      const firstBoletoInst = mergedInstallments.find(i => i?.boletoUrl || i?.digitableLine);
+      const invoiceBoletoUrl = boletoData?.fileUrl || firstBoletoInst?.boletoUrl || '';
+      const invoiceBoletoFileName = boletoData?.fileName || firstBoletoInst?.boletoFileName || '';
+      const invoiceDigitableLine = boletoData?.digitableLine || firstBoletoInst?.digitableLine || '';
+      const invoiceHasBoleto = Boolean(invoiceBoletoUrl || invoiceDigitableLine);
+
       if (isService) {
         // --- FLUXO DE NOTA DE SERVIÇOS PRESTADOS (NFS-e) ---
         const serviceItems = [{
@@ -2438,7 +2576,7 @@ export function useStockLogic(currentUser) {
           isService: true
         }];
 
-        // Step 1: Gravar NFS-e no histórico de notas fiscais
+        // Step 1: Gravar NFS-e no histórico e gerar automaticamente o Contas a Pagar único por parcela
         await dbService.createPurchaseInvoice({
           number: xmlData.number,
           accessKey: xmlData.accessKey || '',
@@ -2449,52 +2587,22 @@ export function useStockLogic(currentUser) {
           supplierCnpj: supplierMapping.cnpj,
           totalValue: finalInvoiceTotal,
           items: serviceItems,
-          installments: xmlData.installments || [],
+          installments: mergedInstallments,
           unitId: currentUnitId,
           unit: currentUnitName,
           invoiceType: 'service',
           serviceDescription: xmlData.serviceDescription || '',
-          serviceCategory: xmlData.serviceCategory || 'Serviços Terceirizados'
+          serviceCategory: xmlData.serviceCategory || 'Serviços Terceirizados',
+          boletoUrl: invoiceBoletoUrl,
+          boletoFileName: invoiceBoletoFileName,
+          digitableLine: invoiceDigitableLine,
+          hasBoleto: invoiceHasBoleto
         });
 
-        // Step 2: Lançamento automático no Contas a Pagar do Financeiro para cada parcela
-        if (dbService.saveAccountsPayable) {
-          const instList = (xmlData.installments && xmlData.installments.length > 0) 
-            ? xmlData.installments 
-            : [{ installmentNumber: '1/1', dueDate: xmlData.issueDate || new Date().toISOString().substring(0, 10), amount: finalInvoiceTotal }];
-
-          for (const inst of instList) {
-            const defaultDueDate = new Date();
-            defaultDueDate.setDate(defaultDueDate.getDate() + 30);
-            const finalDueDate = inst.dueDate || defaultDueDate.toISOString().substring(0, 10);
-            const instBoletoUrl = inst.boletoUrl || (instList.length === 1 || instList[0] === inst ? (boletoData?.fileUrl || '') : '');
-            const instBoletoFileName = inst.boletoFileName || (instList.length === 1 || instList[0] === inst ? (boletoData?.fileName || '') : '');
-            const instDigitableLine = inst.digitableLine || (instList.length === 1 || instList[0] === inst ? (boletoData?.digitableLine || '') : '');
-
-            await dbService.saveAccountsPayable({
-              supplier: supplierMapping.name,
-              cnpj: supplierMapping.cnpj || '00.000.000/0001-00',
-              description: `Entrada NFS-e Nº ${xmlData.number} - ${(xmlData.serviceDescription || 'Serviço Prestado').slice(0, 45)} (Parcela ${inst.installmentNumber})`,
-              amount: parseFloat(inst.amount) || finalInvoiceTotal || 0,
-              dueDate: finalDueDate,
-              category: xmlData.serviceCategory || 'Serviços Terceirizados',
-              invoiceNumber: xmlData.number,
-              accessKey: xmlData.accessKey || '',
-              documentType: 'NFS-e',
-              status: 'Pendente',
-              unitId: currentUnitId,
-              unit: currentUnitName,
-              boletoUrl: instBoletoUrl,
-              boletoFileName: instBoletoFileName,
-              digitableLine: instDigitableLine,
-              hasBoleto: !!(instBoletoUrl || instDigitableLine)
-            });
-          }
-        }
-
-        showAlert(`Nota Fiscal de Serviços Nº ${xmlData.number} processada! Documento arquivado e ${(xmlData.installments || []).length || 1} conta(s) a pagar lançada(s) no Financeiro.`, 'success');
+        showAlert(`Nota Fiscal de Serviços Nº ${xmlData.number} processada! Documento arquivado e ${mergedInstallments.length} conta(s) a pagar lançada(s) no Financeiro.`, 'success');
+        handleRemoveBoleto();
         setShowXmlWizard(false);
-        const invList = await (dbService.getPurchaseInvoices ? dbService.getPurchaseInvoices().catch(() => []) : []);
+        const { invList } = await ensureInvoicesAndPayables();
         setInvoices(safeArray(invList));
         fetchData();
         return;
@@ -2554,7 +2662,7 @@ export function useStockLogic(currentUser) {
           });
         }
 
-        // Register in stock_transactions for audit trace
+        // Register in stock_transactions for audit trace and update currentStock once
         await dbService.createStockTransaction({
           itemId: itemId,
           itemName: m.xmlName,
@@ -2569,7 +2677,7 @@ export function useStockLogic(currentUser) {
         });
       }
 
-      // Step 2: Record Invoice & Abastece Estoque
+      // Step 2: Grava NF-e e gera automaticamente o Contas a Pagar único por parcela (sem duplicar saldo de estoque)
       await dbService.createPurchaseInvoice({
         number: xmlData.number,
         accessKey: xmlData.accessKey,
@@ -2580,46 +2688,16 @@ export function useStockLogic(currentUser) {
         supplierCnpj: supplierMapping.cnpj,
         totalValue: finalInvoiceTotal,
         items: finalItemsList,
-        installments: xmlData.installments || [],
+        installments: mergedInstallments,
         unitId: currentUnitId,
         unit: currentUnitName,
-        invoiceType: 'product'
+        invoiceType: 'product',
+        boletoUrl: invoiceBoletoUrl,
+        boletoFileName: invoiceBoletoFileName,
+        digitableLine: invoiceDigitableLine,
+        hasBoleto: invoiceHasBoleto,
+        skipStockMovement: true
       });
-
-      // Step 3: Automate Payable Account creation in Finance for every installment/duplicata
-      if (dbService.saveAccountsPayable) {
-        const instList = (xmlData.installments && xmlData.installments.length > 0) 
-          ? xmlData.installments 
-          : [{ installmentNumber: '1/1', dueDate: xmlData.issueDate || new Date().toISOString().substring(0, 10), amount: finalInvoiceTotal }];
-
-        for (const inst of instList) {
-          const defaultDueDate = new Date();
-          defaultDueDate.setDate(defaultDueDate.getDate() + 30);
-          const finalDueDate = inst.dueDate || defaultDueDate.toISOString().substring(0, 10);
-          const instBoletoUrl = inst.boletoUrl || (instList.length === 1 || instList[0] === inst ? (boletoData?.fileUrl || '') : '');
-          const instBoletoFileName = inst.boletoFileName || (instList.length === 1 || instList[0] === inst ? (boletoData?.fileName || '') : '');
-          const instDigitableLine = inst.digitableLine || (instList.length === 1 || instList[0] === inst ? (boletoData?.digitableLine || '') : '');
-
-          await dbService.saveAccountsPayable({
-            supplier: supplierMapping.name,
-            cnpj: supplierMapping.cnpj || '00.000.000/0001-00',
-            description: `Entrada NF-e Nº ${xmlData.number} (Parcela ${inst.installmentNumber})`,
-            amount: parseFloat(inst.amount) || finalInvoiceTotal || 0,
-            dueDate: finalDueDate,
-            category: 'Insumo Clínico',
-            invoiceNumber: xmlData.number,
-            accessKey: xmlData.accessKey || '',
-            documentType: 'NF-e',
-            status: 'Pendente',
-            unitId: currentUnitId,
-            unit: currentUnitName,
-            boletoUrl: instBoletoUrl,
-            boletoFileName: instBoletoFileName,
-            digitableLine: instDigitableLine,
-            hasBoleto: !!(instBoletoUrl || instDigitableLine)
-          });
-        }
-      }
 
       // Atualiza o saldo local dos produtos imediatamente
       setItems(prevItems => {
@@ -2635,10 +2713,10 @@ export function useStockLogic(currentUser) {
         });
       });
 
-      showAlert(`Nota Fiscal Nº ${xmlData.number} processada! Estoque abastecido e ${(xmlData.installments || []).length || 1} conta(s) a pagar lançada(s) no Financeiro.`, 'success');
+      showAlert(`Nota Fiscal Nº ${xmlData.number} processada! Estoque abastecido e ${mergedInstallments.length} conta(s) a pagar lançada(s) no Financeiro.`, 'success');
       handleRemoveBoleto();
       setShowXmlWizard(false);
-      const invList = await (dbService.getPurchaseInvoices ? dbService.getPurchaseInvoices().catch(() => []) : []);
+      const { invList } = await ensureInvoicesAndPayables();
       setInvoices(safeArray(invList));
       fetchData();
     } catch (err) {
@@ -2657,8 +2735,7 @@ export function useStockLogic(currentUser) {
         await dbService.deletePurchaseInvoice(id);
       }
       showAlert('Nota fiscal excluída com sucesso!', 'success');
-      const invList = await (dbService.getPurchaseInvoices ? dbService.getPurchaseInvoices().catch(() => []) : []);
-      setInvoices(safeArray(invList));
+      await ensureInvoicesAndPayables();
     } catch (err) {
       console.error(err);
       showAlert('Erro ao excluir nota fiscal.', 'danger');
@@ -2675,6 +2752,7 @@ export function useStockLogic(currentUser) {
         await dbService.updatePurchaseInvoice(invoiceId, { totalValue: val });
       }
       setInvoices(prev => prev.map(inv => inv.id === invoiceId ? { ...inv, totalValue: val } : inv));
+      ensureInvoicesAndPayables();
       if (selectedInvoiceDetail?.id === invoiceId) {
         setSelectedInvoiceDetail(prev => ({ ...prev, totalValue: val }));
       }
@@ -3005,6 +3083,8 @@ export function useStockLogic(currentUser) {
     boletoLoading,
     boletoError,
     handleBoletoUpload,
+    handleInstallmentBoletoUpload,
+    handleRemoveInstallmentBoleto,
     handleRemoveBoleto,
     handleBoletoChange,
     formatCnpj,

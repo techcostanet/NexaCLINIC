@@ -237,9 +237,8 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
     boletoData,
     boletoLoading,
     boletoError,
-    handleBoletoUpload,
-    handleRemoveBoleto,
-    handleBoletoChange,
+    handleInstallmentBoletoUpload,
+    handleRemoveInstallmentBoleto,
     formatCnpj,
     cleanCnpj,
     getExpiryStatus,
@@ -3734,20 +3733,40 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.85rem' }}>
                         <div className="form-group">
                           <label>Fornecedor *</label>
+                          <datalist id="stock-suppliers-list">
+                            {suppliers.map(s => (
+                              <option key={s.id} value={s.name}>{s.cnpj ? formatCnpj(s.cnpj) : ''}</option>
+                            ))}
+                          </datalist>
                           <input 
                             type="text" 
+                            list="stock-suppliers-list"
                             className="form-control" 
-                            placeholder="Razão social do fornecedor"
+                            placeholder="Digite ou selecione o fornecedor"
                             value={supplierMapping.name || ''}
                             onChange={e => {
                               const val = e.target.value;
-                              setSupplierMapping(sm => ({ ...sm, name: val }));
-                              setXmlData(prev => ({ ...prev, supplierName: val }));
+                              const matchedSup = suppliers.find(s => s.name.toLowerCase() === val.trim().toLowerCase());
+                              if (matchedSup) {
+                                setSupplierMapping({
+                                  exists: true,
+                                  id: matchedSup.id,
+                                  name: matchedSup.name,
+                                  cnpj: matchedSup.cnpj || '',
+                                  contact: matchedSup.contact || '',
+                                  phone: matchedSup.phone || '',
+                                  email: matchedSup.email || ''
+                                });
+                                setXmlData(prev => ({ ...prev, supplierName: matchedSup.name, supplierCnpj: matchedSup.cnpj || '' }));
+                              } else {
+                                setSupplierMapping(sm => ({ ...sm, exists: false, id: '', name: val }));
+                                setXmlData(prev => ({ ...prev, supplierName: val }));
+                              }
                               const dup = checkDuplicateInvoice({
                                 number: xmlData?.number,
                                 accessKey: xmlData?.accessKey,
-                                supplierCnpj: supplierMapping?.cnpj || xmlData?.supplierCnpj,
-                                supplierName: val
+                                supplierCnpj: matchedSup?.cnpj || supplierMapping?.cnpj || xmlData?.supplierCnpj,
+                                supplierName: matchedSup?.name || val
                               });
                               if (dup.isDuplicate) {
                                 setDuplicateInvoiceWarning(dup);
@@ -3766,13 +3785,30 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                             value={supplierMapping.cnpj || ''}
                             onChange={e => {
                               const val = e.target.value;
-                              setSupplierMapping(sm => ({ ...sm, cnpj: val }));
-                              setXmlData(prev => ({ ...prev, supplierCnpj: val }));
+                              const cleaned = cleanCnpj(val);
+                              const matchedSup = cleaned.length === 14
+                                ? suppliers.find(s => cleanCnpj(s.cnpj) === cleaned)
+                                : null;
+                              if (matchedSup) {
+                                setSupplierMapping({
+                                  exists: true,
+                                  id: matchedSup.id,
+                                  name: matchedSup.name,
+                                  cnpj: matchedSup.cnpj || val,
+                                  contact: matchedSup.contact || '',
+                                  phone: matchedSup.phone || '',
+                                  email: matchedSup.email || ''
+                                });
+                                setXmlData(prev => ({ ...prev, supplierName: matchedSup.name, supplierCnpj: matchedSup.cnpj || val }));
+                              } else {
+                                setSupplierMapping(sm => ({ ...sm, cnpj: val }));
+                                setXmlData(prev => ({ ...prev, supplierCnpj: val }));
+                              }
                               const dup = checkDuplicateInvoice({
                                 number: xmlData?.number,
                                 accessKey: xmlData?.accessKey,
                                 supplierCnpj: val,
-                                supplierName: supplierMapping?.name || xmlData?.supplierName
+                                supplierName: matchedSup?.name || supplierMapping?.name || xmlData?.supplierName
                               });
                               if (dup.isDuplicate) {
                                 setDuplicateInvoiceWarning(dup);
@@ -3783,19 +3819,6 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                           />
                         </div>
                       </div>
-
-                      {xmlData?.invoiceType === 'service' && (
-                        <div className="form-group">
-                          <label>Serviço *</label>
-                          <textarea 
-                            className="form-control" 
-                            rows={3} 
-                            placeholder="Descreva as atividades ou serviços prestados (ex: Manutenção preventiva de osmose reversa e calibração de dialisadores)..."
-                            value={xmlData?.serviceDescription || ''}
-                            onChange={e => setXmlData(prev => ({ ...prev, serviceDescription: e.target.value }))}
-                          />
-                        </div>
-                      )}
 
                       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
                         <button 
@@ -3824,7 +3847,7 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                             setDuplicateInvoiceWarning(null);
                             setXmlError('');
 
-                            // Procura se fornecedor existe pelo CNPJ ou nome
+                            // Procura se fornecedor existe pelo CNPJ ou nome; se existir, pula direto para Financeiro (Etapa 3)
                             const exist = suppliers.find(s => 
                               (supplierMapping.cnpj && cleanCnpj(s.cnpj) === cleanCnpj(supplierMapping.cnpj)) ||
                               s.name.toLowerCase() === supplierMapping.name.toLowerCase()
@@ -3839,6 +3862,8 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                                 phone: exist.phone || '',
                                 email: exist.email || ''
                               });
+                              setXmlWizardStep(3);
+                              return;
                             }
                             setXmlWizardStep(2);
                           }}
@@ -3849,7 +3874,7 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                             cursor: duplicateInvoiceWarning?.isDuplicate ? 'not-allowed' : 'pointer'
                           }}
                         >
-                          Fornecedor
+                          {supplierMapping.exists ? 'Financeiro' : 'Fornecedor'}
                         </button>
                       </div>
 
@@ -3944,7 +3969,17 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                         </div>
                         <div>
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>Fornecedor</span>
-                          <strong>{supplierMapping.name}</strong>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                            <strong>{supplierMapping.name}</strong>
+                            <button
+                              type="button"
+                              onClick={() => setXmlWizardStep(2)}
+                              style={{ padding: '0.1rem 0.4rem', fontSize: '0.68rem', backgroundColor: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', borderRadius: '4px', cursor: 'pointer', fontWeight: '600' }}
+                              title="Conferir ou alterar fornecedor"
+                            >
+                              Editar
+                            </button>
+                          </div>
                         </div>
                         <div>
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block' }}>Valor</span>
@@ -4004,17 +4039,18 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                           <thead style={{ backgroundColor: '#f8fafc', textAlign: 'left', borderBottom: '1px solid var(--border-color)' }}>
                             <tr>
-                              <th style={{ padding: '0.5rem 0.75rem', width: '90px' }}>Parcela</th>
-                              <th style={{ padding: '0.5rem 0.75rem', width: '150px' }}>Vencimento</th>
-                              <th style={{ padding: '0.5rem 0.75rem', width: '130px' }}>Valor</th>
+                              <th style={{ padding: '0.5rem 0.75rem', width: '78px' }}>Parcela</th>
+                              <th style={{ padding: '0.5rem 0.75rem', width: '140px' }}>Vencimento</th>
+                              <th style={{ padding: '0.5rem 0.75rem', width: '115px' }}>Valor</th>
                               <th style={{ padding: '0.5rem 0.75rem' }}>Código</th>
-                              <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center', width: '60px' }}>Ações</th>
+                              <th style={{ padding: '0.5rem 0.75rem', width: '135px' }}>Boleto</th>
+                              <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center', width: '56px' }}>Ações</th>
                             </tr>
                           </thead>
                           <tbody>
                             {installmentsList.length === 0 ? (
                               <tr>
-                                <td colSpan="5" style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                                <td colSpan="6" style={{ padding: '1rem', textAlign: 'center', color: 'var(--text-muted)' }}>
                                   Nenhuma parcela configurada. Clique em "+ Parcela".
                                 </td>
                               </tr>
@@ -4026,57 +4062,126 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
 
                                 return (
                                 <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                                  <td style={{ padding: '0.4rem 0.75rem' }}>
+                                  <td style={{ padding: '0.4rem 0.65rem' }}>
                                     <input 
                                       type="text" 
                                       className="form-control"
-                                      style={{ padding: '0.3rem 0.5rem', fontSize: '0.85rem', fontWeight: '600' }}
+                                      style={{ padding: '0.3rem 0.45rem', fontSize: '0.82rem', fontWeight: '600' }}
                                       value={inst.installmentNumber}
                                       onChange={e => handleUpdateInstallment(idx, 'installmentNumber', e.target.value)}
                                       placeholder="1/2"
                                     />
                                   </td>
-                                  <td style={{ padding: '0.4rem 0.75rem' }}>
+                                  <td style={{ padding: '0.4rem 0.65rem' }}>
                                     <input 
                                       type="date" 
                                       className="form-control" 
-                                      style={{ padding: '0.3rem 0.5rem', fontSize: '0.85rem' }}
+                                      style={{ padding: '0.3rem 0.45rem', fontSize: '0.82rem' }}
                                       value={inst.dueDate}
                                       onChange={e => handleUpdateInstallment(idx, 'dueDate', e.target.value)}
                                     />
                                   </td>
-                                  <td style={{ padding: '0.4rem 0.75rem' }}>
+                                  <td style={{ padding: '0.4rem 0.65rem' }}>
                                     <input 
                                       type="number" 
                                       step="0.01"
                                       className="form-control"
-                                      style={{ padding: '0.3rem 0.5rem', fontSize: '0.85rem', fontWeight: '700' }}
+                                      style={{ padding: '0.3rem 0.45rem', fontSize: '0.82rem', fontWeight: '700' }}
                                       value={inst.amount}
                                       onChange={e => handleUpdateInstallment(idx, 'amount', e.target.value)}
                                     />
                                   </td>
-                                  <td style={{ padding: '0.4rem 0.75rem' }}>
-                                    <input 
-                                      type="text" 
-                                      className="form-control"
-                                      style={{ 
-                                        padding: '0.3rem 0.5rem', 
-                                        fontSize: '0.8rem', 
-                                        fontFamily: 'monospace',
-                                        borderColor: rowBoletoDup?.isDuplicate ? '#dc2626' : undefined,
-                                        backgroundColor: rowBoletoDup?.isDuplicate ? '#fff1f2' : undefined
-                                      }}
-                                      value={inst.digitableLine || ''}
-                                      onChange={e => handleUpdateInstallment(idx, 'digitableLine', e.target.value)}
-                                      placeholder="Linha digitável"
-                                    />
+                                  <td style={{ padding: '0.4rem 0.65rem' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                                      <input 
+                                        type="text" 
+                                        className="form-control"
+                                        style={{ 
+                                          padding: '0.3rem 0.45rem', 
+                                          fontSize: '0.78rem', 
+                                          fontFamily: 'monospace',
+                                          borderColor: rowBoletoDup?.isDuplicate ? '#dc2626' : undefined,
+                                          backgroundColor: rowBoletoDup?.isDuplicate ? '#fff1f2' : undefined
+                                        }}
+                                        value={inst.digitableLine || ''}
+                                        onChange={e => handleUpdateInstallment(idx, 'digitableLine', e.target.value)}
+                                        placeholder="Linha digitável"
+                                      />
+                                      {inst.digitableLine && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            navigator.clipboard?.writeText(inst.digitableLine);
+                                            showAlert('Linha digitável copiada!', 'success');
+                                          }}
+                                          style={{ padding: '0.28rem 0.45rem', borderRadius: '4px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '0.7rem', fontWeight: '600', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                                          title="Copiar linha digitável"
+                                        >
+                                          Copiar
+                                        </button>
+                                      )}
+                                    </div>
                                     {rowBoletoDup?.isDuplicate && (
                                       <span style={{ display: 'block', color: '#dc2626', fontSize: '0.7rem', marginTop: '0.2rem', fontWeight: '600' }}>
                                         ⚠️ {rowBoletoDup.message}
                                       </span>
                                     )}
                                   </td>
-                                  <td style={{ padding: '0.4rem 0.75rem', textAlign: 'center' }}>
+                                  <td style={{ padding: '0.4rem 0.65rem' }}>
+                                    {inst.boletoUrl ? (
+                                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '6px', padding: '0.22rem 0.45rem' }}>
+                                        <a
+                                          href={inst.boletoUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          style={{ fontSize: '0.72rem', fontWeight: '700', color: '#166534', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                                          title={inst.boletoFileName || 'Visualizar boleto'}
+                                        >
+                                          <Eye size={12} /> Ver
+                                        </a>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveInstallmentBoleto(idx)}
+                                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}
+                                          title="Remover boleto"
+                                        >
+                                          <X size={13} />
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <label
+                                        style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '0.3rem',
+                                          padding: '0.28rem 0.55rem',
+                                          backgroundColor: '#e0f2fe',
+                                          color: '#0369a1',
+                                          border: '1px solid #bae6fd',
+                                          borderRadius: '6px',
+                                          fontSize: '0.72rem',
+                                          fontWeight: '700',
+                                          cursor: boletoLoading ? 'wait' : 'pointer',
+                                          whiteSpace: 'nowrap'
+                                        }}
+                                        title="Anexar PDF ou imagem do boleto para leitura automática"
+                                      >
+                                        <UploadCloud size={13} />
+                                        <span>{boletoLoading ? 'Lendo...' : 'Anexar'}</span>
+                                        <input
+                                          type="file"
+                                          accept=".pdf,application/pdf,image/*"
+                                          style={{ display: 'none' }}
+                                          onChange={e => {
+                                            const f = e.target.files?.[0];
+                                            if (f) handleInstallmentBoletoUpload(idx, f);
+                                            e.target.value = '';
+                                          }}
+                                        />
+                                      </label>
+                                    )}
+                                  </td>
+                                  <td style={{ padding: '0.4rem 0.65rem', textAlign: 'center' }}>
                                     {installmentsList.length > 1 && (
                                       <button
                                         type="button"
@@ -4165,164 +4270,37 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                       </div>
                     )}
 
-                    {/* Seção Boleto Bancário (Opcional) */}
-                    <div style={{ border: '1px solid #cbd5e1', borderRadius: 'var(--border-radius-md)', padding: '1rem', backgroundColor: '#f8fafc' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <FileText size={18} color="#0284c7" />
-                          <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-primary)' }}>Boleto</h4>
-                          <span style={{ fontSize: '0.7rem', padding: '0.1rem 0.45rem', backgroundColor: '#e0f2fe', color: '#0369a1', borderRadius: '4px', fontWeight: '600' }}>Opcional</span>
-                        </div>
-                        {boletoData?.fileUrl && (
-                          <button
-                            type="button"
-                            onClick={handleRemoveBoleto}
-                            style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '0.75rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
-                          >
-                            <Trash2 size={14} /> Remover
-                          </button>
-                        )}
-                      </div>
-
-                      {!boletoData?.fileUrl ? (
-                        <div>
-                          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
-                            Anexe o boleto bancário (PDF ou imagem). O sistema fará a leitura automática da linha digitável para facilitar o agendamento no financeiro.
-                          </p>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                            <input
-                              type="file"
-                              id="wizard-boleto-upload-input"
-                              accept=".pdf,application/pdf,image/*"
-                              onChange={handleBoletoUpload}
-                              style={{ display: 'none' }}
-                            />
-                            <label
-                              htmlFor="wizard-boleto-upload-input"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.5rem',
-                                padding: '0.5rem 1rem',
-                                backgroundColor: '#0284c7',
-                                color: '#fff',
-                                borderRadius: '6px',
-                                fontSize: '0.85rem',
-                                fontWeight: '600',
-                                cursor: 'pointer',
-                                border: 'none'
-                              }}
-                            >
-                              <UploadCloud size={16} />
-                              {boletoLoading ? 'Processando...' : 'Anexar'}
-                            </label>
-                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Formatos: PDF, PNG, JPG</span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#ecfdf5', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid #a7f3d0' }}>
-                            <CheckCircle2 size={16} color="#166534" />
-                            <span style={{ fontSize: '0.82rem', color: '#166534', fontWeight: '600' }}>
-                              Anexo: {boletoData.fileName || 'boleto.pdf'}
-                            </span>
-                            {boletoData.fileUrl && (
-                              <a
-                                href={boletoData.fileUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                style={{ marginLeft: 'auto', fontSize: '0.75rem', color: '#0284c7', textDecoration: 'underline', fontWeight: '600' }}
-                              >
-                                Visualizar
-                              </a>
-                            )}
-                          </div>
-
-                          <div className="form-group" style={{ margin: 0 }}>
-                            <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.25rem' }}>
-                              <span>Linha Digitável</span>
-                              {boletoData.digitableLine && (
-                                <span style={{ fontSize: '0.72rem', color: '#059669', fontWeight: '700' }}>
-                                  ✓ {boletoData.digitableLine.length} dígitos
-                                </span>
-                              )}
-                            </label>
-                            <div style={{ display: 'flex', gap: '0.5rem' }}>
-                              <input
-                                type="text"
-                                className="form-control"
-                                style={{ 
-                                  fontFamily: 'monospace', 
-                                  fontSize: '0.85rem', 
-                                  letterSpacing: '0.03rem',
-                                  borderColor: duplicateBoletoWarning?.isDuplicate ? '#dc2626' : undefined,
-                                  backgroundColor: duplicateBoletoWarning?.isDuplicate ? '#fff1f2' : undefined
-                                }}
-                                value={boletoData.digitableLine}
-                                onChange={e => handleBoletoChange('digitableLine', e.target.value)}
-                                placeholder="00000.00000 00000.000000 00000.000000 0 00000000000000"
-                              />
-                              {boletoData.digitableLine && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    navigator.clipboard?.writeText(boletoData.digitableLine);
-                                    showAlert('Linha digitável copiada!', 'success');
-                                  }}
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '0.25rem',
-                                    padding: '0.4rem 0.75rem',
-                                    backgroundColor: '#f1f5f9',
-                                    border: '1px solid #cbd5e1',
-                                    borderRadius: '6px',
-                                    fontSize: '0.78rem',
-                                    fontWeight: '600',
-                                    cursor: 'pointer',
-                                    whiteSpace: 'nowrap'
-                                  }}
-                                >
-                                  Copiar
-                                </button>
-                              )}
+                    {/* Alertas de boleto duplicado ou erro de leitura */}
+                    {duplicateBoletoWarning?.isDuplicate && (
+                      <div style={{
+                        backgroundColor: '#fff1f2',
+                        border: '1px solid #fecdd3',
+                        borderRadius: '8px',
+                        padding: '0.75rem',
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '0.5rem',
+                        color: '#9f1239',
+                        fontSize: '0.8rem'
+                      }}>
+                        <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px', color: '#e11d48' }} />
+                        <div style={{ flex: 1 }}>
+                          <strong style={{ display: 'block', fontSize: '0.85rem' }}>Atenção: Boleto Duplicado</strong>
+                          <div>{duplicateBoletoWarning.message}</div>
+                          {duplicateBoletoWarning.matchedDoc && (
+                            <div style={{ marginTop: '0.35rem', fontSize: '0.75rem', color: '#881337', backgroundColor: '#ffe4e6', padding: '0.35rem 0.5rem', borderRadius: '4px' }}>
+                              <strong>Registro:</strong> {duplicateBoletoWarning.matchedDoc.description || 'Contas a Pagar'} | Vencimento: {duplicateBoletoWarning.matchedDoc.dueDate ? duplicateBoletoWarning.matchedDoc.dueDate.split('-').reverse().join('/') : '-'} | Valor: R$ {parseFloat(duplicateBoletoWarning.matchedDoc.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} {duplicateBoletoWarning.crossUnit ? ' | (Outra Unidade)' : ''}
                             </div>
-                          </div>
+                          )}
                         </div>
-                      )}
+                      </div>
+                    )}
 
-                      {duplicateBoletoWarning?.isDuplicate && (
-                        <div style={{
-                          backgroundColor: '#fff1f2',
-                          border: '1px solid #fecdd3',
-                          borderRadius: '8px',
-                          padding: '0.75rem',
-                          marginTop: '0.75rem',
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          gap: '0.5rem',
-                          color: '#9f1239',
-                          fontSize: '0.8rem'
-                        }}>
-                          <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px', color: '#e11d48' }} />
-                          <div style={{ flex: 1 }}>
-                            <strong style={{ display: 'block', fontSize: '0.85rem' }}>Atenção: Boleto Duplicado</strong>
-                            <div>{duplicateBoletoWarning.message}</div>
-                            {duplicateBoletoWarning.matchedDoc && (
-                              <div style={{ marginTop: '0.35rem', fontSize: '0.75rem', color: '#881337', backgroundColor: '#ffe4e6', padding: '0.35rem 0.5rem', borderRadius: '4px' }}>
-                                <strong>Registro:</strong> {duplicateBoletoWarning.matchedDoc.description || 'Contas a Pagar'} | Vencimento: {duplicateBoletoWarning.matchedDoc.dueDate ? duplicateBoletoWarning.matchedDoc.dueDate.split('-').reverse().join('/') : '-'} | Valor: R$ {parseFloat(duplicateBoletoWarning.matchedDoc.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} {duplicateBoletoWarning.crossUnit ? ' | (Outra Unidade)' : ''}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                      {boletoError && (
-                        <div style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: '#dc2626', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                          <AlertCircle size={14} /> {boletoError}
-                        </div>
-                      )}
-                    </div>
+                    {boletoError && (
+                      <div style={{ fontSize: '0.78rem', color: '#dc2626', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <AlertCircle size={14} /> {boletoError}
+                      </div>
+                    )}
 
                     {(() => {
                       const hasAnyBoletoDuplicate = Boolean(duplicateBoletoWarning?.isDuplicate) || installmentsList.some((inst, idx) => {
@@ -4338,7 +4316,7 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                             </div>
                           )}
                           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <button type="button" onClick={() => setXmlWizardStep(2)} className="btn btn-secondary">Voltar</button>
+                            <button type="button" onClick={() => setXmlWizardStep(supplierMapping.exists ? 1 : 2)} className="btn btn-secondary">Voltar</button>
                             <button 
                               type="button" 
                               disabled={hasAnyBoletoDuplicate}
@@ -4624,19 +4602,21 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                         <p>Valor: <strong>R$ {totalReviewVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></p>
                       );
                     })()}
-                    {boletoData?.fileUrl && (
-                      <p style={{ marginTop: '0.35rem', color: '#0369a1', fontSize: '0.85rem' }}>
-                        Boleto: <strong>{boletoData.fileName}</strong> {boletoData.digitableLine ? `(Linha: ${boletoData.digitableLine.slice(0, 15)}...)` : ''}
-                      </p>
-                    )}
                     {xmlData?.installments && xmlData.installments.length > 0 && (
                       <div style={{ marginTop: '0.5rem', paddingTop: '0.5rem', borderTop: '1px dashed #cbd5e1' }}>
                         <span style={{ fontWeight: '700', fontSize: '0.8rem', color: '#0369a1', display: 'block', marginBottom: '0.25rem' }}>
                           📅 Contas a Pagar a Gerar no Financeiro ({xmlData.installments.length} parcela(s)):
                         </span>
                         {xmlData.installments.map((inst, i) => (
-                          <div key={i} style={{ fontSize: '0.75rem', color: '#334155' }}>
-                            • Parcela <strong>{inst.installmentNumber}</strong>: Vencimento em <strong>{inst.dueDate ? inst.dueDate.split('-').reverse().join('/') : '30 dias'}</strong> — <strong>R$ {parseFloat(inst.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                          <div key={i} style={{ fontSize: '0.75rem', color: '#334155', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                            <span>
+                              • Parcela <strong>{inst.installmentNumber}</strong>: Vencimento em <strong>{inst.dueDate ? inst.dueDate.split('-').reverse().join('/') : '30 dias'}</strong> — <strong>R$ {parseFloat(inst.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                            </span>
+                            {(inst.boletoUrl || inst.digitableLine || (i === 0 && (boletoData?.fileUrl || boletoData?.digitableLine))) && (
+                              <span style={{ fontSize: '0.68rem', padding: '0.05rem 0.4rem', borderRadius: '4px', backgroundColor: '#ecfdf5', color: '#166534', border: '1px solid #a7f3d0', fontWeight: '700' }}>
+                                ✓ Boleto vinculado
+                              </span>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -4847,12 +4827,73 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                 )}
 
                 <div style={{ border: '1px solid var(--border-color)', borderRadius: '8px', padding: '0.85rem', backgroundColor: '#fff' }}>
-                  <span style={{ fontWeight: '700', fontSize: '0.85rem', color: 'var(--text-primary)', display: 'block', marginBottom: '0.35rem' }}>
-                    Financeiro
+                  <span style={{ fontWeight: '700', fontSize: '0.85rem', color: 'var(--text-primary)', display: 'block', marginBottom: '0.45rem' }}>
+                    Financeiro (Contas a Pagar)
                   </span>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                    As parcelas desta nota foram emitidas no módulo Financeiro (Contas a Pagar). Consulte o painel financeiro para registrar baixas ou anexar comprovantes de pagamento.
-                  </span>
+                  {(() => {
+                    const linkedPayables = (accountsPayable || []).filter(p =>
+                      p.invoiceId === selectedInvoiceDetail.id ||
+                      (selectedInvoiceDetail.accessKey && p.accessKey && p.accessKey === selectedInvoiceDetail.accessKey) ||
+                      (selectedInvoiceDetail.number && String(p.invoiceNumber) === String(selectedInvoiceDetail.number) &&
+                        cleanCnpj(p.cnpj) === cleanCnpj(selectedInvoiceDetail.supplierCnpj))
+                    );
+
+                    if (linkedPayables.length === 0) {
+                      return (
+                        <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                          Nenhum título vinculado encontrado no Contas a Pagar para esta nota. Utilize "Sincronizar Estoque" no módulo Financeiro caso necessário.
+                        </span>
+                      );
+                    }
+
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                        {linkedPayables.map((pay, idx) => (
+                          <div key={pay.id || idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', padding: '0.45rem 0.6rem', backgroundColor: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0', fontSize: '0.78rem' }}>
+                            <div>
+                              <strong>{pay.installmentInfo || `${idx + 1}/${linkedPayables.length}`}</strong>
+                              {' • '}Venc: <strong>{formatDateBR(pay.dueDate)}</strong>
+                              {' • '}<strong>R$ {parseFloat(pay.amount || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                              {pay.boletoUrl && (
+                                <a
+                                  href={pay.boletoUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  style={{ padding: '0.15rem 0.45rem', fontSize: '0.72rem', fontWeight: '700', backgroundColor: '#e0f2fe', color: '#0369a1', borderRadius: '4px', textDecoration: 'none' }}
+                                >
+                                  Boleto
+                                </a>
+                              )}
+                              {pay.digitableLine && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(pay.digitableLine);
+                                    showAlert('Linha digitável copiada!', 'success');
+                                  }}
+                                  style={{ padding: '0.15rem 0.45rem', fontSize: '0.72rem', fontWeight: '700', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer' }}
+                                >
+                                  Copiar
+                                </button>
+                              )}
+                              <span style={{
+                                padding: '0.12rem 0.45rem',
+                                borderRadius: '10px',
+                                fontSize: '0.7rem',
+                                fontWeight: '700',
+                                backgroundColor: pay.status === 'Pago' ? '#dcfce7' : '#fef3c7',
+                                color: pay.status === 'Pago' ? '#166534' : '#92400e'
+                              }}>
+                                {pay.status || 'Pendente'}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 

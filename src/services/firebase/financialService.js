@@ -313,25 +313,38 @@ export const createPurchaseInvoice = async (invoiceData) => {
   const db = getFirestore(app);
   const batch = writeBatch(db);
 
+  const { skipStockMovement, ...cleanInvoiceData } = invoiceData || {};
   const invoiceRef = doc(collection(db, 'purchase_invoices'));
   const now = new Date();
   const localToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const entryDate = invoiceData.entryDate || localToday;
-  const targetUnitId = invoiceData.unitId || 'betim';
+  const entryDate = cleanInvoiceData.entryDate || localToday;
+  const targetUnitId = cleanInvoiceData.unitId || 'betim';
   const targetUnit = targetUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim';
-  const isService = invoiceData.invoiceType === 'service';
+  const isService = cleanInvoiceData.invoiceType === 'service';
+
+  const installmentsArr = Array.isArray(cleanInvoiceData.installments) ? cleanInvoiceData.installments : [];
+  const firstBoletoInst = installmentsArr.find(i => i?.boletoUrl || i?.digitableLine);
+  const rootBoletoUrl = cleanInvoiceData.boletoUrl || firstBoletoInst?.boletoUrl || '';
+  const rootBoletoFileName = cleanInvoiceData.boletoFileName || firstBoletoInst?.boletoFileName || '';
+  const rootDigitableLine = cleanInvoiceData.digitableLine || firstBoletoInst?.digitableLine || '';
+  const rootHasBoleto = Boolean(cleanInvoiceData.hasBoleto || rootBoletoUrl || rootDigitableLine);
+
   const invoiceRecord = {
-    ...invoiceData,
+    ...cleanInvoiceData,
     id: invoiceRef.id,
     entryDate,
     status: 'Processada',
     unitId: targetUnitId,
-    unit: targetUnit
+    unit: targetUnit,
+    boletoUrl: rootBoletoUrl,
+    boletoFileName: rootBoletoFileName,
+    digitableLine: rootDigitableLine,
+    hasBoleto: rootHasBoleto
   };
   batch.set(invoiceRef, invoiceRecord);
 
-  if (!isService) {
-    for (const item of (invoiceData.items || [])) {
+  if (!isService && !skipStockMovement) {
+    for (const item of (cleanInvoiceData.items || [])) {
       if (!item.itemId) continue;
       const txRef = doc(collection(db, 'stock_transactions'));
       batch.set(txRef, {
@@ -344,7 +357,7 @@ export const createPurchaseInvoice = async (invoiceData) => {
         expiryDate: item.expiryDate || '',
         operator: 'Importador de Notas',
         date: new Date().toISOString(),
-        notes: `Entrada via NF-e ${invoiceData.number}`,
+        notes: `Entrada via NF-e ${cleanInvoiceData.number}`,
         unitId: targetUnitId,
         unit: targetUnit
       });
@@ -352,9 +365,9 @@ export const createPurchaseInvoice = async (invoiceData) => {
   }
   await batch.commit();
 
-  // Abastece efetivamente o estoque dos produtos no Firestore se for produto físico
-  if (!isService) {
-    for (const item of (invoiceData.items || [])) {
+  // Abastece efetivamente o estoque dos produtos no Firestore se for produto físico (quando não gerenciado pelo caller)
+  if (!isService && !skipStockMovement) {
+    for (const item of (cleanInvoiceData.items || [])) {
       if (!item.itemId) continue;
       try {
         const itemRef = doc(db, 'inventory_items', item.itemId);
@@ -370,37 +383,49 @@ export const createPurchaseInvoice = async (invoiceData) => {
     }
   }
 
-  // Geração Automática no Contas a Pagar (Integração Estoque -> Financeiro)
+  // Geração Automática no Contas a Pagar (Integração Única Estoque -> Financeiro)
   try {
-    const finalTotal = parseFloat(invoiceData.totalValue || invoiceData.totalAmount) || 0;
-    const instList = (invoiceData.installments && invoiceData.installments.length > 0)
-      ? invoiceData.installments
-      : [{ installmentNumber: '1/1', dueDate: invoiceData.issueDate || entryDate, amount: finalTotal }];
+    const finalTotal = parseFloat(cleanInvoiceData.totalValue || cleanInvoiceData.totalAmount) || 0;
+    const instList = installmentsArr.length > 0
+      ? installmentsArr
+      : [{ installmentNumber: '1/1', dueDate: cleanInvoiceData.dueDate || cleanInvoiceData.issueDate || entryDate, amount: finalTotal }];
 
-    for (const inst of instList) {
-      const instAmount = parseFloat(inst.amount) || finalTotal || 0;
+    const serviceSnippet = isService && cleanInvoiceData.serviceDescription
+      ? ` - ${cleanInvoiceData.serviceDescription.slice(0, 45)}`
+      : '';
+
+    for (let idx = 0; idx < instList.length; idx++) {
+      const inst = instList[idx];
+      const instAmount = parseFloat(inst.amount) || (instList.length === 1 ? finalTotal : 0);
       if (instAmount > 0) {
         const defaultDueDate = new Date();
         defaultDueDate.setDate(defaultDueDate.getDate() + 30);
         const finalDueDate = inst.dueDate || defaultDueDate.toISOString().substring(0, 10);
+        const instBoletoUrl = inst.boletoUrl || (idx === 0 ? rootBoletoUrl : '');
+        const instBoletoFileName = inst.boletoFileName || (idx === 0 ? rootBoletoFileName : '');
+        const instDigitableLine = inst.digitableLine || (idx === 0 ? rootDigitableLine : '');
+        const instNumLabel = inst.installmentNumber || `${idx + 1}/${instList.length}`;
 
         await addDoc(collection(db, 'accounts_payable'), {
-          supplier: invoiceData.supplierName || invoiceData.supplier || 'Fornecedor NF-e',
-          cnpj: invoiceData.supplierCnpj || invoiceData.cnpj || '00.000.000/0001-00',
-          description: `Entrada ${isService ? 'NFS-e' : 'NF-e'} Nº ${invoiceData.number}${inst.installmentNumber ? ` (Parc. ${inst.installmentNumber})` : ''}`,
+          supplier: cleanInvoiceData.supplierName || cleanInvoiceData.supplier || 'Fornecedor NF-e',
+          cnpj: cleanInvoiceData.supplierCnpj || cleanInvoiceData.cnpj || '00.000.000/0001-00',
+          description: `Entrada ${isService ? 'NFS-e' : 'NF-e'} Nº ${cleanInvoiceData.number}${serviceSnippet} (Parc. ${instNumLabel})`,
           amount: instAmount,
           dueDate: finalDueDate,
-          category: isService ? 'Serviço/Utilidades' : 'Insumo Clínico',
-          invoiceNumber: invoiceData.number,
-          accessKey: invoiceData.accessKey || '',
+          category: cleanInvoiceData.serviceCategory || (isService ? 'Serviço/Utilidades' : 'Insumo Clínico'),
+          invoiceNumber: cleanInvoiceData.number,
+          accessKey: cleanInvoiceData.accessKey || '',
           documentType: isService ? 'NFS-e' : 'NF-e',
+          installmentInfo: instNumLabel,
           status: 'Pendente',
           unitId: targetUnitId,
           unit: targetUnit,
           invoiceId: invoiceRef.id,
           origin: 'stock_invoice',
-          boletoUrl: inst.boletoUrl || invoiceData.boletoUrl || '',
-          digitableLine: inst.digitableLine || invoiceData.digitableLine || '',
+          boletoUrl: instBoletoUrl,
+          boletoFileName: instBoletoFileName,
+          digitableLine: instDigitableLine,
+          hasBoleto: Boolean(instBoletoUrl || instDigitableLine),
           createdAt: new Date().toISOString()
         });
       }
@@ -436,9 +461,27 @@ export const deletePurchaseInvoice = async (id) => {
 
 export const updatePurchaseInvoice = async (id, updateData) => {
   if (USE_MOCK) return mockFirestore.updatePurchaseInvoice(id, updateData);
-  const { getFirestore, doc, updateDoc } = await import('firebase/firestore');
+  const { getFirestore, doc, updateDoc, collection, query, where, getDocs } = await import('firebase/firestore');
   const db = getFirestore(app);
   await updateDoc(doc(db, 'purchase_invoices', id), updateData);
+
+  // Sincroniza valor em aberto no Contas a Pagar quando houver 1 título pendente vinculado à nota
+  if (updateData?.totalValue !== undefined && parseFloat(updateData.totalValue) > 0) {
+    try {
+      const q = query(collection(db, 'accounts_payable'), where('invoiceId', '==', id));
+      const snap = await getDocs(q);
+      const pendingDocs = snap.docs.filter(d => d.data().status === 'Pendente');
+      if (pendingDocs.length === 1) {
+        await updateDoc(doc(db, 'accounts_payable', pendingDocs[0].id), {
+          amount: parseFloat(updateData.totalValue),
+          updatedAt: new Date().toISOString()
+        });
+      }
+    } catch (e) {
+      console.warn('Erro ao sincronizar valor com Contas a Pagar:', e);
+    }
+  }
+
   return { id, ...updateData };
 };
 
@@ -453,6 +496,8 @@ export const syncStockInvoicesToPayables = async () => {
     const { getFirestore, collection, addDoc } = await import('firebase/firestore');
     const db = getFirestore(app);
 
+    const normNum = (v) => String(v || '').trim().replace(/^0+/, '').toLowerCase();
+    const normCnpj = (v) => String(v || '').replace(/\D/g, '');
     let createdCount = 0;
 
     for (const inv of invoices) {
@@ -460,35 +505,58 @@ export const syncStockInvoicesToPayables = async () => {
       const total = parseFloat(inv.totalValue || inv.totalAmount) || 0;
       if (total <= 0) continue;
 
-      // Verifica se já existem lançamentos para este número de NF
-      const exists = payables.some(p =>
-        String(p.invoiceNumber) === String(inv.number) ||
-        (p.invoiceId && p.invoiceId === inv.id) ||
-        (p.accessKey && inv.accessKey && p.accessKey === inv.accessKey)
-      );
+      const invNum = normNum(inv.number);
+      const invCnpj = normCnpj(inv.supplierCnpj || inv.cnpj);
+      const invSupplier = String(inv.supplierName || inv.supplier || '').trim().toLowerCase();
+      const invUnit = inv.unitId || 'betim';
+
+      // Verifica se já existem lançamentos para esta nota (por ID, Chave de Acesso ou Número+Fornecedor+Unidade)
+      const exists = payables.some(p => {
+        if (p.invoiceId && p.invoiceId === inv.id) return true;
+        if (p.accessKey && inv.accessKey && String(p.accessKey).trim() === String(inv.accessKey).trim()) return true;
+        if (normNum(p.invoiceNumber) !== invNum) return false;
+        if ((p.unitId || 'betim') !== invUnit) return false;
+        const pCnpj = normCnpj(p.cnpj);
+        if (invCnpj && pCnpj) return invCnpj === pCnpj;
+        const pSup = String(p.supplier || '').trim().toLowerCase();
+        return Boolean(invSupplier && pSup && (pSup === invSupplier || pSup.includes(invSupplier) || invSupplier.includes(pSup)));
+      });
 
       if (!exists) {
+        const isService = inv.invoiceType === 'service';
         const instList = (inv.installments && inv.installments.length > 0)
           ? inv.installments
-          : [{ installmentNumber: '1/1', dueDate: inv.issueDate || inv.entryDate || new Date().toISOString().substring(0, 10), amount: total }];
+          : [{ installmentNumber: '1/1', dueDate: inv.dueDate || inv.issueDate || inv.entryDate || new Date().toISOString().substring(0, 10), amount: total }];
 
-        for (const inst of instList) {
-          const instVal = parseFloat(inst.amount) || total;
+        for (let idx = 0; idx < instList.length; idx++) {
+          const inst = instList[idx];
+          const instVal = parseFloat(inst.amount) || (instList.length === 1 ? total : 0);
+          if (instVal <= 0) continue;
+          const instBoletoUrl = inst.boletoUrl || (idx === 0 ? (inv.boletoUrl || '') : '');
+          const instBoletoFileName = inst.boletoFileName || (idx === 0 ? (inv.boletoFileName || '') : '');
+          const instDigitableLine = inst.digitableLine || (idx === 0 ? (inv.digitableLine || '') : '');
+          const instNumLabel = inst.installmentNumber || `${idx + 1}/${instList.length}`;
+
           await addDoc(collection(db, 'accounts_payable'), {
             supplier: inv.supplierName || inv.supplier || 'Fornecedor Importado',
             cnpj: inv.supplierCnpj || inv.cnpj || '00.000.000/0001-00',
-            description: `Entrada ${inv.invoiceType === 'service' ? 'NFS-e' : 'NF-e'} Nº ${inv.number}${inst.installmentNumber ? ` (Parc. ${inst.installmentNumber})` : ''}`,
+            description: `Entrada ${isService ? 'NFS-e' : 'NF-e'} Nº ${inv.number} (Parc. ${instNumLabel})`,
             amount: instVal,
             dueDate: inst.dueDate || inv.entryDate || new Date().toISOString().substring(0, 10),
-            category: inv.invoiceType === 'service' ? 'Serviço/Utilidades' : 'Insumo Clínico',
+            category: inv.serviceCategory || (isService ? 'Serviço/Utilidades' : 'Insumo Clínico'),
             invoiceNumber: inv.number,
             accessKey: inv.accessKey || '',
-            documentType: inv.invoiceType === 'service' ? 'NFS-e' : 'NF-e',
+            documentType: isService ? 'NFS-e' : 'NF-e',
+            installmentInfo: instNumLabel,
             status: 'Pendente',
-            unitId: inv.unitId || 'betim',
-            unit: inv.unit || 'Betim',
+            unitId: invUnit,
+            unit: inv.unit || (invUnit === 'taguatinga' ? 'Taguatinga' : 'Betim'),
             invoiceId: inv.id,
             origin: 'stock_invoice',
+            boletoUrl: instBoletoUrl,
+            boletoFileName: instBoletoFileName,
+            digitableLine: instDigitableLine,
+            hasBoleto: Boolean(instBoletoUrl || instDigitableLine),
             createdAt: new Date().toISOString()
           });
           createdCount++;

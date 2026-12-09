@@ -777,11 +777,11 @@ export const MODULE_GUIDES = {
       {
         title: 'Como Gerenciar Parcelas na Entrada de Notas',
         steps: [
-          'No assistente de importação de notas (XML ou PDF), avance até o passo "Financeiro".',
+          'No assistente de importação de notas (XML ou PDF), fornecedores já cadastrados avançam diretamente para o passo "Financeiro".',
           'O sistema identifica automaticamente as parcelas da nota (duplicatas ou termos descritivos como "30/60/90 dias").',
           'Utilize os botões de atalho "1x", "2x", "3x", "4x" ou "6x" caso deseje recalcular as parcelas a cada 30 dias.',
           'Se houver diferença de centavos, clique em "Equilibrar" para ajustar o total na última parcela.',
-          'Informe ou confira a linha digitável de cada parcela antes de confirmar a entrada.'
+          'Na própria linha de cada parcela, anexe o PDF/imagem do boleto ("Anexar") para leitura automática ou informe/copie a linha digitável antes de confirmar.'
         ]
       },
       {

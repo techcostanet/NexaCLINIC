@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.97',
+      date: '09/12/2026',
+      title: 'Nex-Ai CLINIC (.STOCK — Aba Entradas & .FINANCE) — Correção Estoque/Contas a Pagar e Boleto por Parcela',
+      description: 'Corrigida a duplicidade de geração no Contas a Pagar e na soma de estoque durante a entrada de NF-e/NFS-e, além de simplificar o assistente com anexo de boleto por parcela diretamente na tabela de faturas, autocomplete de fornecedor por nome/CNPJ e exibição das parcelas financeiras no detalhe da nota.',
+      changes: [
+        { type: 'Vínculo Financeiro', text: 'Geração única por parcela em accounts_payable (sem títulos órfãos nem estoque somado em dobro) e sincronização de valor editado.' },
+        { type: 'Boleto por Parcela', text: 'Upload, leitura automática, cópia e remoção de boleto direto em cada linha de parcela da tabela Faturas.' },
+        { type: 'Fluxo Enxuto', text: 'Autocomplete de fornecedor/CNPJ na entrada manual, avanço direto para Financeiro quando já cadastrado e remoção de campos repetitivos.' }
+      ]
+    },
+    {
       version: 'v5.0.96',
       date: '09/12/2026',
       title: 'Nex-Ai CLINIC (.HR & Portal) — Pendentes Bancários, Radio Button & Campos Obrigatórios',
