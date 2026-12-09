@@ -10,7 +10,8 @@ import {
   updateTraining, 
   deleteTraining, 
   getTrainingSubmissions,
-  syncNephrologyTrainings
+  syncNephrologyTrainings,
+  DEFAULT_TRAININGS
 } from '../../services/firebase/hrService';
 import TrainingModal from './TrainingModal';
 import TrainingQrModal from './TrainingQrModal';
@@ -86,7 +87,7 @@ export default function TrainingsTab({ currentUser }) {
   };
 
   const handleSyncTemplates = async () => {
-    if (window.confirm('Deseja sincronizar os 16 treinamentos oficiais de nefrologia no banco de dados?')) {
+    if (window.confirm(`Deseja sincronizar os ${DEFAULT_TRAININGS.length} treinamentos oficiais no banco de dados?`)) {
       setLoading(true);
       try {
         const res = await syncNephrologyTrainings();
@@ -233,7 +234,7 @@ export default function TrainingsTab({ currentUser }) {
           <button 
             onClick={handleSyncTemplates}
             style={styles.dossierBtn}
-            title="Sincronizar os 16 treinamentos oficiais de nefrologia no banco"
+            title={`Sincronizar os ${DEFAULT_TRAININGS.length} treinamentos oficiais no banco`}
           >
             <RefreshCw size={15} />
             <span>Sincronizar</span>
@@ -291,6 +292,11 @@ export default function TrainingsTab({ currentUser }) {
                   <span style={styles.metaItem}>
                     <Users size={12} /> {trnApproved.length} certificados
                   </span>
+                  {t.visualSlides && t.visualSlides.length > 0 && (
+                    <span style={{ ...styles.metaItem, backgroundColor: '#ecfeff', color: '#0891b2', borderColor: '#bae6fd' }}>
+                      {t.visualSlides.length} slides
+                    </span>
+                  )}
                 </div>
 
                 <div style={styles.cardActions}>

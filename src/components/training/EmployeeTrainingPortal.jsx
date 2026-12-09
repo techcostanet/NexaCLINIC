@@ -9,6 +9,7 @@ import {
   BookOpen, Play, Check, ShieldCheck, UserCheck, RefreshCw, XCircle, RotateCcw
 } from 'lucide-react';
 import CertificateView from './CertificateView';
+import VisualSlideDeck from './VisualSlideDeck';
 
 export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
   const [training, setTraining] = useState(null);
@@ -30,6 +31,7 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
   // Conteúdo & Timer
   const [secondsRemaining, setSecondsRemaining] = useState(0);
   const [timerFinished, setTimerFinished] = useState(true);
+  const [allSlidesViewed, setAllSlidesViewed] = useState(true);
   const timerRef = useRef(null);
 
   // Pós-teste
@@ -49,6 +51,7 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
           const minSec = (trn.minDurationMinutes || 0) * 60;
           setSecondsRemaining(minSec);
           setTimerFinished(minSec <= 0);
+          setAllSlidesViewed(!(trn.visualSlides && trn.visualSlides.length > 0));
         }
       } catch (e) {
         console.error('Erro ao carregar treinamento:', e);
@@ -157,8 +160,11 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
     setStep(3); // Vai para o conteúdo
   };
 
+  const hasVisualSlides = Boolean(training?.visualSlides && training.visualSlides.length > 0);
+  const canProceedToPostTest = timerFinished && (!hasVisualSlides || allSlidesViewed);
+
   const handleProceedToPostTest = () => {
-    if (!timerFinished) return;
+    if (!canProceedToPostTest) return;
     setStep(4);
   };
 
@@ -393,7 +399,7 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
               <div style={styles.sectionBadge}>Etapa 1 de 2 • Avaliação Diagnóstica</div>
               <h2 style={styles.stepTitle}>Pré-teste de Conhecimento</h2>
               <p style={styles.stepDesc}>
-                Responda às questões abaixo com o que você já sabe sobre o tema. Não se preocupe se errar: este teste serve para medir sua evolução após o treinamento!
+                <strong>Orientações:</strong> Leia atentamente cada questão e assinale apenas uma alternativa. Não se preocupe se errar: este pré-teste serve para medir sua evolução após o treinamento!
               </p>
 
               <div style={styles.questionsList}>
@@ -483,28 +489,36 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
                 </div>
               )}
 
-              {/* Texto explicativo / Diretrizes */}
-              {training.textContent && (
-                <div style={styles.textContainer}>
-                  <div style={styles.textContent}>
-                    {training.textContent.split('\n').map((line, lIdx) => {
-                      if (line.startsWith('### ')) {
-                        return <h4 key={lIdx} style={styles.textH4}>{line.replace('### ', '')}</h4>;
-                      }
-                      if (line.startsWith('- ')) {
-                        return (
-                          <li key={lIdx} style={styles.textLi}>
-                            {line.replace('- ', '')}
-                          </li>
-                        );
-                      }
-                      if (!line.trim()) {
-                        return <br key={lIdx} />;
-                      }
-                      return <p key={lIdx} style={styles.textP}>{line}</p>;
-                    })}
+              {/* Slides Visuais Interativos ou Texto explicativo */}
+              {hasVisualSlides ? (
+                <VisualSlideDeck
+                  slides={training.visualSlides}
+                  textContent={training.textContent}
+                  onAllViewedChange={setAllSlidesViewed}
+                />
+              ) : (
+                training.textContent && (
+                  <div style={styles.textContainer}>
+                    <div style={styles.textContent}>
+                      {training.textContent.split('\n').map((line, lIdx) => {
+                        if (line.startsWith('### ')) {
+                          return <h4 key={lIdx} style={styles.textH4}>{line.replace('### ', '')}</h4>;
+                        }
+                        if (line.startsWith('- ')) {
+                          return (
+                            <li key={lIdx} style={styles.textLi}>
+                              {line.replace('- ', '')}
+                            </li>
+                          );
+                        }
+                        if (!line.trim()) {
+                          return <br key={lIdx} />;
+                        }
+                        return <p key={lIdx} style={styles.textP}>{line}</p>;
+                      })}
+                    </div>
                   </div>
-                </div>
+                )
               )}
 
               {/* Documento PDF ou Apresentação se houver */}
@@ -527,7 +541,9 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
                     href={training.documentUrl} 
                     target="_blank" 
                     rel="noreferrer"
-                    download={training.documentUrl.toLowerCase().endsWith('.pptx') ? 'Treinamento_Atendimento_Clientes_Nefrologia_NexAi.pptx' : undefined}
+                    download={training.documentUrl.toLowerCase().endsWith('.pptx') || training.documentUrl.toLowerCase().endsWith('.ppt')
+                      ? training.documentUrl.split('/').pop()
+                      : undefined}
                     style={styles.docLink}
                   >
                     {training.documentUrl.toLowerCase().endsWith('.pptx') || training.documentUrl.toLowerCase().endsWith('.ppt')
@@ -537,17 +553,32 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
                 </div>
               )}
 
+              {timerFinished && hasVisualSlides && !allSlidesViewed && (
+                <div style={{ ...styles.timerBanner, backgroundColor: '#fffbeb', borderColor: '#fde68a', marginBottom: '0.85rem' }}>
+                  <AlertTriangle size={18} color="#d97706" />
+                  <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#92400e' }}>
+                    Percorra todos os slides da apresentação acima para liberar o pós-teste.
+                  </span>
+                </div>
+              )}
+
               <div style={styles.actionRow}>
                 <button 
                   onClick={handleProceedToPostTest}
-                  disabled={!timerFinished}
+                  disabled={!canProceedToPostTest}
                   style={{
                     ...styles.primaryActionBtn,
-                    opacity: timerFinished ? 1 : 0.5,
-                    cursor: timerFinished ? 'pointer' : 'not-allowed'
+                    opacity: canProceedToPostTest ? 1 : 0.5,
+                    cursor: canProceedToPostTest ? 'pointer' : 'not-allowed'
                   }}
                 >
-                  <span>{timerFinished ? 'Avançar para o Pós-teste' : `Aguarde ${formatTimer(secondsRemaining)}`}</span>
+                  <span>
+                    {!timerFinished
+                      ? `Aguarde ${formatTimer(secondsRemaining)}`
+                      : hasVisualSlides && !allSlidesViewed
+                        ? 'Visualize todos os slides para avançar'
+                        : 'Avançar para o Pós-teste'}
+                  </span>
                   <ArrowRight size={18} />
                 </button>
               </div>
@@ -562,7 +593,7 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
               <div style={styles.sectionBadge}>Etapa 2 de 2 • Avaliação de Fixação</div>
               <h2 style={styles.stepTitle}>Pós-teste de Fixação</h2>
               <p style={styles.stepDesc}>
-                Responda com atenção às questões abaixo para concluir sua certificação. Nota mínima de aprovação: <strong>{training.minPassingScore || 70}%</strong>.
+                <strong>Orientações:</strong> Leia atentamente cada questão e assinale apenas uma alternativa. Nota mínima de aprovação: <strong>{training.minPassingScore || 70}%</strong>.
               </p>
 
               <div style={styles.questionsList}>
@@ -651,7 +682,7 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
                       style={styles.openCertBtn}
                     >
                       <Award size={20} />
-                      <span>Visualizar & Baixar Certificado</span>
+                      <span>Gerar Certificado em PDF</span>
                     </button>
                   </div>
                 </div>

@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.94',
+      date: '08/12/2026',
+      title: 'Nex-Ai CLINIC (.HR — Treinamentos) — Treinamento Visual "Mais do que Cuidar, Precisamos Acolher"',
+      description: 'Criado o 17º treinamento oficial de capacitação continuada voltado a todos os setores da Dialize, com carrossel interativo de 8 slides ilustrados direto no Portal do Colaborador, apresentação PPTX para download, 10 questões de Pré e Pós-teste com bloqueio até concluir os slides e emissão automática de Certificado em PDF a partir de 70%.',
+      changes: [
+        { type: 'Carrossel Visual', text: 'Novo componente VisualSlideDeck com 8 slides ilustrados, barra de progresso, trava de leitura completa antes do pós-teste e resumo recolhível.' },
+        { type: 'Pré/Pós-Teste & PDF', text: '10 questões oficiais com gabarito e justificativas no Pré e Pós-teste, gerando Certificado Digital em PDF com QR Code ao atingir 70%.' },
+        { type: 'Apresentação PPTX', text: 'Gerada apresentação widescreen (.pptx) em public/docs/ com download direto no RH e no Portal do Colaborador.' }
+      ]
+    },
+    {
       version: 'v5.0.93',
       date: '08/12/2026',
       title: 'Nex-Ai CLINIC (.HR — Aba Folha) — Importação de PDF Único Multipágina & Conferência 100% para Youk / Flit',

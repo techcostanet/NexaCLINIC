@@ -318,8 +318,8 @@ export const MODULE_GUIDES = {
         desc: 'Relatório oficial consolidado para fiscalizações municipais e auditorias, reunindo ementa do curso, lista de presenças, notas pré e pós-teste, ganho de eficácia e assinaturas de responsabilidade técnica.'
       },
       {
-        title: '16 Treinamentos Especializados em Nefrologia',
-        desc: 'Matriz completa com 16 capacitações clínicas cobrindo todos os setores (Enfermagem FAV/CVC/Emergências/Reuso, Tratamento de Água RDC 11/2014, Engenharia Clínica, Médico Kt/V, Farmácia, Higienização Hepatite B, Nutrição, Psicologia, Recepção, Faturamento APAC, Segurança do Paciente, T.I./LGPD e Atendimento a Clientes Internos e Externos em Nefrologia).'
+        title: '17 Treinamentos Oficiais em Nefrologia & Humanização',
+        desc: 'Matriz completa com 17 capacitações cobrindo todos os setores (Enfermagem FAV/CVC/Emergências/Reuso, Tratamento de Água RDC 11/2014, Engenharia Clínica, Médico Kt/V, Farmácia, Higienização Hepatite B, Nutrição, Psicologia, Recepção, Faturamento APAC, Segurança do Paciente, T.I./LGPD, Atendimento a Clientes Internos e Externos em Nefrologia e o treinamento visual "Mais do que Cuidar, Precisamos Acolher").'
       },
       {
         title: 'Logomarca Institucional nos Portais & Certificados',
@@ -327,15 +327,15 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Sincronização 1-Clique de Modelos no Firestore',
-        desc: 'Botão Sincronizar na barra superior e auto-seed inteligente que carrega e atualiza todos os 16 treinamentos no banco de dados automaticamente.'
+        desc: 'Botão Sincronizar na barra superior e auto-seed inteligente que carrega e atualiza todos os 17 treinamentos oficiais no banco de dados automaticamente.'
       },
       {
         title: 'Pacotes de Vale Refeição, Terceirizados & Aceite Digital',
         desc: 'Aba dedicada "Marmitas" no RH com sub-abas Pacotes, Fechamento e Terceirizados. Liberação de pacotes (15, 22 ou 26 refeições) para funcionários e prestadores terceirizados, conferência e assinatura digital com o dedo na tela pelo Portal da Empresa (/portal), filtros combináveis (vínculo, aceite, status e busca), emissão do Termo já com assinatura digital e impressão de relatórios gerenciais.'
       },
       {
-        title: 'Apresentações PowerPoint (PPTX) & Suporte a Vídeo YouTube',
-        desc: 'Disponibilização de apresentações de slides profissionais em formato 16:9 (.pptx) com notas completas de orador / roteiro de narração integradas para capacitação presencial ou conversão em vídeo para o YouTube, com botão de download no card do treinamento e no Portal do Colaborador.'
+        title: 'Apresentações Visuais Interativas, PowerPoint (PPTX) & Vídeo YouTube',
+        desc: 'Carrossel de slides visuais ilustrados diretamente no Portal do Colaborador (ideal para celular e desktop sem depender de leitura extensa), além de apresentações 16:9 (.pptx) para download e suporte a vídeos do YouTube.'
       }
     ],
     tutorial: [
@@ -389,11 +389,11 @@ export const MODULE_GUIDES = {
         ]
       },
       {
-        title: 'Como Sincronizar e Utilizar os 16 Treinamentos de Nefrologia',
+        title: 'Como Sincronizar e Utilizar os 17 Treinamentos Oficiais',
         steps: [
           'No módulo de RH, acesse a aba "Treinamentos".',
-          'Clique no botão "Sincronizar" na barra superior para carregar ou atualizar todos os 16 treinamentos oficiais no banco de dados da clínica.',
-          'Localize o curso do setor desejado no Catálogo (ex: Atendimento a Clientes Internos e Externos, FAV para Enfermagem, Tratamento de Água ou Acolhimento na Recepção).',
+          'Clique no botão "Sincronizar" na barra superior para carregar ou atualizar todos os 17 treinamentos oficiais no banco de dados da clínica.',
+          'Localize o curso do setor desejado no Catálogo (ex: Mais do que Cuidar, Precisamos Acolher, Atendimento a Clientes Internos e Externos, FAV para Enfermagem, Tratamento de Água ou Acolhimento na Recepção).',
           'Clique em "Divulgar" para imprimir o cartaz com a logomarca e QR Code para o mural do setor ou copiar o link direto de envio pelo WhatsApp.',
           'Acompanhe as conclusões e notas na aba "Participações" e gere o Dossiê para a Vigilância Sanitária quando necessário.'
         ]
@@ -425,7 +425,7 @@ export const MODULE_GUIDES = {
           'O colaborador aponta a câmera do celular para o QR Code ou clica no link recebido via WhatsApp/e-mail.',
           'Informa seu CPF para identificação automática na base do RH (ou preenche nome e setor se for novo).',
           'Responde às perguntas do Pré-teste diagnóstico.',
-          'Assiste ao vídeo ou lê atentamente as diretrizes do conteúdo, aguardando o tempo mínimo de permanência.',
+          'Assiste ao vídeo ou percorre todos os slides visuais/diretrizes do conteúdo, aguardando o tempo mínimo de permanência.',
           'Responde às questões do Pós-teste de fixação.',
           'Atingindo a nota mínima (ex: 70%), o sistema calcula o ganho de eficácia (+%) e libera o Certificado Digital imediatamente para visualização e download em PDF.'
         ]
@@ -504,8 +504,8 @@ export const MODULE_GUIDES = {
         resposta: 'O motor de leitura analisa cada linha da tabela de verbas com posicionamento milimétrico, capturando todas as rubricas de proventos e descontos (como Vale Transporte códigos 253 e 48, INSS, Adicional Noturno e Faltas). O sistema realiza uma conferência matemática de 100%, garantindo que a soma individual de cada evento corresponda exatamente ao Total de Vencimentos, Total de Descontos e Líquido presentes no contracheque oficial antes de gerar a planilha do Youk e os PDFs.'
       },
       {
-        pergunta: 'Os 16 treinamentos de nefrologia já vêm com questões pré e pós-teste prontas?',
-        resposta: 'Sim. Cada um dos 16 treinamentos possui rigorosamente 5 perguntas de pré-teste (diagnóstico) e 5 perguntas de pós-teste (avaliação de fixação) com justificativas clínicas detalhadas e cálculo automático do ganho de eficácia (+%).'
+        pergunta: 'Os treinamentos oficiais já vêm com questões pré e pós-teste prontas?',
+        resposta: 'Sim. Os treinamentos clínicos trazem 5 perguntas de pré-teste e 5 de pós-teste, enquanto o treinamento "Mais do que Cuidar, Precisamos Acolher" conta com 10 questões no pré-teste e 10 no pós-teste (nota mínima 70%), além de slides visuais interativos e cálculo automático do ganho de eficácia (+%).'
       },
       {
         pergunta: 'Como transformar a apresentação de slides (.pptx) em vídeo para o YouTube?',

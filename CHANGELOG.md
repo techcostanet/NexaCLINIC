@@ -1,3 +1,15 @@
+## [v5.0.94] - 08 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR — Aba Treinamentos) — Novo Treinamento Visual "Mais do que Cuidar, Precisamos Acolher"
+- **Novo Treinamento Oficial (`nephrologyTrainingsData.js`, `hrService.ts` & `TrainingsTab.jsx`):**
+  - Adicionado o 17º treinamento oficial (`trn-dialize-acolhimento`): **"Mais do que Cuidar, Precisamos Acolher: Humanização e Equipe Alinhada na Dialize"**, voltado para todos os cargos e setores (`Geral`), com carga horária de `2h`, tempo mínimo de estudo de `4 min`, validade de `12 meses` e nota de aprovação `70%`.
+  - Incluídas as **10 questões oficiais** com orientações e gabarito exato no **Pré-teste** e no **Pós-teste** (com justificativas pedagógicas e emissão automática de **Certificado Digital em PDF** com QR Code ao atingir `≥ 70%`).
+  - Sincronização automática no Firestore (`getTrainings`) e contador dinâmico no botão **Sincronizar** em `TrainingsTab.jsx`.
+- **Carrossel de Slides Visuais Interativos & Apresentação `.pptx` (`VisualSlideDeck.jsx`, `EmployeeTrainingPortal.jsx`):**
+  - Criado o componente **VisualSlideDeck** exibindo **8 slides visuais ilustrados** diretamente no Portal do Colaborador (imagens dedicadas em `public/docs/acolhimento/`, barra de progresso, cards de pontos-chave, destaque e resumo recolhível), exigindo a visualização de todos os slides antes de liberar o pós-teste.
+  - Gerada apresentação oficial PowerPoint 16:9 (`public/docs/Treinamento_Mais_do_que_Cuidar_Acolher_Dialize.pptx`) com download dinâmico pelo portal e catálogo do RH.
+- **Documentação & Backlog (`moduleGuidesData.js`, `SUGESTOES_MELHORIAS.md`):**
+  - Atualizado o manual do módulo `.HR` e registradas as sugestões `[SM-033]` e `[SM-034]`.
+
 ## [v5.0.93] - 08 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR — Aba Folha) — Suporte a PDF Único Consolidado & Extração Integral para Youk / Flit
 - **Parser de Folha Multipágina (`payslipPdfParser.js`, `PayslipsTab.jsx`):**

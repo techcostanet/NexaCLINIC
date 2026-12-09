@@ -530,6 +530,21 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `vite.config.ts`, `src/App.jsx`, `src/firebase.js`, `src/services/firebase/*.js`.
 - **Complexidade:** Média.
 
+---
+
+### [SM-034] Conversão dos 16 Treinamentos Clínicos Anteriores para Slides Visuais Interativos
+- **Data:** 08/12/2026
+- **Módulo:** `.HR` (Recursos Humanos / Treinamentos)
+- **Título:** Migração dos Demais 16 Treinamentos de Nefrologia para o Carrossel VisualSlideDeck
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada após a criação do treinamento visual *"Mais do que Cuidar, Precisamos Acolher"* com o componente `VisualSlideDeck.jsx`. Os 16 treinamentos anteriores em `nephrologyTrainingsData.js` ainda exibem apenas texto corrido (`textContent`) no Portal do Colaborador.
+- **Descrição Técnica:**
+  - Estruturar `visualSlides` com ilustrações e cards de pontos-chave para cada um dos 16 treinamentos técnicos de nefrologia (FAV, CVC, Emergências, Tratamento de Água, Kt/V, PGRSS, LGPD, etc.).
+  - Gerar imagens/infográficos temáticos em `public/docs/` e vincular ao catálogo de `nephrologyTrainingsData.js`.
+- **Benefício Operacional:** Padroniza a experiência visual interativa em 100% da trilha de capacitações da clínica, aumentando o engajamento e a retenção do conteúdo pelos colaboradores.
+- **Arquivos Envolvidos:** `src/data/nephrologyTrainingsData.js`, `src/components/training/VisualSlideDeck.jsx`, `public/docs/`.
+- **Complexidade:** Média.
+
 
 
 

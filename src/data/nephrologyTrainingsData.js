@@ -1,5 +1,5 @@
 /**
- * Base de Dados Oficial: 16 Treinamentos Especializados em Nefrologia e Hemodiálise
+ * Base de Dados Oficial: 17 Treinamentos Especializados em Nefrologia, Hemodiálise e Humanização
  * Nex-Ai CLINIC — Educação Continuada e Conformidade Sanitária (ANVISA RDC 11/2014 & NR-32)
  * 
  * Cada treinamento contém:
@@ -1783,6 +1783,386 @@ Situações de tensão são comuns no ambiente dialítico (ansiedade, dor na can
         ],
         correctIndex: 1,
         explanation: 'Estudos demonstram que pacientes que se sentem acolhidos, respeitados e ouvidos pela equipe apresentam maior adesão às restrições dietéticas e à rotina de diálise, diminuindo complicações cardiovasculares e internações.'
+      }
+    ]
+  },
+
+  // -------------------------------------------------------------------------
+  // 17. CULTURA DIALIZE: MAIS DO QUE CUIDAR, PRECISAMOS ACOLHER
+  // -------------------------------------------------------------------------
+  {
+    id: 'trn-dialize-acolhimento',
+    title: 'Mais do que Cuidar, Precisamos Acolher: Humanização e Equipe Alinhada na Dialize',
+    description: 'Capacitação visual sobre acolhimento com atenção e empatia, respeito nas relações, postura diante de insatisfações, comunicação segura e cooperação entre setores na Dialize.',
+    sector: 'Geral',
+    workloadHours: 2,
+    validityMonths: 12,
+    minPassingScore: 70,
+    minDurationMinutes: 4,
+    status: 'Ativo',
+    contentType: 'text',
+    documentUrl: '/docs/Treinamento_Mais_do_que_Cuidar_Acolher_Dialize.pptx',
+    instructorName: 'Gestão de Pessoas & Humanização Dialize',
+    instructorRole: 'Recursos Humanos & Experiência do Paciente',
+    visualSlides: [
+      {
+        id: 'acolh-slide-1',
+        badge: 'Slide 1 de 8 • Propósito Dialize',
+        title: 'Mais do que cuidar, precisamos acolher',
+        subtitle: 'A técnica precisa caminhar junto com o cuidado humano em cada contato.',
+        imageUrl: '/docs/acolhimento/slide-01-acolher.jpg',
+        points: [
+          { label: 'Ir além das tarefas técnicas', text: 'Significa oferecer atenção, respeito, empatia e cuidado verdadeiro às pessoas.' },
+          { label: 'Além da rotina mecânica', text: 'Não se resume a cumprir horários ou atender apenas solicitações formais.' },
+          { label: 'Presença que transforma', text: 'Um olhar atento e um cumprimento cordial mudam a experiência de quem chega à clínica.' }
+        ],
+        highlight: '"Mais do que cuidar, precisamos acolher": atenção, respeito, empatia e cuidado indo além das tarefas técnicas.'
+      },
+      {
+        id: 'acolh-slide-2',
+        badge: 'Slide 2 de 8 • Atenção & Empatia',
+        title: 'O que significa acolher com atenção e empatia?',
+        subtitle: 'Escuta ativa e consideração genuína pelas necessidades de cada pessoa.',
+        imageUrl: '/docs/acolhimento/slide-02-empatia.png',
+        points: [
+          { label: 'Ouvir com atenção', text: 'Dar espaço real ao diálogo, sem pressa ou respostas automáticas.' },
+          { label: 'Respeitar necessidades', text: 'Considerar as particularidades de cada paciente e acompanhante, evitando atendimento frio e padronizado.' },
+          { label: 'Demonstrar compreensão', text: 'Acolher sentimentos e dúvidas com sensibilidade no dia a dia.' }
+        ],
+        highlight: 'Acolher com empatia é ouvir com atenção, respeitar necessidades individuais e demonstrar compreensão.'
+      },
+      {
+        id: 'acolh-slide-3',
+        badge: 'Slide 3 de 8 • Visão Integral',
+        title: 'Por que devemos olhar além do paciente?',
+        subtitle: 'O cuidado humanizado enxerga todo o contexto da experiência de atendimento.',
+        imageUrl: '/docs/acolhimento/slide-03-alem-paciente.jpg',
+        points: [
+          { label: 'Contexto e pessoas envolvidas', text: 'A experiência envolve o paciente, acompanhantes, familiares, ambiente e rotina da clínica.' },
+          { label: 'Acolher quem acompanha', text: 'Familiares e cuidadores também carregam dúvidas, cansaço e expectativas.' },
+          { label: 'Postura ética', text: 'Olhar além não é invadir a vida privada nem assumir problemas particulares além do nosso papel, mas cuidar do todo com humanidade.' }
+        ],
+        highlight: 'Olhar além do paciente significa considerar o contexto, as necessidades e todas as pessoas envolvidas no atendimento.'
+      },
+      {
+        id: 'acolh-slide-4',
+        badge: 'Slide 4 de 8 • Cultura Compartilhada',
+        title: 'De quem é a responsabilidade na Dialize?',
+        subtitle: 'Humanização não pertence a um único setor — ela é de toda a instituição.',
+        imageUrl: '/docs/acolhimento/slide-04-todos-dialize.jpg',
+        points: [
+          { label: 'Sem exceções de cargo ou setor', text: 'Não é tarefa exclusiva da enfermagem, da linha de frente ou apenas da gestão.' },
+          { label: 'Todos fazem parte', text: 'Recepção, Enfermagem, Médicos, Higienização, Manutenção, Farmácia, Nutrição, Psicologia, Serviço Social, Administrativo e Lideranças.' },
+          { label: 'Cada gesto conta', text: 'Do bom-dia na entrada ao ambiente limpo e organizado, todos acolhem.' }
+        ],
+        highlight: 'Na Dialize, o atendimento humanizado é responsabilidade de TODOS os profissionais, independentemente do cargo ou setor.'
+      },
+      {
+        id: 'acolh-slide-5',
+        badge: 'Slide 5 de 8 • Respeito Diário',
+        title: 'Atitudes que demonstram respeito no trabalho',
+        subtitle: 'Educação, cordialidade e colaboração fortalecem o ambiente para todos.',
+        imageUrl: '/docs/acolhimento/slide-05-respeito.png',
+        points: [
+          { label: 'Cordialidade com todos', text: 'Tratar pacientes, acompanhantes e colegas com educação, respeito e cordialidade.' },
+          { label: 'Respeito sem hierarquias', text: 'Não dar atenção apenas a lideranças; todo profissional e todo usuário merece cuidado igual.' },
+          { label: 'Abertura para colaborar', text: 'Evitar ignorar pedidos de outros setores; cada ajuda constrói um clima saudável.' }
+        ],
+        highlight: 'Respeito no ambiente de trabalho é tratar pacientes, acompanhantes e colegas com educação, respeito e cordialidade.'
+      },
+      {
+        id: 'acolh-slide-6',
+        badge: 'Slide 6 de 8 • Gestão de Insatisfações',
+        title: 'Postura diante de insatisfação ou reclamação',
+        subtitle: 'Como transformar momentos difíceis em acolhimento e confiança.',
+        imageUrl: '/docs/acolhimento/slide-06-insatisfacao.png',
+        points: [
+          { label: '1. Ouvir com atenção', text: 'Não interrompa nem reaja na defensiva com justificativas imediatas.' },
+          { label: '2. Manter a cordialidade', text: 'Preserve a calma, o respeito e o tom acolhedor durante toda a escuta.' },
+          { label: '3. Encaminhar adequadamente', text: 'Busque o encaminhamento correto da situação, sem empurrar a pessoa ou evitar envolvimento.' }
+        ],
+        highlight: 'Diante da insatisfação: ouvir com atenção, manter a cordialidade e buscar o encaminhamento adequado.'
+      },
+      {
+        id: 'acolh-slide-7',
+        badge: 'Slide 7 de 8 • Equipe Conectada',
+        title: 'Comunicação, equipe alinhada e apoio mútuo',
+        subtitle: 'A cooperação entre colegas evita falhas e organiza todo o atendimento.',
+        imageUrl: '/docs/acolhimento/slide-07-equipe-alinhada.png',
+        points: [
+          { label: 'Comunicação constante', text: 'Facilita a cooperação, evita falhas e contribui para um atendimento mais seguro e organizado — na rotina e nas urgências.' },
+          { label: 'Equipe alinhada', text: 'Cada profissional compreende seu papel, compartilha informações e trabalha em colaboração.' },
+          { label: 'Apoio proativo ao colega', text: 'Ao notar um colega com dificuldade em demanda de outro setor, ofereça apoio dentro das suas possibilidades.' }
+        ],
+        highlight: 'Equipe alinhada compreende seus papéis, compartilha informações, colabora e oferece apoio mútuo.'
+      },
+      {
+        id: 'acolh-slide-8',
+        badge: 'Slide 8 de 8 • Excelência Dialize',
+        title: 'O que constrói um atendimento de excelência?',
+        subtitle: 'Tecnologia e estrutura só ganham sentido completo quando guiadas por pessoas alinhadas.',
+        imageUrl: '/docs/acolhimento/slide-08-excelencia.png',
+        points: [
+          { label: 'Mais que estrutura e rapidez', text: 'Equipamentos modernos e agilidade isolados não constroem excelência sem humanização.' },
+          { label: 'Mais que trabalho individual', text: 'Focar apenas na própria tarefa sem cooperar fragmenta a jornada do paciente.' },
+          { label: 'Nosso compromisso', text: 'Uma equipe alinhada, que se comunica, coopera e compreende que cada profissional tem papel essencial no acolhimento.' }
+        ],
+        highlight: 'Excelência = Equipe alinhada que se comunica, coopera e sabe que cada profissional importa no acolhimento.'
+      }
+    ],
+    textContent: `### 1. "Mais do que cuidar, precisamos acolher"
+Na Dialize, cuidar com qualidade técnica é essencial — mas **acolher** vai além das tarefas técnicas, do cumprimento de horários ou do atendimento apenas formal. Acolher significa **oferecer atenção, respeito, empatia e cuidado genuíno às pessoas**.
+
+### 2. Acolher com Atenção e Empatia
+Acolher com atenção e empatia significa **ouvir com atenção, respeitar as necessidades de cada pessoa e demonstrar compreensão**, considerando suas particularidades em vez de agir no automático, evitar diálogos ou tratar todas as situações de forma fria e padronizada.
+
+### 3. Olhar Além do Paciente
+O cuidado humanizado **considera o contexto, as necessidades e todas as pessoas envolvidas na experiência de atendimento** (como acompanhantes e familiares, além do conforto e da clareza durante a jornada na clínica), respeitando os limites éticos sem invadir a vida pessoal do paciente.
+
+### 4. Responsabilidade de Todos na Dialize
+Na Dialize, o atendimento humanizado não pertence apenas à enfermagem, ao contato direto ou à gestão: **é responsabilidade de todos os profissionais, independentemente do cargo ou setor**.
+
+### 5. Respeito e Postura Diante da Insatisfação
+- **Respeito no ambiente de trabalho:** Tratar pacientes, acompanhantes e colegas de qualquer cargo ou setor com educação, respeito e cordialidade.
+- **Diante de insatisfação ou reclamação:** Ouvir com atenção (sem interromper ou se defender imediatamente com justificativas rígidas), manter a cordialidade e **buscar o encaminhamento adequado da situação**.
+
+### 6. Comunicação, Equipe Alinhada e Apoio Entre Setores
+- **Por que comunicar:** A comunicação entre profissionais facilita a cooperação, evita falhas e contribui para um atendimento mais seguro e organizado.
+- **O que é equipe alinhada:** Profissionais que **compreendem seus papéis, compartilham informações e trabalham em colaboração** (cada setor contribuindo com o todo).
+- **Apoio ao colega:** Ao perceber um colega com dificuldade para atender a uma demanda de outro setor, a atitude esperada é **oferecer apoio dentro de suas possibilidades e contribuir para a solução da situação**.
+- **Atendimento de excelência:** Constrói-se com uma equipe alinhada, que se comunica, coopera e compreende que cada profissional tem um papel importante no acolhimento.`,
+    preTestQuestions: [
+      {
+        id: 'acolh-pre-1',
+        question: 'Qual é o principal significado da frase apresentada no treinamento: "Mais do que cuidar, precisamos acolher"?',
+        options: [
+          'Realizar as atividades profissionais dentro do horário estabelecido.',
+          'Oferecer atenção, respeito, empatia e cuidado às pessoas, indo além das tarefas técnicas.',
+          'Priorizar o atendimento aos pacientes em detrimento das demais atividades.',
+          'Atender somente às solicitações apresentadas formalmente.'
+        ],
+        correctIndex: 1
+      },
+      {
+        id: 'acolh-pre-2',
+        question: 'O que significa acolher uma pessoa com atenção e empatia?',
+        options: [
+          'Ouvir com atenção, respeitar suas necessidades e demonstrar compreensão.',
+          'Resolver rapidamente todas as solicitações, sem necessidade de diálogo.',
+          'Evitar conversas para não comprometer a rotina de trabalho.',
+          'Tratar todas as situações de maneira padronizada, sem considerar as particularidades.'
+        ],
+        correctIndex: 0
+      },
+      {
+        id: 'acolh-pre-3',
+        question: 'Por que o profissional deve olhar além do paciente?',
+        options: [
+          'Porque o atendimento depende exclusivamente da equipe assistencial.',
+          'Porque é necessário conhecer a vida pessoal de todos os pacientes.',
+          'Porque o cuidado humanizado considera o contexto, as necessidades e as pessoas envolvidas na experiência de atendimento.',
+          'Porque os problemas pessoais dos pacientes devem ser resolvidos pela equipe.'
+        ],
+        correctIndex: 2
+      },
+      {
+        id: 'acolh-pre-4',
+        question: 'O atendimento humanizado é responsabilidade de quem na Dialize?',
+        options: [
+          'Exclusivamente da equipe de enfermagem.',
+          'Apenas dos profissionais que mantêm contato direto com os pacientes.',
+          'Somente dos gestores e coordenadores.',
+          'De todos os profissionais, independentemente do cargo ou setor.'
+        ],
+        correctIndex: 3
+      },
+      {
+        id: 'acolh-pre-5',
+        question: 'Qual atitude demonstra respeito no ambiente de trabalho?',
+        options: [
+          'Ignorar solicitações que não sejam diretamente relacionadas à própria função.',
+          'Tratar pacientes, acompanhantes e colegas com educação, respeito e cordialidade.',
+          'Demonstrar atenção somente às pessoas que possuem cargos de liderança.',
+          'Evitar colaborar com outros setores para não acumular responsabilidades.'
+        ],
+        correctIndex: 1
+      },
+      {
+        id: 'acolh-pre-6',
+        question: 'Quando um paciente ou acompanhante demonstra insatisfação, qual deve ser a postura do profissional?',
+        options: [
+          'Interromper a conversa e encaminhar a pessoa para outro setor.',
+          'Justificar imediatamente os procedimentos da instituição.',
+          'Ouvir com atenção, manter a cordialidade e buscar o encaminhamento adequado da situação.',
+          'Evitar envolvimento, pois reclamações são responsabilidades exclusivas da gestão.'
+        ],
+        correctIndex: 2
+      },
+      {
+        id: 'acolh-pre-7',
+        question: 'Por que a comunicação entre os profissionais é importante para a excelência no atendimento?',
+        options: [
+          'Porque facilita a cooperação, evita falhas e contribui para um atendimento mais seguro e organizado.',
+          'Porque permite que cada setor transfira suas responsabilidades para outro.',
+          'Porque reduz a necessidade de colaboração entre os profissionais.',
+          'Porque é importante apenas em situações de urgência.'
+        ],
+        correctIndex: 0
+      },
+      {
+        id: 'acolh-pre-8',
+        question: 'O que significa ter uma equipe alinhada?',
+        options: [
+          'Que todos os profissionais devem executar exatamente as mesmas atividades.',
+          'Que cada setor deve trabalhar de forma independente.',
+          'Que somente os gestores precisam conhecer os objetivos da instituição.',
+          'Que os profissionais compreendem seus papéis, compartilham informações e trabalham em colaboração.'
+        ],
+        correctIndex: 3
+      },
+      {
+        id: 'acolh-pre-9',
+        question: 'Imagine que você percebe um colega com dificuldade para atender a uma demanda de outro setor. Qual atitude está mais alinhada ao treinamento?',
+        options: [
+          'Aguardar que ele solicite ajuda formalmente.',
+          'Oferecer apoio dentro de suas possibilidades e contribuir para a solução da situação.',
+          'Informar que aquela atividade não faz parte de sua função.',
+          'Ignorar a situação para não interferir no trabalho do colega.'
+        ],
+        correctIndex: 1
+      },
+      {
+        id: 'acolh-pre-10',
+        question: 'De acordo com o treinamento, o que constrói um atendimento de excelência?',
+        options: [
+          'Apenas a qualidade dos equipamentos e da estrutura física.',
+          'A rapidez na execução das atividades, independentemente da forma de atendimento.',
+          'Uma equipe alinhada, que se comunica, coopera e compreende que cada profissional tem um papel importante no acolhimento.',
+          'A atuação individual dos profissionais, com foco exclusivo em suas próprias responsabilidades.'
+        ],
+        correctIndex: 2
+      }
+    ],
+    postTestQuestions: [
+      {
+        id: 'acolh-post-1',
+        question: 'Qual é o principal significado da frase apresentada no treinamento: "Mais do que cuidar, precisamos acolher"?',
+        options: [
+          'Realizar as atividades profissionais dentro do horário estabelecido.',
+          'Oferecer atenção, respeito, empatia e cuidado às pessoas, indo além das tarefas técnicas.',
+          'Priorizar o atendimento aos pacientes em detrimento das demais atividades.',
+          'Atender somente às solicitações apresentadas formalmente.'
+        ],
+        correctIndex: 1,
+        explanation: 'Acolher vai além do cumprimento técnico da função: envolve atenção, respeito, empatia e cuidado humano em cada contato.'
+      },
+      {
+        id: 'acolh-post-2',
+        question: 'O que significa acolher uma pessoa com atenção e empatia?',
+        options: [
+          'Ouvir com atenção, respeitar suas necessidades e demonstrar compreensão.',
+          'Resolver rapidamente todas as solicitações, sem necessidade de diálogo.',
+          'Evitar conversas para não comprometer a rotina de trabalho.',
+          'Tratar todas as situações de maneira padronizada, sem considerar as particularidades.'
+        ],
+        correctIndex: 0,
+        explanation: 'A escuta atenta, o respeito às particularidades individuais e a compreensão genuína formam a base do acolhimento empático.'
+      },
+      {
+        id: 'acolh-post-3',
+        question: 'Por que o profissional deve olhar além do paciente?',
+        options: [
+          'Porque o atendimento depende exclusivamente da equipe assistencial.',
+          'Porque é necessário conhecer a vida pessoal de todos os pacientes.',
+          'Porque o cuidado humanizado considera o contexto, as necessidades e as pessoas envolvidas na experiência de atendimento.',
+          'Porque os problemas pessoais dos pacientes devem ser resolvidos pela equipe.'
+        ],
+        correctIndex: 2,
+        explanation: 'O cuidado humanizado enxerga toda a experiência ao redor do paciente — incluindo acompanhantes, ambiente e necessidades emocionais.'
+      },
+      {
+        id: 'acolh-post-4',
+        question: 'O atendimento humanizado é responsabilidade de quem na Dialize?',
+        options: [
+          'Exclusivamente da equipe de enfermagem.',
+          'Apenas dos profissionais que mantêm contato direto com os pacientes.',
+          'Somente dos gestores e coordenadores.',
+          'De todos os profissionais, independentemente do cargo ou setor.'
+        ],
+        correctIndex: 3,
+        explanation: 'Na Dialize, cada setor e cada cargo influencia a experiência de quem chega à clínica — acolher é um compromisso de todos.'
+      },
+      {
+        id: 'acolh-post-5',
+        question: 'Qual atitude demonstra respeito no ambiente de trabalho?',
+        options: [
+          'Ignorar solicitações que não sejam diretamente relacionadas à própria função.',
+          'Tratar pacientes, acompanhantes e colegas com educação, respeito e cordialidade.',
+          'Demonstrar atenção somente às pessoas que possuem cargos de liderança.',
+          'Evitar colaborar com outros setores para não acumular responsabilidades.'
+        ],
+        correctIndex: 1,
+        explanation: 'O respeito se manifesta na educação e cordialidade com pacientes, acompanhantes e colegas de todos os setores.'
+      },
+      {
+        id: 'acolh-post-6',
+        question: 'Quando um paciente ou acompanhante demonstra insatisfação, qual deve ser a postura do profissional?',
+        options: [
+          'Interromper a conversa e encaminhar a pessoa para outro setor.',
+          'Justificar imediatamente os procedimentos da instituição.',
+          'Ouvir com atenção, manter a cordialidade e buscar o encaminhamento adequado da situação.',
+          'Evitar envolvimento, pois reclamações são responsabilidades exclusivas da gestão.'
+        ],
+        correctIndex: 2,
+        explanation: 'Ouvir sem interromper, manter a calma e a cordialidade e encaminhar a solução corretamente transforma insatisfações em confiança.'
+      },
+      {
+        id: 'acolh-post-7',
+        question: 'Por que a comunicação entre os profissionais é importante para a excelência no atendimento?',
+        options: [
+          'Porque facilita a cooperação, evita falhas e contribui para um atendimento mais seguro e organizado.',
+          'Porque permite que cada setor transfira suas responsabilidades para outro.',
+          'Porque reduz a necessidade de colaboração entre os profissionais.',
+          'Porque é importante apenas em situações de urgência.'
+        ],
+        correctIndex: 0,
+        explanation: 'Uma comunicação clara no dia a dia integra os setores, previne falhas operacionais e protege a segurança e organização do cuidado.'
+      },
+      {
+        id: 'acolh-post-8',
+        question: 'O que significa ter uma equipe alinhada?',
+        options: [
+          'Que todos os profissionais devem executar exatamente as mesmas atividades.',
+          'Que cada setor deve trabalhar de forma independente.',
+          'Que somente os gestores precisam conhecer os objetivos da instituição.',
+          'Que os profissionais compreendem seus papéis, compartilham informações e trabalham em colaboração.'
+        ],
+        correctIndex: 3,
+        explanation: 'Equipe alinhada não faz tarefas idênticas — cada profissional entende seu papel, compartilha informações e colabora com os demais.'
+      },
+      {
+        id: 'acolh-post-9',
+        question: 'Imagine que você percebe um colega com dificuldade para atender a uma demanda de outro setor. Qual atitude está mais alinhada ao treinamento?',
+        options: [
+          'Aguardar que ele solicite ajuda formalmente.',
+          'Oferecer apoio dentro de suas possibilidades e contribuir para a solução da situação.',
+          'Informar que aquela atividade não faz parte de sua função.',
+          'Ignorar a situação para não interferir no trabalho do colega.'
+        ],
+        correctIndex: 1,
+        explanation: 'A colaboração ativa entre colegas e setores evita gargalos e garante que ninguém fique sem atendimento ou suporte.'
+      },
+      {
+        id: 'acolh-post-10',
+        question: 'De acordo com o treinamento, o que constrói um atendimento de excelência?',
+        options: [
+          'Apenas a qualidade dos equipamentos e da estrutura física.',
+          'A rapidez na execução das atividades, independentemente da forma de atendimento.',
+          'Uma equipe alinhada, que se comunica, coopera e compreende que cada profissional tem um papel importante no acolhimento.',
+          'A atuação individual dos profissionais, com foco exclusivo em suas próprias responsabilidades.'
+        ],
+        correctIndex: 2,
+        explanation: 'A excelência na Dialize nasce da união entre equipe alinhada, comunicação clara, cooperação e consciência de que cada pessoa importa no acolhimento.'
       }
     ]
   }
