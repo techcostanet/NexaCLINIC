@@ -163,6 +163,8 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
     handleConfirmCsvImport,
     downloadCsv,
     handleExportFullCadaster,
+    handleExportBankDataXlsx,
+    bankDataSummary,
     handleExportBirthdays,
     handleExportWarnings,
     handleSaveDashboardLayout,
@@ -1605,7 +1607,27 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => handleExportBankDataXlsx(null)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        padding: '0.55rem 0.9rem',
+                        borderRadius: '8px',
+                        border: '1px solid #86efac',
+                        backgroundColor: '#f0fdf4',
+                        color: '#15803d',
+                        fontWeight: '700',
+                        fontSize: '0.82rem',
+                        cursor: 'pointer'
+                      }}
+                      title={`Exportar dados bancários em Excel (${bankDataSummary.updated}/${bankDataSummary.total} preenchidos)`}
+                    >
+                      <FileSpreadsheet size={16} /> Bancários ({bankDataSummary.updated}/{bankDataSummary.total})
+                    </button>
                     <button onClick={handleOpenEmpAdd} style={styles.addBtn}>
                       <Plus size={16} /> Colaborador
                     </button>
@@ -2313,18 +2335,102 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
 
                 {/* SUBTAB 4: Bancários */}
                 {empActiveTab === 'bancarios' && (
-                  <div style={styles.formGrid}>
-                    <div className="form-group">
-                      <label>Banco</label>
-                      <input type="text" className="form-control" placeholder="Ex: Itaú" value={empForm.bankName} onChange={e => setEmpForm({ ...empForm, bankName: e.target.value })} />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '0.75rem',
+                      padding: '0.75rem 1rem',
+                      borderRadius: '10px',
+                      backgroundColor: '#f8fafc',
+                      border: '1px solid var(--border-color)'
+                    }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                        <span style={{ fontSize: '0.82rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+                          Consolidado Bancário ({bankDataSummary.updated} de {bankDataSummary.total} preenchidos)
+                        </span>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          {empForm.bankUpdatedAt
+                            ? `Atualizado pelo portal em ${formatDateBR(empForm.bankUpdatedAt)}`
+                            : 'Aguardando preenchimento pelo colaborador ou RH.'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleExportBankDataXlsx(null)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          padding: '0.5rem 0.9rem',
+                          borderRadius: '8px',
+                          border: '1px solid #86efac',
+                          backgroundColor: '#16a34a',
+                          color: '#ffffff',
+                          fontWeight: '700',
+                          fontSize: '0.8rem',
+                          cursor: 'pointer'
+                        }}
+                        title="Exportar planilha XLSX com dados bancários de todos os colaboradores"
+                      >
+                        <FileSpreadsheet size={15} /> Exportar
+                      </button>
                     </div>
-                    <div className="form-group">
-                      <label>Agência</label>
-                      <input type="text" className="form-control" placeholder="1234" value={empForm.bankAgency} onChange={e => setEmpForm({ ...empForm, bankAgency: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Conta</label>
-                      <input type="text" className="form-control" placeholder="12345-6" value={empForm.bankAccount} onChange={e => setEmpForm({ ...empForm, bankAccount: e.target.value })} />
+
+                    <div style={styles.formGrid}>
+                      <div className="form-group">
+                        <label>Tipo</label>
+                        <select
+                          className="form-control"
+                          value={empForm.bankAccountType || 'Corrente'}
+                          onChange={e => setEmpForm({ ...empForm, bankAccountType: e.target.value })}
+                        >
+                          <option value="Corrente">Corrente</option>
+                          <option value="Poupança">Poupança</option>
+                        </select>
+                      </div>
+                      <div className="form-group">
+                        <label>Banco</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Ex: Itaú, Bradesco, Nubank"
+                          value={empForm.bankName}
+                          onChange={e => setEmpForm({ ...empForm, bankName: e.target.value })}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label>Agência</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Ex: 1234"
+                          value={empForm.bankAgency}
+                          onChange={e => setEmpForm({ ...empForm, bankAgency: e.target.value })}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label>Conta</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="Ex: 12345-6"
+                          value={empForm.bankAccount}
+                          onChange={e => setEmpForm({ ...empForm, bankAccount: e.target.value })}
+                        />
+                      </div>
+                      <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                        <label>PIX</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          placeholder="CPF, telefone, e-mail ou chave aleatória"
+                          value={empForm.pixKey || ''}
+                          onChange={e => setEmpForm({ ...empForm, pixKey: e.target.value })}
+                        />
+                      </div>
                     </div>
                   </div>
                 )}

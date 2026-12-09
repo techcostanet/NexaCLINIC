@@ -21,6 +21,7 @@ const ORDERS_COL = 'meal_orders';
 const PACKAGES_COL = 'meal_packages';
 const EMPLOYEES_COL = 'employees';
 const OUTSOURCED_COL = 'meal_outsourced';
+const BANK_UPDATES_COL = 'employee_bank_updates';
 
 export const MEAL_PACKAGE_SIZES = [15, 22, 26];
 
@@ -163,7 +164,8 @@ export async function deleteOutsourcedWorker(workerId) {
 // ---------------------------------------------------------------------------
 // AUTENTICAÇÃO E CONTROLE DE SENHA DO COLABORADOR / TERCEIRIZADO
 // ---------------------------------------------------------------------------
-export async function employeeMealLogin(rawCpf, password) {
+export async function employeeMealLogin(rawCpf, password, options = {}) {
+  const allowOutsourced = options?.allowOutsourced !== false;
   const cleanCpf = String(rawCpf || '').replace(/\D/g, '');
   if (!cleanCpf || cleanCpf.length !== 11) {
     return { success: false, error: 'CPF inválido. Digite os 11 números do documento.' };
@@ -187,8 +189,8 @@ export async function employeeMealLogin(rawCpf, password) {
       }
     });
 
-    // Se não achou nos funcionários, busca nos terceirizados
-    if (!matchedUser) {
+    // Se não achou nos funcionários, busca nos terceirizados (quando permitido)
+    if (!matchedUser && allowOutsourced) {
       const outSnap = await getDocs(collection(db, OUTSOURCED_COL));
       outSnap.forEach((d) => {
         const data = d.data();
@@ -203,7 +205,9 @@ export async function employeeMealLogin(rawCpf, password) {
     if (!matchedUser) {
       return {
         success: false,
-        error: 'Cadastro não encontrado. Se você é terceirizado, toque em "Cadastrar Terceirizado" para criar seu acesso.'
+        error: allowOutsourced
+          ? 'Cadastro não encontrado. Se você é terceirizado, toque em "Cadastrar Terceirizado" para criar seu acesso.'
+          : 'CPF não encontrado no cadastro de colaboradores ativos. Procure o RH.'
       };
     }
 
@@ -234,7 +238,13 @@ export async function employeeMealLogin(rawCpf, password) {
         sector: matchedUser.sector || (isOutsourced ? 'Terceirizado' : matchedUser.role || 'Geral'),
         role: matchedUser.role || (isOutsourced ? 'Terceirizado' : 'Colaborador'),
         unitId: matchedUser.unitId || 'all',
-        isOutsourced
+        isOutsourced,
+        bankAccountType: matchedUser.bankAccountType || '',
+        bankName: matchedUser.bankName || '',
+        bankAgency: matchedUser.bankAgency || '',
+        bankAccount: matchedUser.bankAccount || '',
+        pixKey: matchedUser.pixKey || '',
+        bankUpdatedAt: matchedUser.bankUpdatedAt || ''
       }
     };
   } catch (err) {
@@ -784,4 +794,72 @@ export async function cleanupMealTestOrdersPabloAdrianV1() {
   })();
 
   return _pabloAdrianMealCleanupPromise;
+}
+
+// ---------------------------------------------------------------------------
+// ATUALIZAÇÃO CADASTRAL DE DADOS BANCÁRIOS VIA PORTAL DA EMPRESA
+// ---------------------------------------------------------------------------
+export async function getEmployeeBankUpdate(employeeId) {
+  if (!employeeId) return null;
+  try {
+    const snap = await getDoc(doc(db, BANK_UPDATES_COL, employeeId));
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...snap.data() };
+  } catch (err) {
+    console.warn('Erro ao buscar dados bancários atualizados:', err);
+    return null;
+  }
+}
+
+export async function saveEmployeeBankUpdate({
+  employeeId,
+  employeeName,
+  cpf,
+  sector,
+  bankAccountType,
+  bankName,
+  bankAgency,
+  bankAccount,
+  pixKey
+}) {
+  if (!employeeId) {
+    throw new Error('Colaborador não identificado.');
+  }
+
+  const normalizedType = bankAccountType === 'Poupança' ? 'Poupança' : 'Corrente';
+  const cleanBank = String(bankName || '').trim();
+  const cleanAgency = String(bankAgency || '').trim();
+  const cleanAccount = String(bankAccount || '').trim();
+  const cleanPix = String(pixKey || '').trim();
+
+  if (!cleanBank) throw new Error('Informe o banco.');
+  if (!cleanAgency) throw new Error('Informe a agência.');
+  if (!cleanAccount) throw new Error('Informe o número da conta.');
+
+  const nowIso = new Date().toISOString();
+  const payload = {
+    employeeId,
+    employeeName: String(employeeName || '').trim(),
+    cpf: String(cpf || '').trim(),
+    sector: String(sector || '').trim(),
+    bankAccountType: normalizedType,
+    bankName: cleanBank,
+    bankAgency: cleanAgency,
+    bankAccount: cleanAccount,
+    pixKey: cleanPix,
+    updatedAt: nowIso
+  };
+
+  await setDoc(doc(db, BANK_UPDATES_COL, employeeId), payload, { merge: true });
+  return { success: true, data: payload };
+}
+
+export async function getAllEmployeeBankUpdates() {
+  try {
+    const snap = await getDocs(collection(db, BANK_UPDATES_COL));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (err) {
+    console.warn('Erro ao listar atualizações bancárias do portal:', err);
+    return [];
+  }
 }

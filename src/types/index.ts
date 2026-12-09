@@ -49,6 +49,12 @@ export interface Employee {
   registration?: string;
   status: 'active' | 'inactive' | 'on_leave';
   admissionDate: string;
+  bankAccountType?: 'Corrente' | 'Poupança' | string;
+  bankName?: string;
+  bankAgency?: string;
+  bankAccount?: string;
+  pixKey?: string;
+  bankUpdatedAt?: string;
 }
 
 export interface StockItem {

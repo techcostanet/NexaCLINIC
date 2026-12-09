@@ -28,7 +28,9 @@ import {
   PenTool,
   Building2,
   LayoutGrid,
-  Eraser
+  Eraser,
+  Landmark,
+  Save
 } from 'lucide-react';
 import {
   getMealSettings,
@@ -42,7 +44,9 @@ import {
   cleanupMealTestOrdersPabloAdrianV1,
   isTimeCutoffPassed,
   getTodayDateStr,
-  getTomorrowDateStr
+  getTomorrowDateStr,
+  getEmployeeBankUpdate,
+  saveEmployeeBankUpdate
 } from '../../../services/firebase/mealService';
 import { getTenantSettings } from '../../../services/firebase/systemService';
 import { formatCurrency, formatDateBR } from '../../../services/firebase/foodWasteService';
@@ -57,8 +61,20 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     }
   });
 
-  // Dados da Empresa (Logomarca e Nome do .CONFIG)
+  // Dados da Empresa (Logomarca, Nome e Modo do Portal do .CONFIG)
   const [tenantSettings, setTenantSettings] = useState({ name: '', logo: '' });
+  const [portalMode, setPortalMode] = useState('bank_data'); // 'bank_data' | 'meals'
+
+  // Dados Bancários (Modo 'bank_data')
+  const [bankForm, setBankForm] = useState({
+    bankAccountType: 'Corrente',
+    bankName: '',
+    bankAgency: '',
+    bankAccount: '',
+    pixKey: ''
+  });
+  const [bankUpdatedAt, setBankUpdatedAt] = useState('');
+  const [bankSaving, setBankSaving] = useState(false);
 
   // Login / Cadastro de Terceirizado state
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register_outsourced'
@@ -101,7 +117,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
   useEffect(() => {
     document.title = 'Portal da Empresa';
 
-    // Carrega logomarca e nome da empresa do módulo .CONFIG
+    // Carrega logomarca, nome da empresa e modo do Portal do módulo .CONFIG
     getTenantSettings()
       .then((ts) => {
         if (ts) {
@@ -109,6 +125,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
             name: ts.name || '',
             logo: ts.logo || ''
           });
+          setPortalMode(ts.portalMode === 'meals' ? 'meals' : 'bank_data');
         }
       })
       .catch(() => {});
@@ -172,7 +189,9 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     setLoginLoading(true);
 
     try {
-      const res = await employeeMealLogin(cpf, password);
+      const res = await employeeMealLogin(cpf, password, {
+        allowOutsourced: portalMode === 'meals'
+      });
       if (!res.success) {
         setLoginError(res.error || 'Credenciais inválidas.');
         setLoginLoading(false);
@@ -242,6 +261,19 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     if (!session?.id) return;
     setLoadingOrders(true);
     try {
+      if (portalMode === 'bank_data') {
+        const upd = await getEmployeeBankUpdate(session.id);
+        setBankForm({
+          bankAccountType: upd?.bankAccountType || session.bankAccountType || 'Corrente',
+          bankName: upd?.bankName || session.bankName || '',
+          bankAgency: upd?.bankAgency || session.bankAgency || '',
+          bankAccount: upd?.bankAccount || session.bankAccount || '',
+          pixKey: upd?.pixKey ?? session.pixKey ?? ''
+        });
+        setBankUpdatedAt(upd?.updatedAt || session.bankUpdatedAt || '');
+        return;
+      }
+
       await cleanupMealTestOrdersPabloAdrianV1();
       const [sets, ords, pkgs] = await Promise.all([
         getMealSettings(),
@@ -260,9 +292,60 @@ export default function EmployeeMealPortal({ onExitPortal }) {
 
   useEffect(() => {
     if (session?.id) {
+      if (portalMode === 'bank_data' && session.isOutsourced) {
+        handleLogout();
+        return;
+      }
       loadData();
     }
-  }, [session?.id]);
+  }, [session?.id, portalMode]);
+
+  const handleSaveBankData = async (e) => {
+    e.preventDefault();
+    if (!session?.id) return;
+    setBankSaving(true);
+    setFeedbackMsg(null);
+    try {
+      const result = await saveEmployeeBankUpdate({
+        employeeId: session.id,
+        employeeName: session.name,
+        cpf: session.cpf,
+        sector: session.sector,
+        bankAccountType: bankForm.bankAccountType,
+        bankName: bankForm.bankName,
+        bankAgency: bankForm.bankAgency,
+        bankAccount: bankForm.bankAccount,
+        pixKey: bankForm.pixKey
+      });
+
+      const updatedSession = {
+        ...session,
+        bankAccountType: result.data.bankAccountType,
+        bankName: result.data.bankName,
+        bankAgency: result.data.bankAgency,
+        bankAccount: result.data.bankAccount,
+        pixKey: result.data.pixKey,
+        bankUpdatedAt: result.data.updatedAt
+      };
+      setSession(updatedSession);
+      setBankUpdatedAt(result.data.updatedAt);
+      try {
+        localStorage.setItem('nexai_meal_session', JSON.stringify(updatedSession));
+      } catch (_) {}
+
+      setFeedbackMsg({
+        type: 'success',
+        text: 'Dados bancários salvos com sucesso! O RH já recebeu sua atualização.'
+      });
+    } catch (err) {
+      setFeedbackMsg({
+        type: 'error',
+        text: err.message || 'Erro ao salvar dados bancários. Verifique os campos e tente novamente.'
+      });
+    } finally {
+      setBankSaving(false);
+    }
+  };
 
   const todayStr = getTodayDateStr();
   const tomorrowStr = getTomorrowDateStr();
@@ -455,57 +538,61 @@ export default function EmployeeMealPortal({ onExitPortal }) {
             )}
             <h1 style={styles.brandTitle}>Portal da <span style={{ color: '#0ea5e9' }}>Empresa</span></h1>
             <p style={styles.brandSubtitle}>
-              {tenantSettings.name ? tenantSettings.name : 'Acesso para Colaboradores e Terceirizados'}
+              {tenantSettings.name
+                ? tenantSettings.name
+                : (portalMode === 'bank_data' ? 'Atualização de Dados Bancários' : 'Acesso para Colaboradores e Terceirizados')}
             </p>
           </div>
 
-          {/* SELETOR: ENTRAR vs CADASTRO DE TERCEIRIZADO */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '6px',
-            backgroundColor: '#f1f5f9',
-            padding: '4px',
-            borderRadius: '10px',
-            marginBottom: '1.25rem'
-          }}>
-            <button
-              type="button"
-              onClick={() => { setAuthMode('login'); setLoginError(''); }}
-              style={{
-                padding: '8px 10px',
-                borderRadius: '8px',
-                border: 'none',
-                fontWeight: 700,
-                fontSize: '0.82rem',
-                cursor: 'pointer',
-                backgroundColor: authMode === 'login' ? '#ffffff' : 'transparent',
-                color: authMode === 'login' ? '#0284c7' : '#64748b',
-                boxShadow: authMode === 'login' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
-              }}
-            >
-              Entrar
-            </button>
-            <button
-              type="button"
-              onClick={() => { setAuthMode('register_outsourced'); setLoginError(''); }}
-              style={{
-                padding: '8px 10px',
-                borderRadius: '8px',
-                border: 'none',
-                fontWeight: 700,
-                fontSize: '0.82rem',
-                cursor: 'pointer',
-                backgroundColor: authMode === 'register_outsourced' ? '#ffffff' : 'transparent',
-                color: authMode === 'register_outsourced' ? '#059669' : '#64748b',
-                boxShadow: authMode === 'register_outsourced' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
-              }}
-            >
-              Terceirizado
-            </button>
-          </div>
+          {/* SELETOR: ENTRAR vs CADASTRO DE TERCEIRIZADO (apenas modo Marmitas) */}
+          {portalMode === 'meals' && (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '6px',
+              backgroundColor: '#f1f5f9',
+              padding: '4px',
+              borderRadius: '10px',
+              marginBottom: '1.25rem'
+            }}>
+              <button
+                type="button"
+                onClick={() => { setAuthMode('login'); setLoginError(''); }}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                  backgroundColor: authMode === 'login' ? '#ffffff' : 'transparent',
+                  color: authMode === 'login' ? '#0284c7' : '#64748b',
+                  boxShadow: authMode === 'login' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
+                }}
+              >
+                Entrar
+              </button>
+              <button
+                type="button"
+                onClick={() => { setAuthMode('register_outsourced'); setLoginError(''); }}
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  border: 'none',
+                  fontWeight: 700,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                  backgroundColor: authMode === 'register_outsourced' ? '#ffffff' : 'transparent',
+                  color: authMode === 'register_outsourced' ? '#059669' : '#64748b',
+                  boxShadow: authMode === 'register_outsourced' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
+                }}
+              >
+                Terceirizado
+              </button>
+            </div>
+          )}
 
-          {authMode === 'login' ? (
+          {(authMode === 'login' || portalMode === 'bank_data') ? (
             <form onSubmit={handleLogin} style={styles.form}>
               {loginError && (
                 <div style={styles.alertError}>
@@ -789,8 +876,190 @@ export default function EmployeeMealPortal({ onExitPortal }) {
           </div>
         )}
 
+        {/* MODO DADOS BANCÁRIOS: ATUALIZAÇÃO CADASTRAL DE CONTA E PIX */}
+        {portalMode === 'bank_data' && (
+          <section style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '16px',
+            border: '1px solid #e2e8f0',
+            padding: '20px',
+            boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '16px'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Landmark size={22} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
+                  Bancários
+                </h3>
+                <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
+                  Confira seu nome e atualize seus dados bancários para pagamento.
+                </p>
+              </div>
+            </div>
+
+            <div style={{
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '12px',
+              padding: '12px 14px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px'
+            }}>
+              <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: '#64748b' }}>
+                Colaborador
+              </span>
+              <strong style={{ fontSize: '1rem', color: '#0f172a' }}>
+                {session.name}
+              </strong>
+              {bankUpdatedAt && (
+                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#059669', marginTop: '2px' }}>
+                  ✓ Última atualização em {formatDateBR(bankUpdatedAt)}
+                </span>
+              )}
+            </div>
+
+            <form onSubmit={handleSaveBankData} style={styles.form}>
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Tipo</label>
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: '8px'
+                }}>
+                  {['Corrente', 'Poupança'].map((accType) => {
+                    const isActive = (bankForm.bankAccountType || 'Corrente') === accType;
+                    return (
+                      <button
+                        key={accType}
+                        type="button"
+                        onClick={() => setBankForm(prev => ({ ...prev, bankAccountType: accType }))}
+                        style={{
+                          padding: '12px',
+                          borderRadius: '10px',
+                          border: isActive ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                          backgroundColor: isActive ? '#e0f2fe' : '#ffffff',
+                          color: isActive ? '#0369a1' : '#475569',
+                          fontWeight: 700,
+                          fontSize: '0.9rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {accType}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>Banco</label>
+                <input
+                  type="text"
+                  list="portal-brazilian-banks"
+                  value={bankForm.bankName}
+                  onChange={e => setBankForm(prev => ({ ...prev, bankName: e.target.value }))}
+                  placeholder="Ex: Itaú, Bradesco, Nubank, Caixa..."
+                  required
+                  style={{ ...styles.input, paddingLeft: '14px' }}
+                />
+                <datalist id="portal-brazilian-banks">
+                  <option value="Banco do Brasil" />
+                  <option value="Bradesco" />
+                  <option value="Caixa Econômica Federal" />
+                  <option value="Itaú" />
+                  <option value="Santander" />
+                  <option value="Nubank" />
+                  <option value="Inter" />
+                  <option value="C6 Bank" />
+                  <option value="Sicoob" />
+                  <option value="Sicredi" />
+                  <option value="BTG Pactual" />
+                  <option value="PagBank" />
+                  <option value="Mercado Pago" />
+                </datalist>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Agência</label>
+                  <input
+                    type="text"
+                    value={bankForm.bankAgency}
+                    onChange={e => setBankForm(prev => ({ ...prev, bankAgency: e.target.value }))}
+                    placeholder="Ex: 1234"
+                    required
+                    style={{ ...styles.input, paddingLeft: '14px' }}
+                  />
+                </div>
+
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Conta</label>
+                  <input
+                    type="text"
+                    value={bankForm.bankAccount}
+                    onChange={e => setBankForm(prev => ({ ...prev, bankAccount: e.target.value }))}
+                    placeholder="Ex: 12345-6"
+                    required
+                    style={{ ...styles.input, paddingLeft: '14px' }}
+                  />
+                </div>
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.label}>PIX</label>
+                <input
+                  type="text"
+                  value={bankForm.pixKey}
+                  onChange={e => setBankForm(prev => ({ ...prev, pixKey: e.target.value }))}
+                  placeholder="CPF, celular, e-mail ou chave aleatória"
+                  style={{ ...styles.input, paddingLeft: '14px' }}
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={bankSaving}
+                style={{
+                  ...styles.submitBtn,
+                  backgroundColor: '#059669',
+                  opacity: bankSaving ? 0.7 : 1,
+                  marginTop: '4px'
+                }}
+              >
+                {bankSaving ? (
+                  <>
+                    <RefreshCw size={18} className="animate-spin" style={{ marginRight: '8px' }} />
+                    Salvando...
+                  </>
+                ) : (
+                  <>
+                    <Save size={18} style={{ marginRight: '8px' }} />
+                    Salvar
+                  </>
+                )}
+              </button>
+            </form>
+          </section>
+        )}
+
         {/* BANNER DE PACOTES AGUARDANDO CONFERÊNCIA E ASSINATURA DIGITAL */}
-        {pendingAcceptancePackages.length > 0 && (
+        {portalMode === 'meals' && pendingAcceptancePackages.length > 0 && (
           <section style={{
             backgroundColor: '#fffbeb',
             border: '2px solid #f59e0b',
@@ -871,7 +1140,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         )}
 
         {/* VISÃO HUB DE MÓDULOS DO PORTAL DA EMPRESA */}
-        {activeModule === 'home' && (
+        {portalMode === 'meals' && activeModule === 'home' && (
           <section style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -957,7 +1226,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         )}
 
         {/* MÓDULO REFEIÇÃO */}
-        {activeModule === 'refeicao' && (
+        {portalMode === 'meals' && activeModule === 'refeicao' && (
           <>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <button

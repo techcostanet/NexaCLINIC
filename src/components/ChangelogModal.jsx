@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.95',
+      date: '09/12/2026',
+      title: 'Nex-Ai CLINIC (.HR & Portal) — Atualização Bancária pelo Colaborador & Exportação XLSX',
+      description: 'Adaptado o Portal da Empresa com modo configurável (iniciando em Dados Bancários com a rotina de Marmitas oculta e preservada para ativação futura no .CONFIG). Colaboradores acessam com CPF e 4 primeiros dígitos, conferem o nome e preenchem Tipo de conta, Banco, Agência, Conta e PIX, sincronizando automaticamente com a aba Bancários do RH e permitindo exportação consolidada em Excel (.xlsx).',
+      changes: [
+        { type: 'Portal Bancário', text: 'Login com CPF + 4 primeiros dígitos exibindo apenas o nome completo do colaborador e formulário de Tipo (Corrente/Poupança), Banco, Agência, Conta e PIX.' },
+        { type: 'Aba Bancários & XLSX', text: 'Sub-aba Bancários na ficha do funcionário atualizada com Tipo, PIX, sincronização automática e exportação consolidada para Excel (.xlsx).' },
+        { type: 'Seletor .CONFIG', text: 'Botões Bancários e Marmitas no .CONFIG para reativar os pedidos de refeição com 1 clique quando desejar.' }
+      ]
+    },
+    {
       version: 'v5.0.94',
       date: '08/12/2026',
       title: 'Nex-Ai CLINIC (.HR — Treinamentos) — Treinamento Visual "Mais do que Cuidar, Precisamos Acolher"',

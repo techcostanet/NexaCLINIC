@@ -1,3 +1,16 @@
+## [v5.0.95] - 09 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR & .CONFIG & Portal) — Atualização de Dados Bancários pelo Portal & Exportação XLSX
+- **Portal da Empresa (`EmployeeMealPortal.jsx`, `mealService.js`, `firestore.rules`):**
+  - Implementado o seletor de modo do Portal (`portalMode`: `bank_data` ou `meals`), iniciando por padrão no modo **Bancários** com todas as funcionalidades de marmitas preservadas e ocultadas temporariamente.
+  - Mantido o login por CPF e senha padrão (4 primeiros dígitos do CPF), exibindo apenas o nome completo do colaborador autenticado e formulário responsivo para atualizar **Tipo** (`Corrente` ou `Poupança`), **Banco**, **Agência**, **Conta** e **PIX**, com gravação na coleção `employee_bank_updates`.
+- **Ficha do Colaborador & Exportação XLSX (`HRPanel.jsx`, `useHRLogic.jsx`, `types/index.ts`):**
+  - Ampliada a sub-aba **Bancários** na ficha do colaborador com os campos **Tipo** (`Corrente`/`Poupança`), **PIX** e sincronização automática das atualizações enviadas pelo Portal.
+  - Adicionado botão **Exportar** em Excel (`.xlsx`) diretamente na sub-aba **Bancários** e atalho **Bancários** com contador de preenchidos/pendentes na barra de funcionários do `.HR`.
+- **Alternância em Configurações (`ConfigPanel.jsx`):**
+  - Adicionado controle **Portal** na aba Marca & Config do `.CONFIG` permitindo alternar instantaneamente entre **Bancários** e **Marmitas** quando os pedidos de refeição forem liberados.
+- **Documentação (`moduleGuidesData.js`):**
+  - Atualizados os manuais dos módulos `.HR` e `.CONFIG`.
+
 ## [v5.0.94] - 08 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR — Aba Treinamentos) — Novo Treinamento Visual "Mais do que Cuidar, Precisamos Acolher"
 - **Novo Treinamento Oficial (`nephrologyTrainingsData.js`, `hrService.ts` & `TrainingsTab.jsx`):**

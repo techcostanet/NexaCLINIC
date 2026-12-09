@@ -334,6 +334,10 @@ export const MODULE_GUIDES = {
         desc: 'Aba dedicada "Marmitas" no RH com sub-abas Pacotes, Fechamento e Terceirizados. Liberação de pacotes (15, 22 ou 26 refeições) para funcionários e prestadores terceirizados, conferência e assinatura digital com o dedo na tela pelo Portal da Empresa (/portal), filtros combináveis (vínculo, aceite, status e busca), emissão do Termo já com assinatura digital e impressão de relatórios gerenciais.'
       },
       {
+        title: 'Atualização Bancária pelo Portal & Exportação XLSX Consolidada',
+        desc: 'Portal do Colaborador configurável no .CONFIG entre Modo Bancários (ativo por padrão enquanto Marmitas permanece oculto) e Modo Marmitas. Colaboradores conferem seu nome e preenchem Tipo (Corrente/Poupança), Banco, Agência, Conta e PIX com CPF + 4 dígitos; o RH sincroniza tudo automaticamente na aba Bancários da ficha e exporta planilha Excel (.xlsx) consolidada com status de preenchimento.'
+      },
+      {
         title: 'Apresentações Visuais Interativas, PowerPoint (PPTX) & Vídeo YouTube',
         desc: 'Carrossel de slides visuais ilustrados diretamente no Portal do Colaborador (ideal para celular e desktop sem depender de leitura extensa), além de apresentações 16:9 (.pptx) para download e suporte a vídeos do YouTube.'
       }
@@ -1658,7 +1662,8 @@ export const MODULE_GUIDES = {
       { title: 'Gestão Centralizada de Almoxarifados', desc: 'Cadastro, edição e controle de almoxarifados, farmácias satélites e locais físicos de guarda de insumos com indicação de responsáveis.' },
       { title: 'Categorias Globais de Produtos', desc: 'Gerenciamento completo das categorias de insumos e despesas utilizadas nos módulos de Estoque, Financeiro e RH.' },
       { title: 'Tempo de Vida das Requisições (TTL)', desc: 'Parametrização do tempo limite (1h padrão, 2h, 4h, 8h/turno, 12h, 24h) para atendimento de materiais antes da liberação automática de saldo reservado.' },
-      { title: 'Visibilidade de Abas do SESMT', desc: 'Painel na aba "SESMT" para ativar ou ocultar abas do módulo .SESMT por empresa (Copa e Exames iniciam desativadas por padrão, podendo ser habilitadas a qualquer momento).' }
+      { title: 'Visibilidade de Abas do SESMT', desc: 'Painel na aba "SESMT" para ativar ou ocultar abas do módulo .SESMT por empresa (Copa e Exames iniciam desativadas por padrão, podendo ser habilitadas a qualquer momento).' },
+      { title: 'Modo do Portal da Empresa (/marmitas)', desc: 'Seletor na aba Marca & Config para alternar o Portal da Empresa entre "Bancários" (atualização de conta e PIX pelos colaboradores) e "Marmitas" (liberação de pedidos de refeição).' }
     ],
     tutorial: [
       {

@@ -10,6 +10,8 @@ import {
   Activity, FileCheck, Clock
 } from 'lucide-react';
 import { getTrainings, getTrainingSubmissions } from '../../../services/firebase/hrService';
+import { getAllEmployeeBankUpdates } from '../../../services/firebase/mealService';
+import * as XLSX from 'xlsx';
 import { computeEmployeesExamOverview } from '../../common/OccupationalExamsTab';
 
 export const DEFAULT_DASHBOARD_LAYOUT = [
@@ -104,9 +106,12 @@ export function useHRLogic(currentUser) {
     salary: '0',
     cnhNumber: '',
     cnhExpiry: '',
+    bankAccountType: 'Corrente',
     bankName: '',
     bankAgency: '',
     bankAccount: '',
+    pixKey: '',
+    bankUpdatedAt: '',
     dependents: [],
     warnings: [],
     vaccinations: [],
@@ -231,7 +236,7 @@ export function useHRLogic(currentUser) {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [empList, userList, secList, logList, vtList, examsList, trnList, subList] = await Promise.all([
+      const [empList, userList, secList, logList, vtList, examsList, trnList, subList, bankUpdatesList] = await Promise.all([
         dbService.getEmployees(),
         dbService.getUsers(),
         dbService.getSectors(),
@@ -239,9 +244,47 @@ export function useHRLogic(currentUser) {
         dbService.getTransportVouchers(),
         dbService.getOccupationalExams ? dbService.getOccupationalExams() : [],
         getTrainings().catch(() => []),
-        getTrainingSubmissions().catch(() => [])
+        getTrainingSubmissions().catch(() => []),
+        getAllEmployeeBankUpdates().catch(() => [])
       ]);
-      setEmployees(empList);
+
+      const bankUpdatesMap = new Map();
+      (bankUpdatesList || []).forEach(u => {
+        if (u?.employeeId || u?.id) {
+          bankUpdatesMap.set(u.employeeId || u.id, u);
+        }
+      });
+
+      const mergedEmployees = (empList || []).map(emp => {
+        const upd = bankUpdatesMap.get(emp.id);
+        if (!upd) return emp;
+
+        const isNewer = !emp.bankUpdatedAt || (upd.updatedAt && upd.updatedAt > emp.bankUpdatedAt);
+        const merged = {
+          ...emp,
+          bankAccountType: isNewer ? (upd.bankAccountType || emp.bankAccountType || 'Corrente') : (emp.bankAccountType || upd.bankAccountType || 'Corrente'),
+          bankName: isNewer ? (upd.bankName || emp.bankName || '') : (emp.bankName || upd.bankName || ''),
+          bankAgency: isNewer ? (upd.bankAgency || emp.bankAgency || '') : (emp.bankAgency || upd.bankAgency || ''),
+          bankAccount: isNewer ? (upd.bankAccount || emp.bankAccount || '') : (emp.bankAccount || upd.bankAccount || ''),
+          pixKey: isNewer ? (upd.pixKey ?? emp.pixKey ?? '') : (emp.pixKey ?? upd.pixKey ?? ''),
+          bankUpdatedAt: isNewer ? (upd.updatedAt || emp.bankUpdatedAt || '') : (emp.bankUpdatedAt || upd.updatedAt || '')
+        };
+
+        // Sincroniza silenciosamente atualizações vindas do Portal do Colaborador para a ficha oficial
+        if (isNewer && upd.updatedAt) {
+          dbService.updateEmployee(emp.id, {
+            bankAccountType: merged.bankAccountType,
+            bankName: merged.bankName,
+            bankAgency: merged.bankAgency,
+            bankAccount: merged.bankAccount,
+            pixKey: merged.pixKey,
+            bankUpdatedAt: merged.bankUpdatedAt
+          }).catch(() => {});
+        }
+        return merged;
+      });
+
+      setEmployees(mergedEmployees);
       setUsersList(userList);
       setSectors(secList);
       setAuditLogs(logList);
@@ -252,10 +295,10 @@ export function useHRLogic(currentUser) {
 
       if (secList.length > 0) {
         setEmpForm(f => ({ ...f, sectorId: secList[0].id }));
-        setUserForm(f => ({ ...f, employeeId: empList[0]?.id || '' }));
+        setUserForm(f => ({ ...f, employeeId: mergedEmployees[0]?.id || '' }));
       }
-      if (empList.length > 0) {
-        setVoucherForm(f => ({ ...f, employeeId: empList[0].id }));
+      if (mergedEmployees.length > 0) {
+        setVoucherForm(f => ({ ...f, employeeId: mergedEmployees[0].id }));
       }
     } catch (err) {
       console.error(err);
@@ -321,9 +364,12 @@ export function useHRLogic(currentUser) {
       terminationDate: '',
       cnhNumber: '',
       cnhExpiry: '',
+      bankAccountType: 'Corrente',
       bankName: '',
       bankAgency: '',
       bankAccount: '',
+      pixKey: '',
+      bankUpdatedAt: '',
       dependents: [],
       warnings: [],
       vaccinations: [],
@@ -360,9 +406,12 @@ export function useHRLogic(currentUser) {
       terminationDate: emp.terminationDate || '',
       cnhNumber: emp.cnhNumber || '',
       cnhExpiry: emp.cnhExpiry || '',
+      bankAccountType: emp.bankAccountType || 'Corrente',
       bankName: emp.bankName || '',
       bankAgency: emp.bankAgency || '',
       bankAccount: emp.bankAccount || '',
+      pixKey: emp.pixKey || '',
+      bankUpdatedAt: emp.bankUpdatedAt || '',
       dependents: emp.dependents || [],
       warnings: emp.warnings || [],
       vaccinations: emp.vaccinations || [],
@@ -939,9 +988,11 @@ export function useHRLogic(currentUser) {
           salary: parseFloat(row.salary) || 0,
           cnhNumber: '',
           cnhExpiry: '',
+          bankAccountType: 'Corrente',
           bankName: '',
           bankAgency: '',
-          bankAccount: ''
+          bankAccount: '',
+          pixKey: ''
         });
         importedCount++;
       }
@@ -979,6 +1030,70 @@ export function useHRLogic(currentUser) {
       e.admissionDate, e.role, e.contractType, e.salary
     ]);
     downloadCsv('relatorio_funcionarios_completo.csv', headers, rows);
+  };
+
+  const bankDataSummary = useMemo(() => {
+    const active = currentEmployees.filter(e => e.status !== 'Inativo');
+    const updated = active.filter(e => Boolean(e.bankName && e.bankAgency && e.bankAccount)).length;
+    return {
+      total: active.length,
+      updated,
+      pending: Math.max(0, active.length - updated)
+    };
+  }, [currentEmployees]);
+
+  const handleExportBankDataXlsx = (singleEmployee = null) => {
+    const list = singleEmployee
+      ? [singleEmployee]
+      : [...currentEmployees]
+          .filter(e => e.status !== 'Inativo')
+          .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+
+    if (list.length === 0) {
+      return showAlert('Nenhum colaborador disponível para exportar.', 'warning');
+    }
+
+    const rows = list.map(e => {
+      const secName = sectors.find(s => s.id === e.sectorId)?.name || e.sectorId || '-';
+      const hasBank = Boolean(e.bankName && e.bankAgency && e.bankAccount);
+      const updatedDate = e.bankUpdatedAt ? new Date(e.bankUpdatedAt).toLocaleDateString('pt-BR') : '-';
+      return {
+        Colaborador: e.name || '',
+        CPF: e.cpf || '',
+        Setor: secName,
+        Tipo: e.bankAccountType || (hasBank ? 'Corrente' : '-'),
+        Banco: e.bankName || '',
+        'Agência': e.bankAgency || '',
+        Conta: e.bankAccount || '',
+        PIX: e.pixKey || '',
+        Status: hasBank ? 'Preenchido' : 'Pendente',
+        Atualizado: updatedDate
+      };
+    });
+
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    worksheet['!cols'] = [
+      { wch: 36 }, // Colaborador
+      { wch: 16 }, // CPF
+      { wch: 24 }, // Setor
+      { wch: 14 }, // Tipo
+      { wch: 24 }, // Banco
+      { wch: 14 }, // Agência
+      { wch: 18 }, // Conta
+      { wch: 28 }, // PIX
+      { wch: 14 }, // Status
+      { wch: 14 }  // Atualizado
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, 'Bancários');
+
+    const dateStamp = new Date().toISOString().substring(0, 10);
+    const filename = singleEmployee
+      ? `dados_bancarios_${(singleEmployee.name || 'colaborador').toLowerCase().replace(/\s+/g, '_')}_${dateStamp}.xlsx`
+      : `dados_bancarios_colaboradores_${dateStamp}.xlsx`;
+
+    XLSX.writeFile(workbook, filename);
+    logAuditAction('Exportação Bancária', `Planilha XLSX exportada (${list.length} registro(s)).`);
   };
 
   const handleExportBirthdays = () => {
@@ -1957,6 +2072,8 @@ export function useHRLogic(currentUser) {
     handleConfirmCsvImport,
     downloadCsv,
     handleExportFullCadaster,
+    handleExportBankDataXlsx,
+    bankDataSummary,
     handleExportBirthdays,
     handleExportWarnings,
     handleSaveDashboardLayout,

@@ -1432,6 +1432,61 @@ export default function ConfigPanel() {
                       Configurar
                     </button>
                   </div>
+
+                  {/* Modo do Portal da Empresa (/marmitas) */}
+                  <div style={{ marginTop: '1.25rem', padding: '1rem', backgroundColor: 'var(--bg-body)', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                    <div style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--text-primary)', marginBottom: '0.25rem' }}>
+                      🌐 Portal
+                    </div>
+                    <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      Define qual rotina aparece aos colaboradores ao acessar o link do Portal da Empresa.
+                    </p>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.75rem' }}>
+                      {[
+                        { id: 'bank_data', label: 'Bancários', desc: 'Exibe apenas nome e formulário de conta/PIX' },
+                        { id: 'meals', label: 'Marmitas', desc: 'Libera pacotes, pedidos de almoço e terceirizados' }
+                      ].map((modeOpt) => {
+                        const currentMode = tenantSettings.portalMode === 'meals' ? 'meals' : 'bank_data';
+                        const isSelected = currentMode === modeOpt.id;
+                        return (
+                          <button
+                            key={modeOpt.id}
+                            type="button"
+                            onClick={async () => {
+                              const nextPayload = {
+                                ...tenantSettings,
+                                passwordPolicy: passwordPolicyForm,
+                                portalMode: modeOpt.id
+                              };
+                              setTenantSettings(nextPayload);
+                              try {
+                                await dbService.saveTenantSettings(nextPayload);
+                                showAlert(`Portal configurado para modo "${modeOpt.label}"!`, 'success');
+                                logAudit('Portal da Empresa', `Modo do Portal alterado para "${modeOpt.label}".`);
+                              } catch {
+                                showAlert('Erro ao atualizar modo do Portal.', 'danger');
+                              }
+                            }}
+                            style={{
+                              padding: '0.75rem 0.9rem',
+                              borderRadius: '8px',
+                              border: isSelected ? '2px solid var(--primary-color, #ec4899)' : '1px solid var(--border-color)',
+                              backgroundColor: isSelected ? 'rgba(236, 72, 153, 0.08)' : '#ffffff',
+                              textAlign: 'left',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <div style={{ fontWeight: '700', fontSize: '0.88rem', color: isSelected ? 'var(--primary-color, #ec4899)' : 'var(--text-primary)' }}>
+                              {modeOpt.label}
+                            </div>
+                            <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                              {modeOpt.desc}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
 
                 <button type="submit" disabled={actionLoading} className="btn btn-primary" style={{ backgroundColor: tenantSettings.themeColor || '#ec4899', alignSelf: 'flex-start', marginTop: '1rem' }}>
