@@ -2613,7 +2613,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Painel TV de Chamadas em Tempo Real',
-        desc: 'Painel profissional em tela cheia para Smart TV na sala de espera com logomarca da clínica, relógio digital, aviso sonoro duplo (chime) e sintetizador de voz natural anunciando o nome do paciente e o consultório.'
+        desc: 'Painel profissional em tela cheia para Smart TV na sala de espera com seletor rápido de unidade (Geral, Betim, Taguatinga), sincronização híbrida (tempo real + polling 5s), destaque permanente da última chamada, sino sonoro, sintetizador de voz pt-BR e opção para ocultar ou exibir as frases educativas.'
       },
       {
         title: 'Chamada e Rechamada em 1 Clique',
@@ -2643,11 +2643,10 @@ export const MODULE_GUIDES = {
         title: 'Como Operar o Painel de Chamadas na Smart TV',
         steps: [
           'No cabeçalho da Agenda, clique no botão "Painel".',
-          'Copie o link direto gerado para a unidade correspondente (ex: com ?painel_tv=1&unidade=betim).',
-          'No controle remoto da Smart TV, abra o aplicativo de Navegador (Internet) e acesse o link copiado.',
-          'Toque no botão "Tela" para colocar o painel em tela cheia (Fullscreen).',
-          'Toque no botão "Ativar" uma única vez na TV para liberar a reprodução de áudio e voz.',
-          'Na tela do médico ou atendente, clique no botão "Chamar" ao lado do paciente para que a TV anuncie o nome e o consultório.'
+          'Copie ou acesse o link correspondente à unidade (ex: /tv ou /tv/betim). Você também pode usar o botão "Testar" no modal para enviar uma chamada de teste imediata.',
+          'Para mostrar ou esconder as frases educativas entre chamadas, use o botão "Frases" no modal Painel ou direto no topo da TV.',
+          'Na Smart TV, toque nos botões "Ativar" ou "Testar" (ou pressione OK no controle remoto) para desbloquear o sino sonoro e a voz.',
+          'Toque no botão "Tela" para expandir em tela cheia. Ao clicar em "Chamar" na Agenda, o nome e a sala aparecerão na hora.'
         ]
       },
       {

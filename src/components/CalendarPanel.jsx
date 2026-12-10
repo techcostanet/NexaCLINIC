@@ -60,6 +60,8 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
   const [showTvTipsModal, setShowTvTipsModal] = useState(false);
   const [calledApts, setCalledApts] = useState({});
   const [copiedTvLink, setCopiedTvLink] = useState(false);
+  const [tvShowTips, setTvShowTips] = useState(false);
+  const [sendingTvTest, setSendingTvTest] = useState(false);
   const [showLegendPopover, setShowLegendPopover] = useState(false);
   const [tvQrDataUrl, setTvQrDataUrl] = useState('');
   const [editingApt, setEditingApt] = useState(null);
@@ -121,7 +123,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
   useEffect(() => {
     fetchData();
 
-    // Listener em tempo real para sincronização de chamadas da TV
+    // Listener em tempo real para sincronização de chamadas e configurações da TV
     const unsub = dbService.subscribeToPatientCalls ? dbService.subscribeToPatientCalls(activeUnitId, (callList) => {
       const callMap = {};
       (callList || []).forEach(c => {
@@ -132,8 +134,13 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
       setCalledApts(callMap);
     }) : () => {};
 
+    const unsubTvCfg = dbService.subscribeToTvPanelSettings ? dbService.subscribeToTvPanelSettings((cfg) => {
+      setTvShowTips(cfg?.showTips === true);
+    }) : () => {};
+
     return () => {
       if (typeof unsub === 'function') unsub();
+      if (typeof unsubTvCfg === 'function') unsubTvCfg();
     };
   }, [activeUnitId]);
 
@@ -2699,34 +2706,125 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                     📺 Instruções para Samsung Internet / Smart TV:
                   </strong>
                   1. No controle da TV, abra o app <strong>Samsung Internet</strong>.<br />
-                  2. Digite <strong>{window.location.host}/tv</strong> e tecle OK no controle.<br />
-                  3. Pressione qualquer botão no controle ou clique na tela para ativar o som.<br />
+                  2. Digite <strong>{window.location.host}/tv{activeUnitId && activeUnitId !== 'all' ? `/${activeUnitId}` : ''}</strong> e tecle OK.<br />
+                  3. Pressione qualquer botão no controle ou toque no botão <strong>Ativar / Testar</strong> para liberar som e voz.<br />
                   4. Clique no botão <strong>Tela</strong> para expandir em tela cheia.
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.5rem' }}>
+              {/* Opção para exibir ou ocultar frases educativas na TV */}
+              <div style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '0.75rem',
+                padding: '0.75rem 1rem',
+                borderRadius: '10px',
+                border: '1px solid #e2e8f0',
+                backgroundColor: '#f8fafc',
+                flexWrap: 'wrap'
+              }}>
+                <div>
+                  <strong style={{ fontSize: '0.86rem', color: '#0f172a', display: 'block' }}>
+                    Frases educativas na TV
+                  </strong>
+                  <span style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                    {tvShowTips
+                      ? 'Exibindo dicas de saúde entre as chamadas.'
+                      : 'Desativadas — a TV mostra somente as chamadas de pacientes.'}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setShowTvTipsModal(true)}
+                  onClick={async () => {
+                    const nextVal = !tvShowTips;
+                    setTvShowTips(nextVal);
+                    if (dbService.saveTvPanelSettings) {
+                      await dbService.saveTvPanelSettings({ showTips: nextVal });
+                      showAlert(nextVal ? 'Frases educativas ativadas no Painel da TV.' : 'Frases educativas ocultadas do Painel da TV.');
+                    }
+                  }}
                   style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    padding: '0.5rem 0.9rem',
+                    padding: '0.45rem 0.9rem',
                     borderRadius: '8px',
-                    backgroundColor: '#f0fdf4',
-                    color: '#166534',
-                    border: '1px solid #bbf7d0',
-                    fontSize: '0.85rem',
+                    border: 'none',
+                    backgroundColor: tvShowTips ? '#16a34a' : '#64748b',
+                    color: '#ffffff',
+                    fontSize: '0.8rem',
                     fontWeight: '700',
                     cursor: 'pointer'
                   }}
-                  title="Gerenciar e personalizar as 70 dicas educativas da TV"
                 >
-                  <Sparkles size={16} color="#16a34a" />
-                  <span>Dicas</span>
+                  {tvShowTips ? 'Ativas' : 'Ocultas'}
                 </button>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.25rem', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    disabled={sendingTvTest}
+                    onClick={async () => {
+                      if (!dbService.callPatient) return;
+                      setSendingTvTest(true);
+                      try {
+                        const targetUnitId = activeUnitId === 'all' ? 'betim' : activeUnitId;
+                        await dbService.callPatient({
+                          patientName: 'Paciente Teste',
+                          room: 'Consultório 1',
+                          doctorName: 'Teste do Painel',
+                          unitId: targetUnitId,
+                          unit: targetUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim'
+                        });
+                        showAlert('Chamada de teste enviada para o Painel da TV!', 'success');
+                      } catch (err) {
+                        console.error(err);
+                        showAlert('Erro ao enviar chamada de teste para a TV.', 'danger');
+                      } finally {
+                        setSendingTvTest(false);
+                      }
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      padding: '0.5rem 0.9rem',
+                      borderRadius: '8px',
+                      backgroundColor: '#0284c7',
+                      color: '#ffffff',
+                      border: 'none',
+                      fontSize: '0.85rem',
+                      fontWeight: '700',
+                      cursor: sendingTvTest ? 'wait' : 'pointer'
+                    }}
+                    title="Enviar uma chamada de teste agora para verificar na TV"
+                  >
+                    <Radio size={16} />
+                    <span>{sendingTvTest ? 'Enviando...' : 'Testar'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowTvTipsModal(true)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      padding: '0.5rem 0.9rem',
+                      borderRadius: '8px',
+                      backgroundColor: '#f0fdf4',
+                      color: '#166534',
+                      border: '1px solid #bbf7d0',
+                      fontSize: '0.85rem',
+                      fontWeight: '700',
+                      cursor: 'pointer'
+                    }}
+                    title="Gerenciar e personalizar as 70 dicas educativas da TV"
+                  >
+                    <Sparkles size={16} color="#16a34a" />
+                    <span>Dicas</span>
+                  </button>
+                </div>
 
                 <button
                   type="button"

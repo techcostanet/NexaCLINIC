@@ -29,6 +29,8 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
   const [tenantSettings, setTenantSettings] = useState({ name: 'Nexa Clínica', logo: '', themeColor: '#0891b2' });
   const [currentTime, setCurrentTime] = useState(new Date());
   const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [ttsStatus, setTtsStatus] = useState('checking'); // 'checking' | 'ready' | 'unsupported'
+  const [showTips, setShowTips] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFlashing, setIsFlashing] = useState(false);
 
@@ -40,9 +42,14 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
 
   const lastProcessedCallIdRef = useRef(null);
+  const isInitialSyncRef = useRef(true);
   const audioCtxRef = useRef(null);
   const wakeLockRef = useRef(null);
   const callTimerRef = useRef(null);
+  const flashTimerRef = useRef(null);
+  const speechTimerRef = useRef(null);
+  const utteranceRef = useRef(null);
+  const voicesRef = useRef([]);
 
   // Active tips list (filtered by active !== false)
   const activeTips = useMemo(() => {
@@ -82,8 +89,62 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
     loadSettings();
   }, []);
 
+  // Subscribe to TV Panel Settings (Exibir/Ocultar Frases)
+  useEffect(() => {
+    const unsub = dbService.subscribeToTvPanelSettings
+      ? dbService.subscribeToTvPanelSettings((cfg) => {
+          setShowTips(cfg?.showTips === true);
+        })
+      : () => {};
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
+
+  // Load & Monitor SpeechSynthesis Voices (async in Chrome/Smart TVs)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !window.speechSynthesis) {
+      setTtsStatus('unsupported');
+      return;
+    }
+
+    const syncVoices = () => {
+      try {
+        const list = window.speechSynthesis.getVoices ? (window.speechSynthesis.getVoices() || []) : [];
+        voicesRef.current = list;
+        if (list.length > 0) {
+          setTtsStatus('ready');
+        }
+      } catch {
+        // noop
+      }
+    };
+
+    syncVoices();
+    const fallbackCheck = setTimeout(() => {
+      if (voicesRef.current.length === 0) {
+        syncVoices();
+        // Muitos navegadores só populam getVoices após 1ª fala ou não possuem TTS nativo
+        if (voicesRef.current.length === 0 && typeof SpeechSynthesisUtterance === 'undefined') {
+          setTtsStatus('unsupported');
+        }
+      }
+    }, 1500);
+
+    if (typeof window.speechSynthesis.addEventListener === 'function') {
+      window.speechSynthesis.addEventListener('voiceschanged', syncVoices);
+    }
+    return () => {
+      clearTimeout(fallbackCheck);
+      if (window.speechSynthesis && typeof window.speechSynthesis.removeEventListener === 'function') {
+        window.speechSynthesis.removeEventListener('voiceschanged', syncVoices);
+      }
+    };
+  }, []);
+
   // Subscribe to Educational Tips
   useEffect(() => {
+    if (!showTips) return;
     const unsub = dbService.subscribeToTvTips ? dbService.subscribeToTvTips((items) => {
       if (items && Array.isArray(items) && items.length > 0) {
         setTips(items);
@@ -93,11 +154,11 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
     return () => {
       if (typeof unsub === 'function') unsub();
     };
-  }, []);
+  }, [showTips]);
 
   // Carousel Progress & Slide Rotation Timer
   useEffect(() => {
-    if (isCallActive || isCarouselPaused) {
+    if (!showTips || isCallActive || isCarouselPaused) {
       return;
     }
 
@@ -116,7 +177,7 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
     }, intervalMs);
 
     return () => clearInterval(timer);
-  }, [isCallActive, isCarouselPaused, currentTip, activeTips.length]);
+  }, [showTips, isCallActive, isCarouselPaused, currentTip, activeTips.length]);
 
   const handleNextTip = () => {
     setTipProgress(0);
@@ -204,45 +265,88 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
   };
 
   // Text-to-Speech Voice Announcement
-  const speakAnnouncement = (patientName, roomName) => {
+  const pickPortugueseVoice = () => {
     try {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window) || !window.speechSynthesis) return;
+      const list = (voicesRef.current && voicesRef.current.length > 0)
+        ? voicesRef.current
+        : (window.speechSynthesis?.getVoices ? (window.speechSynthesis.getVoices() || []) : []);
+      voicesRef.current = list;
+      return (
+        list.find(v => v && (v.lang === 'pt-BR' || v.lang === 'pt_BR')) ||
+        list.find(v => v && String(v.lang || '').toLowerCase().startsWith('pt')) ||
+        null
+      );
+    } catch {
+      return null;
+    }
+  };
+
+  const speakPhraseImmediate = (phrase) => {
+    try {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window) || !window.speechSynthesis) {
+        setTtsStatus('unsupported');
+        return false;
+      }
+      if (typeof SpeechSynthesisUtterance === 'undefined') {
+        setTtsStatus('unsupported');
+        return false;
+      }
 
       if (typeof window.speechSynthesis.cancel === 'function') {
         window.speechSynthesis.cancel();
       }
+      if (typeof window.speechSynthesis.resume === 'function') {
+        window.speechSynthesis.resume();
+      }
 
-      const phrase = `Atenção: Paciente ${patientName}. Favor dirigir-se ao ${roomName}.`;
-      if (typeof SpeechSynthesisUtterance === 'undefined') return;
       const utterance = new SpeechSynthesisUtterance(phrase);
       utterance.lang = 'pt-BR';
       utterance.rate = 0.92;
-      utterance.pitch = 1.05;
+      utterance.pitch = 1.02;
+      utterance.volume = 1;
 
-      if (typeof window.speechSynthesis.getVoices === 'function') {
-        const voices = window.speechSynthesis.getVoices() || [];
-        const brVoice = voices.find(v => v && (v.lang === 'pt-BR' || v.lang === 'pt_BR'));
-        if (brVoice) {
-          utterance.voice = brVoice;
-        }
+      const brVoice = pickPortugueseVoice();
+      if (brVoice) {
+        utterance.voice = brVoice;
+        setTtsStatus('ready');
       }
 
-      setTimeout(() => {
-        try {
-          if (window.speechSynthesis && typeof window.speechSynthesis.speak === 'function') {
-            window.speechSynthesis.speak(utterance);
-          }
-        } catch (e) {
-          console.warn('Erro ao reproduzir fala no painel:', e);
-        }
-      }, 1600);
+      // Mantém referência global contra Garbage Collector do Chromium em falas longas
+      utteranceRef.current = utterance;
+      utterance.onstart = () => setTtsStatus('ready');
+      utterance.onend = () => {
+        utteranceRef.current = null;
+      };
+      utterance.onerror = () => {
+        utteranceRef.current = null;
+      };
+
+      window.speechSynthesis.speak(utterance);
+      return true;
     } catch (e) {
       console.warn('Erro na síntese de voz do painel:', e);
+      return false;
     }
   };
 
-  // Unlock audio on initial user gesture (Click, Tap or TV Remote Key)
-  const unlockAudio = () => {
+  const speakAnnouncement = (patientName, roomName, immediate = false) => {
+    const cleanRoom = roomName || 'Consultório 1';
+    const phrase = `Atenção: Paciente ${patientName}. Favor dirigir-se ao ${cleanRoom}.`;
+    if (speechTimerRef.current) {
+      clearTimeout(speechTimerRef.current);
+      speechTimerRef.current = null;
+    }
+    if (immediate) {
+      speakPhraseImmediate(phrase);
+    } else {
+      speechTimerRef.current = setTimeout(() => {
+        speakPhraseImmediate(phrase);
+      }, 1200);
+    }
+  };
+
+  // Unlock audio & speech synchronously on user gesture (Click, Tap or TV Remote Key)
+  const unlockAudio = (withFullTest = false) => {
     try {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (AudioContextClass) {
@@ -254,6 +358,26 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
         }
       }
       playHospitalChime();
+
+      // Desbloqueio síncrono de SpeechSynthesis dentro do gesto do usuário
+      if (withFullTest) {
+        const sampleName = currentCall?.patientName || 'Paciente Teste';
+        const sampleRoom = currentCall?.room || 'Consultório 1';
+        speakPhraseImmediate(`Atenção: Paciente ${sampleName}. Favor dirigir-se ao ${sampleRoom}.`);
+      } else {
+        speakPhraseImmediate('Painel de chamadas ativado.');
+      }
+
+      setTimeout(() => {
+        const list = window.speechSynthesis?.getVoices ? (window.speechSynthesis.getVoices() || []) : [];
+        if (list.length > 0) {
+          voicesRef.current = list;
+          setTtsStatus('ready');
+        } else if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+          setTtsStatus('unsupported');
+        }
+      }, 300);
+
       setAudioUnlocked(true);
     } catch (e) {
       console.error('Erro ao desbloquear áudio:', e);
@@ -261,10 +385,22 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
     }
   };
 
+  const handleToggleTips = async () => {
+    const nextVal = !showTips;
+    setShowTips(nextVal);
+    try {
+      if (dbService.saveTvPanelSettings) {
+        await dbService.saveTvPanelSettings({ showTips: nextVal });
+      }
+    } catch (err) {
+      console.warn('Erro ao salvar preferência de frases:', err);
+    }
+  };
+
   // Global Remote Control & Gesture listener for Smart TV
   useEffect(() => {
     const handleRemoteOrTouch = () => {
-      unlockAudio();
+      unlockAudio(false);
     };
 
     window.addEventListener('keydown', handleRemoteOrTouch, { once: true });
@@ -285,39 +421,57 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
       return;
     }
 
+    isInitialSyncRef.current = true;
+    lastProcessedCallIdRef.current = null;
+
+    const triggerActiveCallBanner = (callItem, playAudio = true) => {
+      setCurrentCall(callItem);
+      setIsCallActive(true);
+      setIsFlashing(true);
+
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      if (callTimerRef.current) clearTimeout(callTimerRef.current);
+
+      flashTimerRef.current = setTimeout(() => setIsFlashing(false), 8000);
+      callTimerRef.current = setTimeout(() => setIsCallActive(false), 25000);
+
+      if (playAudio) {
+        playHospitalChime();
+        speakAnnouncement(callItem.patientName, callItem.room, false);
+      }
+    };
+
     const unsub = dbService.subscribeToPatientCalls(selectedUnit, (items) => {
-      setCalls(items || []);
+      const list = items || [];
+      setCalls(list);
 
-      if (items && items.length > 0) {
-        const newest = items[0];
+      if (list.length === 0) return;
+      const newest = list[0];
 
-        if (newest && newest.id !== lastProcessedCallIdRef.current) {
-          lastProcessedCallIdRef.current = newest.id;
-          setCurrentCall(newest);
-          setIsCallActive(true);
+      if (isInitialSyncRef.current) {
+        isInitialSyncRef.current = false;
+        lastProcessedCallIdRef.current = newest.id;
+        setCurrentCall(newest);
 
-          playHospitalChime();
-          speakAnnouncement(newest.patientName, newest.room);
-
-          setIsFlashing(true);
-          const flashTimer = setTimeout(() => setIsFlashing(false), 8000);
-
-          if (callTimerRef.current) clearTimeout(callTimerRef.current);
-          callTimerRef.current = setTimeout(() => {
-            setIsCallActive(false);
-          }, 22000);
-
-          return () => {
-            clearTimeout(flashTimer);
-            if (callTimerRef.current) clearTimeout(callTimerRef.current);
-          };
+        // Se acabou de ser chamado (< 30s atrás), destaca e anuncia imediatamente
+        const ageMs = newest.calledAt ? (Date.now() - new Date(newest.calledAt).getTime()) : Infinity;
+        if (!isNaN(ageMs) && ageMs >= 0 && ageMs <= 30000) {
+          triggerActiveCallBanner(newest, true);
         }
+        return;
+      }
+
+      if (newest && newest.id !== lastProcessedCallIdRef.current) {
+        lastProcessedCallIdRef.current = newest.id;
+        triggerActiveCallBanner(newest, true);
       }
     });
 
     return () => {
       if (typeof unsub === 'function') unsub();
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
       if (callTimerRef.current) clearTimeout(callTimerRef.current);
+      if (speechTimerRef.current) clearTimeout(speechTimerRef.current);
     };
   }, [selectedUnit]);
 
@@ -392,13 +546,39 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
           <div>
             <h1 style={styles.clinicTitle}>{tenantSettings.name}</h1>
             <div style={styles.unitBadgeRow}>
-              <span style={styles.unitBadge}>
-                {selectedUnit === 'all' ? 'Geral' : selectedUnit === 'betim' ? 'Betim' : 'Taguatinga'}
-              </span>
+              <select
+                value={selectedUnit}
+                onChange={e => setSelectedUnit(e.target.value)}
+                style={{
+                  ...styles.unitBadge,
+                  cursor: 'pointer',
+                  outline: 'none'
+                }}
+                title="Unidade exibida nesta TV"
+              >
+                <option value="all">Geral</option>
+                <option value="betim">Betim</option>
+                <option value="taguatinga">Taguatinga</option>
+              </select>
               <span style={styles.liveIndicator}>
                 <span style={styles.liveDot}></span>
                 Ao Vivo
               </span>
+              {ttsStatus === 'unsupported' && (
+                <span
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: '700',
+                    color: '#b45309',
+                    backgroundColor: '#fef3c7',
+                    padding: '0.15rem 0.5rem',
+                    borderRadius: '6px'
+                  }}
+                  title="O navegador interno desta TV não possui sintetizador de voz pt-BR"
+                >
+                  Sem voz local
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -409,23 +589,56 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
           <div style={styles.dateDisplay}>{formattedDate}</div>
         </div>
 
-        {/* Controles do Painel (Som, Tela Cheia, Dicas, Sair) */}
+        {/* Controles do Painel */}
         <div style={styles.controlsBox}>
           <button
-            onClick={() => setIsTipsModalOpen(true)}
+            type="button"
+            onClick={handleToggleTips}
             style={{
               ...styles.controlBtn,
-              borderColor: '#bbf7d0',
-              backgroundColor: '#f0fdf4'
+              borderColor: showTips ? '#86efac' : '#cbd5e1',
+              backgroundColor: showTips ? '#f0fdf4' : '#f8fafc'
             }}
-            title="Gerenciar Dicas Educativas"
+            title={showTips ? 'Ocultar frases educativas rotativas' : 'Exibir frases educativas rotativas'}
           >
-            <Sparkles size={20} color="#16a34a" />
-            <span style={{ fontSize: '0.85rem', fontWeight: '800', color: '#166534' }}>Dicas</span>
+            <Sparkles size={18} color={showTips ? '#16a34a' : '#64748b'} />
+            <span style={{ fontSize: '0.85rem', fontWeight: '800', color: showTips ? '#166534' : '#64748b' }}>
+              Frases
+            </span>
+          </button>
+
+          {showTips && (
+            <button
+              type="button"
+              onClick={() => setIsTipsModalOpen(true)}
+              style={{
+                ...styles.controlBtn,
+                borderColor: '#bbf7d0',
+                backgroundColor: '#f0fdf4'
+              }}
+              title="Gerenciar Dicas Educativas"
+            >
+              <span style={{ fontSize: '0.85rem', fontWeight: '800', color: '#166534' }}>Dicas</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => unlockAudio(true)}
+            style={{
+              ...styles.controlBtn,
+              backgroundColor: '#e0f2fe',
+              borderColor: '#7dd3fc'
+            }}
+            title="Testar sino e voz na TV agora"
+          >
+            <Volume2 size={20} color="#0284c7" />
+            <span style={{ fontSize: '0.85rem', fontWeight: '800', color: '#0369a1' }}>Testar</span>
           </button>
 
           <button 
-            onClick={audioUnlocked ? () => setAudioUnlocked(false) : unlockAudio} 
+            type="button"
+            onClick={audioUnlocked ? () => setAudioUnlocked(false) : () => unlockAudio(false)} 
             style={{
               ...styles.controlBtn,
               backgroundColor: audioUnlocked ? '#ecfdf5' : '#fef2f2',
@@ -458,28 +671,32 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
 
       {/* Banner Informativo se o áudio estiver bloqueado */}
       {!audioUnlocked && (
-        <div style={styles.audioAlertBanner} onClick={unlockAudio}>
+        <div style={styles.audioAlertBanner} onClick={() => unlockAudio(true)}>
           <Volume2 size={26} color="#ffffff" />
-          <span>Pressione qualquer botão no controle ou clique na tela para ativar o som</span>
+          <span>Pressione qualquer botão no controle ou toque aqui para ativar e testar som e voz na TV</span>
         </div>
       )}
 
       {/* Área Principal (Corpo do Painel) */}
       <main style={styles.mainGrid}>
-        {/* Lado Esquerdo: Chamada Ativa OU Carrossel de Dicas Educativas */}
-        {isCallActive && currentCall ? (
+        {/* Lado Esquerdo: Chamada Ativa, Última Chamada ou Carrossel de Dicas */}
+        {(isCallActive && currentCall) || (!showTips && currentCall) ? (
           <section style={{
             ...styles.activeCallCard,
-            borderColor: isFlashing ? '#0284c7' : '#38bdf8',
+            borderColor: isCallActive ? (isFlashing ? '#0284c7' : '#38bdf8') : '#bae6fd',
             boxShadow: isFlashing 
               ? '0 0 50px rgba(2, 132, 199, 0.35), 0 20px 40px rgba(0, 0, 0, 0.1)' 
               : '0 20px 40px rgba(0, 0, 0, 0.08)'
           }}>
             <div style={styles.activeCallContent}>
               <div style={styles.callingBadgeRow}>
-                <span style={styles.callingBadge}>
+                <span style={{
+                  ...styles.callingBadge,
+                  backgroundColor: isCallActive ? '#dc2626' : '#0284c7',
+                  boxShadow: isCallActive ? '0 4px 15px rgba(220, 38, 38, 0.35)' : '0 4px 12px rgba(2, 132, 199, 0.25)'
+                }}>
                   <Radio size={20} />
-                  CHAMANDO AGORA
+                  {isCallActive ? 'CHAMANDO AGORA' : 'ÚLTIMA CHAMADA'}
                 </span>
                 {currentCall.callCount > 1 && (
                   <span style={styles.repeatBadge}>
@@ -511,8 +728,35 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
               )}
             </div>
           </section>
+        ) : !showTips ? (
+          <section style={{
+            ...styles.activeCallCard,
+            borderColor: '#e2e8f0',
+            textAlign: 'center',
+            alignItems: 'center'
+          }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.25rem' }}>
+              <div style={{
+                width: '84px',
+                height: '84px',
+                borderRadius: '22px',
+                backgroundColor: '#e0f2fe',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}>
+                <Radio size={42} color="#0284c7" />
+              </div>
+              <h2 style={{ margin: 0, fontSize: 'clamp(1.8rem, 3vw, 2.8rem)', fontWeight: '900', color: '#0f172a' }}>
+                Aguardando Chamada
+              </h2>
+              <p style={{ margin: 0, fontSize: '1.2rem', color: '#64748b', maxWidth: '520px', lineHeight: 1.5 }}>
+                Assim que a recepção ou o médico chamar o próximo paciente na agenda, o nome e a sala aparecerão aqui automaticamente.
+              </p>
+            </div>
+          </section>
         ) : (
-          /* Carrossel de Dicas de Saúde & Nefrologia em Tons Claros */
+          /* Carrossel de Dicas de Saúde (quando Frases está ativado) */
           <section 
             style={{
               ...styles.tipsCard,
@@ -523,6 +767,29 @@ export default function TvCallPanel({ unitId: initialUnitId, onExitPortal }) {
             onMouseEnter={() => setIsCarouselPaused(true)}
             onMouseLeave={() => setIsCarouselPaused(false)}
           >
+            {currentCall && (
+              <div style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '1rem',
+                backgroundColor: '#ffffff',
+                border: '2px solid #0284c7',
+                borderRadius: '14px',
+                padding: '0.75rem 1.25rem',
+                marginBottom: '1rem',
+                flexWrap: 'wrap'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                  <Radio size={18} color="#0284c7" />
+                  <span style={{ fontSize: '0.8rem', fontWeight: '800', color: '#0369a1', textTransform: 'uppercase' }}>
+                    Última Chamada:
+                  </span>
+                  <strong style={{ fontSize: '1.15rem', color: '#0f172a' }}>{currentCall.patientName}</strong>
+                </div>
+                <span style={styles.historyRoomBadge}>{currentCall.room || 'Consultório 1'}</span>
+              </div>
+            )}
             {/* Barra Superior do Card com Categoria e Controles */}
             <div style={styles.tipCardHeader}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>

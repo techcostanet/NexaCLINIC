@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.100',
+      date: '10/12/2026',
+      title: 'Nex-Ai CLINIC (.CALENDAR — Painel da TV) — Chamadas Resilientes, Voz & Controle de Frases',
+      description: 'Revisão completa do Painel da TV (/tv): adicionado polling de segurança a cada 5s para Smart TVs, seletor rápido de unidade na TV, manutenção da Última Chamada na tela, desbloqueio síncrono do sintetizador de voz ao clicar em Ativar/Testar e botão para ocultar ou exibir as frases educativas rotativas.',
+      changes: [
+        { type: 'Entrega na TV', text: 'Polling 5s junto ao listener em tempo real, matching de unidade case-insensitive e seletor de unidade no cabeçalho da TV.' },
+        { type: 'Voz & Teste', text: 'Desbloqueio síncrono de SpeechSynthesis no clique, botão Testar na TV e no modal Painel, com aviso quando a TV não tem voz nativa.' },
+        { type: 'Controle de Frases', text: 'Botão Frases sincronizado (padrão Ocultas) para deixar o painel limpo somente com as chamadas ou ativar as dicas quando desejar.' }
+      ]
+    },
+    {
       version: 'v5.0.99',
       date: '10/12/2026',
       title: 'Nex-Ai CLINIC (.CALENDAR) — Manual Unificado do Módulo',

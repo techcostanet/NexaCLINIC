@@ -1,3 +1,14 @@
+## [v5.0.100] - 10 de Dezembro, 2026
+### Nex-Ai CLINIC (.CALENDAR — Painel da TV) — Correção de Exibição em Tempo Real, Voz & Controle de Frases
+- **Entrega Resiliente de Chamadas na TV (`patientCallService.js`, `TvCallPanel.jsx`, `firestore.rules`):**
+  - Corrigido `callPatient` para não mascarar falhas reais do Firestore em `localStorage` e isolar a contagem prévia sem bloquear a gravação.
+  - Adicionado fallback automático via polling a cada 5s em `subscribeToPatientCalls` (essencial quando navegadores de Smart TV suspendem WebChannel/WebSockets), normalização case-insensitive de unidade (`Geral`, `Betim`, `Taguatinga`) e seletor rápido de unidade diretamente no topo da TV.
+  - A última chamada realizada permanece visível em destaque na tela (**Última Chamada** / **Aguardando Chamada**) ao invés de sumir após 25 segundos.
+- **Sino & Locução de Voz na TV (`TvCallPanel.jsx`):**
+  - Desbloqueio síncrono de `AudioContext` e `SpeechSynthesis` no toque/clique dos botões **Ativar** ou **Testar**, carregamento assíncrono de vozes (`voiceschanged`), proteção contra coleta de instância (`utteranceRef`) e detecção honesta quando o navegador nativo da TV não possui motor local de voz (`Sem voz local`).
+- **Controle de Frases Educativas & Teste Rápido (`TvCallPanel.jsx`, `CalendarPanel.jsx`, `firestore.rules`):**
+  - Adicionado botão **Frases** (padrão `Ocultas` para painel limpo focado em chamadas, sincronizado via coleção `tv_settings`) tanto na barra da TV quanto no modal **Painel** da Agenda, além de botão **Testar** no modal **Painel** para disparar chamada de teste em 1 clique.
+
 ## [v5.0.99] - 10 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CALENDAR — Documentação) — Unificação do Manual & Backlog
 - **Manual Unificado (`src/data/moduleGuidesData.js`):**

@@ -2,7 +2,22 @@ import { app } from './config';
 import { USE_MOCK } from './mockDb';
 
 const CALLS_COLLECTION = 'patient_calls';
+const TV_SETTINGS_COLLECTION = 'tv_settings';
 const STORAGE_KEY = 'sistema_pacientes_chamadas';
+const TV_SETTINGS_STORAGE_KEY = 'sistema_tv_panel_settings';
+
+const normalizeUnitId = (u) => {
+  const val = String(u || 'all').trim().toLowerCase();
+  if (!val || val === 'geral' || val === 'todas' || val === 'todos') return 'all';
+  return val;
+};
+
+const matchesUnit = (item, targetUnitId) => {
+  const target = normalizeUnitId(targetUnitId);
+  if (target === 'all') return true;
+  const itemUnit = normalizeUnitId(item?.unitId || item?.unit);
+  return !itemUnit || itemUnit === 'all' || itemUnit === target;
+};
 
 const getStoredCalls = () => {
   try {
@@ -25,23 +40,15 @@ const saveStoredCalls = (calls) => {
 
 /**
  * Emite uma nova chamada para a TV
- * @param {Object} callData
- * @param {string} callData.patientName - Nome do paciente
- * @param {string} [callData.patientId] - ID do paciente
- * @param {string} [callData.appointmentId] - ID do agendamento
- * @param {string} callData.room - Consultório ou sala (ex: "Consultório 1")
- * @param {string} [callData.doctorName] - Nome do médico
- * @param {string} [callData.unitId] - Unidade (ex: "betim", "taguatinga")
- * @param {string} [callData.unit] - Nome da unidade
  */
 export const callPatient = async (callData) => {
   const payload = {
     patientName: (callData.patientName || 'Paciente').trim(),
     patientId: callData.patientId || null,
     appointmentId: callData.appointmentId || null,
-    room: (callData.room || 'Consultório').trim(),
+    room: (callData.room || 'Consultório 1').trim(),
     doctorName: (callData.doctorName || '').trim(),
-    unitId: callData.unitId || 'all',
+    unitId: normalizeUnitId(callData.unitId),
     unit: callData.unit || '',
     calledAt: new Date().toISOString(),
     status: 'active'
@@ -49,8 +56,7 @@ export const callPatient = async (callData) => {
 
   if (USE_MOCK) {
     const current = getStoredCalls();
-    // Increment call count for same patient/appointment today
-    const existingCalls = current.filter(c => 
+    const existingCalls = current.filter(c =>
       c.patientName.toLowerCase() === payload.patientName.toLowerCase() &&
       c.room.toLowerCase() === payload.room.toLowerCase()
     );
@@ -60,63 +66,55 @@ export const callPatient = async (callData) => {
       ...payload,
       callCount
     };
-    
-    // Keep most recent 50 calls
+
     const updated = [newCall, ...current].slice(0, 50);
     saveStoredCalls(updated);
     return newCall;
   }
 
-  try {
-    const { getFirestore, collection, addDoc, getDocs, query, where } = await import('firebase/firestore');
-    const db = getFirestore(app);
+  const { getFirestore, collection, addDoc, getDocs, query, where } = await import('firebase/firestore');
+  const db = getFirestore(app);
 
-    // Contar chamadas prévias do mesmo agendamento/paciente hoje
-    let callCount = 1;
-    if (payload.appointmentId) {
+  // Contagem não deve bloquear a gravação da chamada caso ocorra erro na query
+  let callCount = 1;
+  if (payload.appointmentId) {
+    try {
       const prevQ = query(
         collection(db, CALLS_COLLECTION),
         where('appointmentId', '==', payload.appointmentId)
       );
       const prevSnap = await getDocs(prevQ);
       callCount = prevSnap.size + 1;
+    } catch (countErr) {
+      console.warn('Aviso ao contar chamadas prévias:', countErr);
     }
-
-    const docRef = await addDoc(collection(db, CALLS_COLLECTION), {
-      ...payload,
-      callCount,
-      createdAt: new Date().toISOString()
-    });
-
-    return {
-      id: docRef.id,
-      ...payload,
-      callCount
-    };
-  } catch (error) {
-    console.error('Erro ao emitir chamada de paciente no Firestore:', error);
-    // Fallback local se Firestore falhar
-    const current = getStoredCalls();
-    const fallbackCall = {
-      id: 'call_fallback_' + Date.now(),
-      ...payload,
-      callCount: 1
-    };
-    saveStoredCalls([fallbackCall, ...current].slice(0, 50));
-    return fallbackCall;
   }
+
+  const docRef = await addDoc(collection(db, CALLS_COLLECTION), {
+    ...payload,
+    callCount,
+    createdAt: new Date().toISOString()
+  });
+
+  const savedCall = {
+    id: docRef.id,
+    ...payload,
+    callCount
+  };
+
+  // Atualiza cache local para histórico offline/rápido sem mascarar falhas reais do Firestore
+  const current = getStoredCalls();
+  saveStoredCalls([savedCall, ...current].slice(0, 50));
+  return savedCall;
 };
 
 /**
  * Retorna as chamadas recentes
- * @param {string} unitId - Filtro opcional por unidade
- * @param {number} maxResults - Quantidade máxima
  */
 export const getRecentPatientCalls = async (unitId = 'all', maxResults = 20) => {
   if (USE_MOCK) {
     const calls = getStoredCalls();
-    if (!unitId || unitId === 'all') return calls.slice(0, maxResults);
-    return calls.filter(c => !c.unitId || c.unitId === 'all' || c.unitId === unitId).slice(0, maxResults);
+    return calls.filter(c => matchesUnit(c, unitId)).slice(0, maxResults);
   }
 
   try {
@@ -125,38 +123,30 @@ export const getRecentPatientCalls = async (unitId = 'all', maxResults = 20) => 
     const q = query(
       collection(db, CALLS_COLLECTION),
       orderBy('calledAt', 'desc'),
-      limit(maxResults)
+      limit(Math.max(maxResults, 30))
     );
     const snap = await getDocs(q);
     const results = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    if (!unitId || unitId === 'all') return results;
-    return results.filter(c => !c.unitId || c.unitId === 'all' || c.unitId === unitId);
+    return results.filter(c => matchesUnit(c, unitId)).slice(0, maxResults);
   } catch (error) {
     console.error('Erro ao buscar chamadas recentes:', error);
     const calls = getStoredCalls();
-    return calls.slice(0, maxResults);
+    return calls.filter(c => matchesUnit(c, unitId)).slice(0, maxResults);
   }
 };
 
 /**
- * Assina atualizações em tempo real das chamadas de pacientes
- * @param {string} unitId - Unidade a monitorar ('all', 'betim', 'taguatinga')
- * @param {Function} callback - Função que recebe a lista atualizada de chamadas
- * @returns {Function} unsubscribe
+ * Assina atualizações em tempo real das chamadas de pacientes com fallback automático via polling
+ * (essencial para Smart TVs onde WebSockets/WebChannels podem oscilar)
  */
 export const subscribeToPatientCalls = (unitId = 'all', callback) => {
   if (USE_MOCK) {
     const handleStorageUpdate = () => {
       const calls = getStoredCalls();
-      const filtered = (!unitId || unitId === 'all')
-        ? calls
-        : calls.filter(c => !c.unitId || c.unitId === 'all' || c.unitId === unitId);
-      callback(filtered);
+      callback(calls.filter(c => matchesUnit(c, unitId)));
     };
 
-    // Chamada inicial
     handleStorageUpdate();
-
     window.addEventListener('patient-call-updated', handleStorageUpdate);
     window.addEventListener('storage', handleStorageUpdate);
 
@@ -166,45 +156,157 @@ export const subscribeToPatientCalls = (unitId = 'all', callback) => {
     };
   }
 
+  let isDisposed = false;
   let unsubscribe = () => {};
+  let lastSignature = '';
+
+  const emitIfChanged = (items) => {
+    if (isDisposed || !Array.isArray(items)) return;
+    const filtered = items.filter(c => matchesUnit(c, unitId)).slice(0, 20);
+    const sig = filtered.map(i => `${i.id}:${i.calledAt || ''}`).join('|');
+    if (sig !== lastSignature) {
+      lastSignature = sig;
+      callback(filtered);
+    }
+  };
+
+  // Carga imediata + polling de segurança a cada 5s caso onSnapshot suspenda na Smart TV
+  getRecentPatientCalls(unitId, 20).then(emitIfChanged).catch(() => {});
+  const pollInterval = setInterval(() => {
+    if (!isDisposed) {
+      getRecentPatientCalls(unitId, 20).then(emitIfChanged).catch(() => {});
+    }
+  }, 5000);
 
   import('firebase/firestore')
     .then(({ getFirestore, collection, query, orderBy, limit, onSnapshot }) => {
+      if (isDisposed) return;
       const db = getFirestore(app);
       const q = query(
         collection(db, CALLS_COLLECTION),
         orderBy('calledAt', 'desc'),
-        limit(20)
+        limit(30)
       );
 
       unsubscribe = onSnapshot(
         q,
         (snap) => {
           const items = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-          const filtered = (!unitId || unitId === 'all')
-            ? items
-            : items.filter(c => !c.unitId || c.unitId === 'all' || c.unitId === unitId);
-          callback(filtered);
+          emitIfChanged(items);
         },
         (error) => {
           console.error('Erro no listener real-time de chamadas de pacientes:', error);
-          // Fallback para storage local
-          const calls = getStoredCalls();
-          callback(calls);
         }
       );
     })
     .catch((error) => {
       console.error('Erro ao inicializar listener de chamadas de pacientes:', error);
-      const calls = getStoredCalls();
-      callback(calls);
     });
 
   return () => {
+    isDisposed = true;
+    clearInterval(pollInterval);
     try {
       unsubscribe();
     } catch (e) {
       // noop
     }
+  };
+};
+
+// ---------------------------------------------------------------------------
+// CONFIGURAÇÕES DO PAINEL DA TV (Exibição de frases educativas, etc.)
+// ---------------------------------------------------------------------------
+const DEFAULT_TV_PANEL_SETTINGS = {
+  showTips: false // Padrão limpo: exibe destaque de chamadas sem frases rotativas até ser ativado
+};
+
+export const getTvPanelSettings = async () => {
+  try {
+    const localRaw = localStorage.getItem(TV_SETTINGS_STORAGE_KEY);
+    const localData = localRaw ? JSON.parse(localRaw) : null;
+
+    if (USE_MOCK) {
+      return { ...DEFAULT_TV_PANEL_SETTINGS, ...(localData || {}) };
+    }
+
+    const { getFirestore, doc, getDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const snap = await getDoc(doc(db, TV_SETTINGS_COLLECTION, 'default'));
+    if (snap.exists()) {
+      const data = { ...DEFAULT_TV_PANEL_SETTINGS, ...snap.data() };
+      localStorage.setItem(TV_SETTINGS_STORAGE_KEY, JSON.stringify(data));
+      return data;
+    }
+    return { ...DEFAULT_TV_PANEL_SETTINGS, ...(localData || {}) };
+  } catch {
+    return { ...DEFAULT_TV_PANEL_SETTINGS };
+  }
+};
+
+export const saveTvPanelSettings = async (settings) => {
+  const payload = {
+    ...DEFAULT_TV_PANEL_SETTINGS,
+    ...settings,
+    showTips: settings?.showTips === true,
+    updatedAt: new Date().toISOString()
+  };
+
+  try {
+    localStorage.setItem(TV_SETTINGS_STORAGE_KEY, JSON.stringify(payload));
+    window.dispatchEvent(new CustomEvent('tv-panel-settings-updated', { detail: payload }));
+  } catch (_) {}
+
+  if (!USE_MOCK) {
+    const { getFirestore, doc, setDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await setDoc(doc(db, TV_SETTINGS_COLLECTION, 'default'), payload, { merge: true });
+  }
+  return payload;
+};
+
+export const subscribeToTvPanelSettings = (callback) => {
+  let isDisposed = false;
+  let remoteUnsub = () => {};
+
+  const handleLocal = () => {
+    try {
+      const raw = localStorage.getItem(TV_SETTINGS_STORAGE_KEY);
+      if (raw && !isDisposed) callback({ ...DEFAULT_TV_PANEL_SETTINGS, ...JSON.parse(raw) });
+    } catch (_) {}
+  };
+
+  getTvPanelSettings().then((s) => {
+    if (!isDisposed) callback(s);
+  });
+
+  window.addEventListener('tv-panel-settings-updated', handleLocal);
+  window.addEventListener('storage', handleLocal);
+
+  if (!USE_MOCK) {
+    import('firebase/firestore')
+      .then(({ getFirestore, doc, onSnapshot }) => {
+        if (isDisposed) return;
+        const db = getFirestore(app);
+        remoteUnsub = onSnapshot(doc(db, TV_SETTINGS_COLLECTION, 'default'), (snap) => {
+          if (snap.exists() && !isDisposed) {
+            const data = { ...DEFAULT_TV_PANEL_SETTINGS, ...snap.data() };
+            try {
+              localStorage.setItem(TV_SETTINGS_STORAGE_KEY, JSON.stringify(data));
+            } catch (_) {}
+            callback(data);
+          }
+        }, () => {});
+      })
+      .catch(() => {});
+  }
+
+  return () => {
+    isDisposed = true;
+    window.removeEventListener('tv-panel-settings-updated', handleLocal);
+    window.removeEventListener('storage', handleLocal);
+    try {
+      remoteUnsub();
+    } catch (_) {}
   };
 };
