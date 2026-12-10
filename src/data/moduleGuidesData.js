@@ -598,8 +598,8 @@ export const MODULE_GUIDES = {
         desc: 'Consulta organizada com filtro por tipo (Todas as Entradas, Produtos NF-e ou Serviços NFS-e), busca por número/fornecedor/serviço e modal de visualização completa com conferência de parcelas financeiras.'
       },
       {
-        title: 'Leitura e Anexo de Boletos na Entrada de Notas',
-        desc: 'Anexo de boletos bancários em PDF ou imagem com extração automática da linha digitável (47 ou 48 dígitos), timeout de proteção contra travamentos e sincronização direta com o Contas a Pagar.'
+        title: 'Leitura e Anexo de Boletos na Entrada de Notas (Texto, Curvas & Código ITF-25)',
+        desc: 'Anexo de boletos bancários em PDF ou imagem com decodificação visual automática do código de barras Interleaved 2 of 5 (ITF-25) mesmo em PDFs vetorizados sem texto selecionável (ex: Banco Itaú S.A.), extraindo linha digitável de 47/48 dígitos, vencimento FEBRABAN (incluindo ciclo pós-22/02/2025), valor e banco, com navegação livre entre etapas clicáveis do assistente.'
       },
       {
         title: 'Leitura de Faturas de Serviços e Cobranças Digitais (ex: Conta Azul)',

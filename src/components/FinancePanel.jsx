@@ -1264,7 +1264,11 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
       } else {
         setNewPayable(prev => ({ ...prev, ...patch, paymentMethod: 'Boleto Bancário' }));
       }
-      setCopiedToast('Boleto anexado com sucesso!');
+      const boletoParts = [];
+      if (parsed.bankName) boletoParts.push(parsed.bankName);
+      if (parsed.dueDate) boletoParts.push(`Venc: ${parsed.dueDate.split('-').reverse().join('/')}`);
+      if (parsed.amount) boletoParts.push(`R$ ${Number(parsed.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+      setCopiedToast(boletoParts.length > 0 ? `Boleto lido (${boletoParts.join(' • ')})!` : 'Boleto anexado com sucesso!');
       setTimeout(() => setCopiedToast(''), 3000);
     } catch (err) {
       console.error('Erro no upload de boleto manual:', err);

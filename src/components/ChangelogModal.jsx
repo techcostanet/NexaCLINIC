@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.102',
+      date: '10/12/2026',
+      title: 'Nex-Ai CLINIC (.STOCK & .FINANCE) — Leitura Visual de Boletos Itaú (ITF-25) & Etapas Clicáveis na Entrada',
+      description: 'Leitor de boletos evoluído com decodificador visual ITF-25 para ler códigos de barras mesmo em boletos PDF sem texto selecionável (como Banco Itaú S.A.), extraindo linha digitável, vencimento e valor. O assistente de entrada de notas também passou a parar na aba Fornecedor após importar a nota e liberou cliques diretos em todas as etapas para revisão.',
+      changes: [
+        { type: 'Boleto Visual (ITF-25)', text: 'Decodificação automática de código de barras em boletos Itaú/bancários vetorizados ou em imagem com conversão FEBRABAN (47/48 dígitos, vencimento pós-2025 e valor).' },
+        { type: 'Etapa Fornecedor', text: 'Após importar XML ou PDF da nota, o assistente permanece na etapa 2 (Fornecedor) para conferência dos dados antes de ir ao Financeiro.' },
+        { type: 'Etapas Clicáveis', text: 'Todos os títulos de etapas no topo do assistente agora são clicáveis para revisar documento, fornecedor, financeiro e itens antes de finalizar.' }
+      ]
+    },
+    {
       version: 'v5.0.101',
       date: '10/12/2026',
       title: 'Nex-Ai CLINIC (.STOCK — Entradas) — Padrão DANFSe v2.0 Nacional & Fornecedor Instituto Ramacrisna',

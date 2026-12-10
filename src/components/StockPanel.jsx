@@ -3337,22 +3337,49 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
             </div>
             
             <div style={styles.wizardStepsBar}>
-              {xmlData?.invoiceType === 'service' ? (
-                <>
-                  <div style={{ ...styles.wizardStep, ...(xmlWizardStep >= 1 ? styles.wizardStepActive : {}) }}>1. Documento</div>
-                  <div style={{ ...styles.wizardStep, ...(xmlWizardStep >= 2 ? styles.wizardStepActive : {}) }}>2. Fornecedor</div>
-                  <div style={{ ...styles.wizardStep, ...(xmlWizardStep >= 3 ? styles.wizardStepActive : {}) }}>3. Financeiro & Serviço</div>
-                  <div style={{ ...styles.wizardStep, ...(xmlWizardStep === 5 ? styles.wizardStepActive : {}) }}>4. Finalizar</div>
-                </>
-              ) : (
-                <>
-                  <div style={{ ...styles.wizardStep, ...(xmlWizardStep >= 1 ? styles.wizardStepActive : {}) }}>1. Documento</div>
-                  <div style={{ ...styles.wizardStep, ...(xmlWizardStep >= 2 ? styles.wizardStepActive : {}) }}>2. Fornecedor</div>
-                  <div style={{ ...styles.wizardStep, ...(xmlWizardStep >= 3 ? styles.wizardStepActive : {}) }}>3. Financeiro</div>
-                  <div style={{ ...styles.wizardStep, ...(xmlWizardStep >= 4 ? styles.wizardStepActive : {}) }}>4. Mapear Itens</div>
-                  <div style={{ ...styles.wizardStep, ...(xmlWizardStep >= 5 ? styles.wizardStepActive : {}) }}>5. Finalizar</div>
-                </>
-              )}
+              {(xmlData?.invoiceType === 'service'
+                ? [
+                    { id: 1, label: '1. Documento' },
+                    { id: 2, label: '2. Fornecedor' },
+                    { id: 3, label: '3. Financeiro' },
+                    { id: 5, label: '4. Finalizar' }
+                  ]
+                : [
+                    { id: 1, label: '1. Documento' },
+                    { id: 2, label: '2. Fornecedor' },
+                    { id: 3, label: '3. Financeiro' },
+                    { id: 4, label: '4. Itens' },
+                    { id: 5, label: '5. Finalizar' }
+                  ]
+              ).map(step => {
+                const hasLoadedDoc = Boolean(xmlData?.number && !duplicateInvoiceWarning?.isDuplicate);
+                const isCurrent = xmlWizardStep === step.id;
+                const isReachable = !actionLoading && (step.id === 1 || hasLoadedDoc);
+                const isHighlighted = isCurrent || xmlWizardStep > step.id;
+
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    disabled={!isReachable}
+                    onClick={() => {
+                      if (!isReachable) return;
+                      setXmlError('');
+                      setXmlWizardStep(step.id);
+                    }}
+                    title={isReachable ? `Ir para etapa: ${step.label}` : 'Importe ou preencha o documento primeiro'}
+                    style={{
+                      ...styles.wizardStep,
+                      ...(isHighlighted ? styles.wizardStepActive : {}),
+                      ...(isCurrent ? { backgroundColor: '#fffbeb', color: '#d97706', fontWeight: '700' } : {}),
+                      opacity: isReachable ? 1 : 0.5,
+                      cursor: isReachable ? 'pointer' : 'not-allowed'
+                    }}
+                  >
+                    {step.label}
+                  </button>
+                );
+              })}
             </div>
 
             <div style={{ padding: '1.25rem 1.5rem', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column' }}>
@@ -3607,6 +3634,43 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                     </div>
                   )}
 
+                  {/* Resumo do documento já carregado caso o usuário volte à Etapa 1 */}
+                  {entryMode === 'upload' && xmlData?.number && !duplicateInvoiceWarning?.isDuplicate && (
+                    <div style={{
+                      backgroundColor: '#f0fdf4',
+                      border: '1px solid #bbf7d0',
+                      borderRadius: '8px',
+                      padding: '0.85rem 1rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.75rem',
+                      flexWrap: 'wrap'
+                    }}>
+                      <div style={{ fontSize: '0.82rem', color: '#166534' }}>
+                        <strong>Documento carregado:</strong> Nota <strong>Nº {xmlData.number}</strong> ({xmlData.sourceType || 'ARQUIVO'}) &nbsp;|&nbsp; Emissão: <strong>{formatDateBR(xmlData.issueDate)}</strong> &nbsp;|&nbsp; Valor: <strong>R$ {(parseFloat(xmlData.totalValue) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.45rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => setEntryMode('manual')}
+                          className="btn btn-secondary"
+                          style={{ padding: '0.32rem 0.7rem', fontSize: '0.78rem' }}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setXmlWizardStep(2)}
+                          className="btn btn-primary"
+                          style={{ padding: '0.32rem 0.85rem', fontSize: '0.78rem', backgroundColor: '#f59e0b', fontWeight: '700' }}
+                        >
+                          Fornecedor
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Upload Mode Area */}
                   {entryMode === 'upload' && (
                     <div style={styles.xmlUploadArea}>
@@ -3847,7 +3911,7 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                             setDuplicateInvoiceWarning(null);
                             setXmlError('');
 
-                            // Procura se fornecedor existe pelo CNPJ ou nome; se existir, pula direto para Financeiro (Etapa 3)
+                            // Procura se fornecedor existe pelo CNPJ ou nome, mantendo na Etapa 2 (Fornecedor) para conferência
                             const exist = suppliers.find(s => 
                               (supplierMapping.cnpj && cleanCnpj(s.cnpj) === cleanCnpj(supplierMapping.cnpj)) ||
                               s.name.toLowerCase() === supplierMapping.name.toLowerCase()
@@ -3862,8 +3926,6 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                                 phone: exist.phone || '',
                                 email: exist.email || ''
                               });
-                              setXmlWizardStep(3);
-                              return;
                             }
                             setXmlWizardStep(2);
                           }}
@@ -3874,7 +3936,7 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                             cursor: duplicateInvoiceWarning?.isDuplicate ? 'not-allowed' : 'pointer'
                           }}
                         >
-                          {supplierMapping.exists ? 'Financeiro' : 'Fornecedor'}
+                          Fornecedor
                         </button>
                       </div>
 
@@ -3898,12 +3960,25 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                     <p>Emissão: <strong>{formatDateBR(xmlData?.issueDate)}</strong> &nbsp;|&nbsp; Entrada: <strong>{formatDateBR(xmlData?.entryDate)}</strong></p>
                     <p>Código: <strong>{xmlData?.accessKey || 'Não informado'}</strong></p>
                     <p>Valor: <strong>R$ {xmlData?.totalValue ? parseFloat(xmlData.totalValue).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '0,00'}</strong></p>
+                    {xmlData?.invoiceType === 'service' && xmlData?.serviceDescription && (
+                      <p>Serviço: <strong>{xmlData.serviceDescription}</strong></p>
+                    )}
+                    {xmlData?.invoiceType !== 'service' && (
+                      <p>Itens: <strong>{itemMappings.length}</strong></p>
+                    )}
                   </div>
                   
                   <div style={styles.mappingCard}>
                     <h3>{xmlData?.invoiceType === 'service' ? 'Prestador de Serviços' : 'Emitente da Nota (Fornecedor)'}</h3>
                     <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Nome no Documento: <strong>{xmlData?.supplierName || supplierMapping.name}</strong></p>
                     <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>CNPJ: <strong>{formatCnpj(xmlData?.supplierCnpj || supplierMapping.cnpj)}</strong></p>
+                    {(supplierMapping.phone || supplierMapping.email) && (
+                      <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                        {supplierMapping.phone ? `Telefone: ${supplierMapping.phone}` : ''}
+                        {supplierMapping.phone && supplierMapping.email ? '  |  ' : ''}
+                        {supplierMapping.email ? `E-mail: ${supplierMapping.email}` : ''}
+                      </p>
+                    )}
                     
                     {supplierMapping.exists ? (
                       <div style={{ ...styles.alert, backgroundColor: 'var(--success-light)', color: 'var(--success-color)', border: '1px solid var(--success-color)', marginTop: '0.75rem' }}>
@@ -4316,7 +4391,7 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                             </div>
                           )}
                           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <button type="button" onClick={() => setXmlWizardStep(supplierMapping.exists ? 1 : 2)} className="btn btn-secondary">Voltar</button>
+                            <button type="button" onClick={() => setXmlWizardStep(2)} className="btn btn-secondary">Voltar</button>
                             <button 
                               type="button" 
                               disabled={hasAnyBoletoDuplicate}
@@ -5680,7 +5755,10 @@ const styles = {
     fontSize: '0.8rem',
     fontWeight: '600',
     color: 'var(--text-muted)',
+    border: 'none',
     borderBottom: '2px solid transparent',
+    background: 'transparent',
+    transition: 'background-color 0.15s ease, color 0.15s ease',
   },
   wizardStepActive: {
     color: '#f59e0b',

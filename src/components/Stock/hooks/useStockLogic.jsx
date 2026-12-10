@@ -1792,7 +1792,8 @@ export function useStockLogic(currentUser) {
         }
 
         setDuplicateInvoiceWarning(null);
-        setXmlWizardStep(existingSupplier ? 3 : 2);
+        // Mantém na Etapa 2 (Fornecedor) para o usuário conferir os dados importados e o vínculo antes de ir ao Financeiro
+        setXmlWizardStep(2);
       } catch (err) {
         console.error(err);
         setXmlError(err.message || 'Erro ao processar o arquivo PDF da DANFE/NFS-e.');
@@ -1991,7 +1992,8 @@ export function useStockLogic(currentUser) {
           }
 
           setDuplicateInvoiceWarning(null);
-          setXmlWizardStep(existingSupplier ? 3 : 2);
+          // Mantém na Etapa 2 (Fornecedor) para o usuário conferir os dados importados da NFS-e
+          setXmlWizardStep(2);
           return;
         }
 
@@ -2141,7 +2143,8 @@ export function useStockLogic(currentUser) {
 
         setDuplicateInvoiceWarning(null);
         setItemMappings(mappings);
-        setXmlWizardStep(existingSupplier ? 3 : 2);
+        // Mantém na Etapa 2 (Fornecedor) para conferência do documento e fornecedor reconhecido
+        setXmlWizardStep(2);
       } catch (err) {
         console.error(err);
         setXmlError(err.message || 'Erro ao processar o arquivo XML.');
@@ -2271,7 +2274,12 @@ export function useStockLogic(currentUser) {
           return;
         }
         setDuplicateBoletoWarning(null);
-        showAlert(`Boleto da parcela ${index + 1} lido com sucesso!`, 'success');
+        const infoParts = [];
+        if (parsed.bankName) infoParts.push(parsed.bankName);
+        if (parsed.dueDate) infoParts.push(`Venc: ${parsed.dueDate.split('-').reverse().join('/')}`);
+        if (parsed.amount) infoParts.push(`R$ ${Number(parsed.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+        const detailsSuffix = infoParts.length > 0 ? ` (${infoParts.join(' • ')})` : '';
+        showAlert(`Boleto da parcela ${index + 1} lido com sucesso${detailsSuffix}!`, 'success');
       } else {
         setDuplicateBoletoWarning(null);
         showAlert(`Boleto da parcela ${index + 1} anexado. Informe o código se desejar.`, 'info');
@@ -2550,6 +2558,23 @@ export function useStockLogic(currentUser) {
       }
 
       const isService = xmlData?.invoiceType === 'service' || (!itemMappings || itemMappings.length === 0);
+
+      // Garante vínculo/cadastro do fornecedor mesmo se o usuário navegar livremente pelas etapas clicáveis
+      let resolvedSupplierId = supplierMapping.id || '';
+      let resolvedSupplierName = supplierMapping.name || xmlData?.supplierName || '';
+      const resolvedSupplierCnpj = supplierMapping.cnpj || xmlData?.supplierCnpj || '';
+      if (!supplierMapping.exists && resolvedSupplierName) {
+        const createdSup = await dbService.createSupplier({
+          name: resolvedSupplierName,
+          cnpj: resolvedSupplierCnpj,
+          contact: supplierMapping.contact || '',
+          phone: supplierMapping.phone || '',
+          email: supplierMapping.email || ''
+        });
+        resolvedSupplierId = createdSup.id;
+        resolvedSupplierName = createdSup.name || resolvedSupplierName;
+        setSupplierMapping(f => ({ ...f, exists: true, id: createdSup.id }));
+      }
       const sumInst = (xmlData?.installments || []).reduce((acc, inst) => acc + (parseFloat(inst.amount) || 0), 0);
       const finalInvoiceTotal = (parseFloat(xmlData?.totalValue) > 0) ? parseFloat(xmlData.totalValue) : (sumInst > 0 ? sumInst : 0);
 
@@ -2592,9 +2617,9 @@ export function useStockLogic(currentUser) {
           accessKey: xmlData.accessKey || '',
           issueDate: xmlData.issueDate,
           entryDate: xmlData.entryDate || getLocalDateString(),
-          supplierId: supplierMapping.id,
-          supplierName: supplierMapping.name,
-          supplierCnpj: supplierMapping.cnpj,
+          supplierId: resolvedSupplierId,
+          supplierName: resolvedSupplierName,
+          supplierCnpj: resolvedSupplierCnpj,
           totalValue: finalInvoiceTotal,
           items: serviceItems,
           installments: mergedInstallments,
@@ -2665,7 +2690,7 @@ export function useStockLogic(currentUser) {
             quantity: m.quantity,
             unit: 'unidades',
             costPrice: m.price,
-            supplierName: supplierMapping.name,
+            supplierName: resolvedSupplierName,
             invoiceNumber: xmlData.number,
             unitId: currentUnitId,
             unit: currentUnitName
@@ -2681,7 +2706,7 @@ export function useStockLogic(currentUser) {
           batch: m.batch || 'ENTRADA-NFE',
           expiryDate: m.expiryDate || '',
           operator: currentUser?.name || currentUser?.email || 'Farmácia Central',
-          notes: `Entrada NF-e Nº ${xmlData.number} (${supplierMapping.name})`,
+          notes: `Entrada NF-e Nº ${xmlData.number} (${resolvedSupplierName})`,
           unitId: currentUnitId,
           unit: currentUnitName
         });
@@ -2693,9 +2718,9 @@ export function useStockLogic(currentUser) {
         accessKey: xmlData.accessKey,
         issueDate: xmlData.issueDate,
         entryDate: xmlData.entryDate || getLocalDateString(),
-        supplierId: supplierMapping.id,
-        supplierName: supplierMapping.name,
-        supplierCnpj: supplierMapping.cnpj,
+        supplierId: resolvedSupplierId,
+        supplierName: resolvedSupplierName,
+        supplierCnpj: resolvedSupplierCnpj,
         totalValue: finalInvoiceTotal,
         items: finalItemsList,
         installments: mergedInstallments,

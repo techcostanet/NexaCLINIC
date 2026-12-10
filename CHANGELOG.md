@@ -1,3 +1,12 @@
+## [v5.0.102] - 10 de Dezembro, 2026
+### Nex-Ai CLINIC (.STOCK & .FINANCE) — Leitor Visual de Boletos Itaú (ITF-25) & Etapas Clicáveis no Assistente de Entradas
+- **Leitor Universal de Boletos PDF/Imagem (`src/utils/boletoParser.js`, `useStockLogic.jsx`, `FinancePanel.jsx`):**
+  - Implementado decodificador puro em JavaScript do código de barras **Interleaved 2 of 5 (ITF-25)** diretamente em imagens embutidas no PDF (`paintImageXObject`) e fallback em renderização Canvas para PDFs com fontes convertidas em curvas/vetores sem texto selecionável (como **Boletos Banco Itaú S.A. 341-7**) e imagens PNG/JPG.
+  - Conversão determinística **44 -> 47/48 dígitos FEBRABAN** com validação Mod-10 e Mod-11, extração automática de **Vencimento** (incluindo o novo ciclo do fator de vencimento pós-22/02/2025), **Valor do Documento** e identificação do **Banco** e **Nosso Número**.
+- **Navegação Aprimorada do Assistente de Entrada (`.STOCK` — `StockPanel.jsx`, `useStockLogic.jsx`):**
+  - Ao importar uma nota (PDF/XML), o assistente agora permanece na etapa **`2. Fornecedor`** para que o usuário confira todos os dados importados (nota, emissão, valor, chave, serviço/itens e vínculo do fornecedor) antes de avançar para o financeiro.
+  - Todas as etapas da barra superior (`1. Documento`, `2. Fornecedor`, `3. Financeiro`, `4. Itens` / `Finalizar`) agora são **clicáveis**, permitindo revisar livremente qualquer etapa antes da confirmação final (com resumo do documento também disponível ao retornar à Etapa 1).
+
 ## [v5.0.101] - 10 de Dezembro, 2026
 ### Nex-Ai CLINIC (.STOCK — Aba Entradas) — Suporte a DANFSe v2.0 (NFS-e Nacional) & Pré-Cadastro de Fornecedor
 - **Leitor de Nota de Serviço Padrão Nacional (`danfePdfParser.js`, `useStockLogic.jsx`):**
