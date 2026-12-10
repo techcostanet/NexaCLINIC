@@ -586,8 +586,8 @@ export const MODULE_GUIDES = {
         desc: 'Coluna de status de boleto na listagem de notas arquivadas (Boleto anexado ou Pendente) e adição/remoção dinâmica de insumos no catálogo durante lançamentos manuais de produtos.'
       },
       {
-        title: 'Leitor Inteligente de Arquivos (XML & PDF DANFE / NFS-e)',
-        desc: 'Importação com auto-reconhecimento de formato: XML SEFAZ para NF-e, XML ABRASF/nacional para NFS-e e PDFs oficiais (DANFE ou espelhos de prefeitura), com extração de número, código, prestador, valores, parcelas e descrição dos serviços.'
+        title: 'Leitor Inteligente de Arquivos (XML & PDF DANFE / NFS-e / DANFSe v2.0 Nacional)',
+        desc: 'Importação com auto-reconhecimento de formato: XML SEFAZ para NF-e, XML ABRASF/Sistema Nacional NFS-e e PDFs oficiais (DANFE, espelhos municipais e DANFSe v2.0 Nacional com chave de 50 dígitos), extraindo número, prestador, CNPJ, contato, valor líquido, descrição do serviço e parcelas.'
       },
       {
         title: 'Lançamento e Digitação Manual de Notas',

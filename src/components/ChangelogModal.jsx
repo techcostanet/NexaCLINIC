@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.101',
+      date: '10/12/2026',
+      title: 'Nex-Ai CLINIC (.STOCK — Entradas) — Padrão DANFSe v2.0 Nacional & Fornecedor Instituto Ramacrisna',
+      description: 'Atualizado o leitor de arquivos da aba Entradas para reconhecer notas fiscais de serviço no modelo DANFSe v2.0 (Sistema Nacional da NFS-e, PDF e XML), extraindo chave de 50 dígitos, número, prestador, serviço e valor líquido sem confundir com campos de IBS/CBS. Pré-cadastrado o fornecedor INSTITUTO RAMACRISNA (CNPJ 17.283.532/0001-86) pronto para teste de importação.',
+      changes: [
+        { type: 'DANFSe v2.0', text: 'Reconhecimento de layout tabular nacional: chave 50 dígitos, Número da NFS-e, Prestador/Fornecedor, Descrição do Serviço e Valor Líquido.' },
+        { type: 'Fornecedor', text: 'Pré-cadastro automático de INSTITUTO RAMACRISNA (CNPJ 17.283.532/0001-86) na unidade Betim sem pré-importar a nota.' }
+      ]
+    },
+    {
       version: 'v5.0.100',
       date: '10/12/2026',
       title: 'Nex-Ai CLINIC (.CALENDAR — Painel da TV) — Chamadas Resilientes, Voz & Controle de Frases',

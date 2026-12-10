@@ -3578,5 +3578,20 @@
     "contact": "Hospital Regional",
     "phone": "(31) 8109-0009",
     "email": "compras@hospitalregional.mg.gov.br"
+  },
+  {
+    "id": "sup-serv-ramacrisna",
+    "name": "INSTITUTO RAMACRISNA",
+    "cnpj": "17.283.532/0001-86",
+    "fantasia": "INSTITUTO RAMACRISNA",
+    "city": "Betim/MG",
+    "address": "RUA MESTRE RAMACRISNA, 379, SANTO AFONSO",
+    "cep": "32623-524",
+    "contact": "Financeiro",
+    "phone": "(31) 3596-2828",
+    "email": "financeiro@ramacrisna.org.br",
+    "unitId": "betim",
+    "unit": "Betim",
+    "category": "Serviços"
   }
 ]

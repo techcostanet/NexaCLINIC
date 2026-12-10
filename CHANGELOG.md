@@ -1,3 +1,11 @@
+## [v5.0.101] - 10 de Dezembro, 2026
+### Nex-Ai CLINIC (.STOCK — Aba Entradas) — Suporte a DANFSe v2.0 (NFS-e Nacional) & Pré-Cadastro de Fornecedor
+- **Leitor de Nota de Serviço Padrão Nacional (`danfePdfParser.js`, `useStockLogic.jsx`):**
+  - Ensinado o parser de PDF a reconhecer integralmente o layout **DANFSe v2.0 / Sistema Nacional da NFS-e** (ex.: Focus NFe / Prefeitura de Betim): chave de acesso de 50 dígitos (`CHAVE DE ACESSO DA NFS-E`), `NÚMERO DA NFS-E` tabular, bloco isolado **PRESTADOR / FORNECEDOR** (`Nome / Nome Empresarial`, CNPJ, telefone e e-mail sem misturar com Tomador), `Descrição do Serviço` (singular) e valores positivos de `Valor Líquido da NFS-e` / `Valor da Operação / Serviço` (ignorando zeros de IBS/CBS e deduções).
+  - Ampliado também o parser XML para suportar tags do padrão nacional NFS-e (`<prest>`, `<dhEmi>`, `<dhProc>`, `<dCompet>`, `<chNFSe>`, `<vLiq>`, `<vServ>`).
+- **Pré-Cadastro Automático de Fornecedor (`stockService.js`, `initialSuppliers.json`):**
+  - Adicionado o pré-cadastro automático e idempotente do fornecedor **INSTITUTO RAMACRISNA** (`CNPJ: 17.283.532/0001-86`, Betim/MG, `(31) 3596-2828`, `financeiro@ramacrisna.org.br`), permitindo importar a nota diretamente sem precisar cadastrar o fornecedor antes (nenhuma nota foi pré-importada).
+
 ## [v5.0.100] - 10 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CALENDAR — Painel da TV) — Correção de Exibição em Tempo Real, Voz & Controle de Frases
 - **Entrega Resiliente de Chamadas na TV (`patientCallService.js`, `TvCallPanel.jsx`, `firestore.rules`):**

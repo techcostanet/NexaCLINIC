@@ -1748,8 +1748,8 @@ export function useStockLogic(currentUser) {
             name: parsed.supplierName,
             cnpj: formattedCnpj,
             contact: isService ? 'Prestador NFS-e' : 'Contato DANFE PDF',
-            phone: '',
-            email: ''
+            phone: parsed.supplierPhone || '',
+            email: parsed.supplierEmail || ''
           });
         }
 
@@ -1825,26 +1825,36 @@ export function useStockLogic(currentUser) {
                           String(Math.floor(100000 + Math.random() * 900000));
 
           const codVerif = xmlDoc.getElementsByTagName('CodigoVerificacao')[0]?.textContent ||
-                           xmlDoc.getElementsByTagName('cVerif')[0]?.textContent || '';
+                           xmlDoc.getElementsByTagName('cVerif')[0]?.textContent ||
+                           xmlDoc.getElementsByTagName('chNFSe')[0]?.textContent ||
+                           xmlDoc.getElementsByTagName('infNFSe')[0]?.getAttribute('Id')?.replace(/^NFS/i, '') || '';
 
           const dEmiRaw = xmlDoc.getElementsByTagName('DataEmissao')[0]?.textContent ||
+                          xmlDoc.getElementsByTagName('dhEmi')[0]?.textContent ||
+                          xmlDoc.getElementsByTagName('dhProc')[0]?.textContent ||
+                          xmlDoc.getElementsByTagName('dCompet')[0]?.textContent ||
                           xmlDoc.getElementsByTagName('dEmi')[0]?.textContent || '';
           const issueDate = dEmiRaw ? dEmiRaw.substring(0, 10) : getLocalDateString();
 
           const prestadorNome = xmlDoc.querySelector('PrestadorServico RazaoSocial')?.textContent ||
                                 xmlDoc.querySelector('Prestador RazaoSocial')?.textContent ||
                                 xmlDoc.querySelector('emit xNome')?.textContent ||
+                                xmlDoc.querySelector('prest xNome')?.textContent ||
                                 xmlDoc.getElementsByTagName('RazaoSocial')[0]?.textContent ||
+                                xmlDoc.getElementsByTagName('xNome')[0]?.textContent ||
                                 'Prestador de Serviço';
 
           const prestadorCnpj = xmlDoc.querySelector('PrestadorServico Cnpj')?.textContent ||
                                 xmlDoc.querySelector('IdentificacaoPrestador Cnpj')?.textContent ||
                                 xmlDoc.querySelector('emit CNPJ')?.textContent ||
+                                xmlDoc.querySelector('prest CNPJ')?.textContent ||
                                 xmlDoc.getElementsByTagName('Cnpj')[0]?.textContent ||
                                 xmlDoc.getElementsByTagName('CNPJ')[0]?.textContent || '';
 
           const vServ = parseFloat(xmlDoc.getElementsByTagName('ValorServicos')[0]?.textContent ||
                                    xmlDoc.getElementsByTagName('ValorLiquidoNfse')[0]?.textContent ||
+                                   xmlDoc.getElementsByTagName('vLiq')[0]?.textContent ||
+                                   xmlDoc.getElementsByTagName('vServ')[0]?.textContent ||
                                    xmlDoc.getElementsByTagName('vServPrest')[0]?.textContent ||
                                    xmlDoc.getElementsByTagName('vNFSe')[0]?.textContent || 0);
 

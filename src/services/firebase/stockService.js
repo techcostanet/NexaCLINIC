@@ -198,6 +198,48 @@ export const createStockTransaction = async (txData) => {
 
 import initialSuppliers from '../../data/initialSuppliers.json';
 
+const PRE_REGISTERED_SERVICE_SUPPLIERS = [
+  {
+    id: 'sup-serv-ramacrisna',
+    name: 'INSTITUTO RAMACRISNA',
+    fantasia: 'INSTITUTO RAMACRISNA',
+    cnpj: '17.283.532/0001-86',
+    city: 'Betim/MG',
+    address: 'RUA MESTRE RAMACRISNA, 379, SANTO AFONSO',
+    cep: '32623-524',
+    contact: 'Financeiro',
+    phone: '(31) 3596-2828',
+    email: 'financeiro@ramacrisna.org.br',
+    unitId: 'betim',
+    unit: 'Betim',
+    category: 'Serviços'
+  }
+];
+
+const ensurePreRegisteredSuppliers = async (db, list) => {
+  try {
+    const cleanDigits = (v) => String(v || '').replace(/\D/g, '');
+    const existingList = Array.isArray(list) ? [...list] : [];
+    const { doc, setDoc } = await import('firebase/firestore');
+
+    for (const sup of PRE_REGISTERED_SERVICE_SUPPLIERS) {
+      const targetCnpj = cleanDigits(sup.cnpj);
+      const alreadyExists = existingList.some(
+        (s) => s.id === sup.id || (targetCnpj && cleanDigits(s.cnpj) === targetCnpj)
+      );
+      if (!alreadyExists) {
+        const record = { ...sup, createdAt: new Date().toISOString() };
+        await setDoc(doc(db, 'suppliers', sup.id), record, { merge: true });
+        existingList.push(record);
+      }
+    }
+    return existingList;
+  } catch (err) {
+    console.warn('Aviso ao pré-cadastrar fornecedor de serviço:', err);
+    return list;
+  }
+};
+
 export const getSuppliers = async () => {
     if (USE_MOCK) return mockFirestore.getSuppliers();
     try {
@@ -217,14 +259,17 @@ export const getSuppliers = async () => {
           }
           await batch.commit();
           const newSnap = await getDocs(collection(db, 'suppliers'));
-          return newSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+          return ensurePreRegisteredSuppliers(db, newSnap.docs.map(d => ({ id: d.id, ...d.data() })));
         } catch (err) {
           console.error("Erro ao popular batch de fornecedores:", err);
           return initialSuppliers;
         }
       }
 
-      return existing.length > 0 ? existing : initialSuppliers;
+      if (existing.length > 0) {
+        return ensurePreRegisteredSuppliers(db, existing);
+      }
+      return initialSuppliers;
     } catch (e) {
       console.error("Erro ao carregar suppliers do Firestore:", e);
       return initialSuppliers;
