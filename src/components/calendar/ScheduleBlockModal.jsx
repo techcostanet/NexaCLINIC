@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, Lock, Unlock, AlertTriangle, CheckCircle2, Calendar, 
   Clock, User, ShieldAlert, Trash2, Plus, Users
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import { formatDoctorDisplayName, sortDoctorsByName } from '../../utils/doctorFormatters';
+import { toLocalDateStr } from '../../utils/scheduleSlots';
 
 export default function ScheduleBlockModal({
   isOpen,
@@ -17,8 +18,14 @@ export default function ScheduleBlockModal({
   onBlockDeleted
 }) {
   const [doctorId, setDoctorId] = useState(doctors[0]?.uid || 'all');
-  const [startDate, setStartDate] = useState(new Date().toISOString().substring(0, 10));
-  const [endDate, setEndDate] = useState(new Date().toISOString().substring(0, 10));
+  const [startDate, setStartDate] = useState(() => toLocalDateStr(new Date()));
+  const [endDate, setEndDate] = useState(() => toLocalDateStr(new Date()));
+
+  useEffect(() => {
+    if (isOpen && doctors.length > 0 && !doctorId) {
+      setDoctorId(doctors[0].uid);
+    }
+  }, [isOpen, doctors]);
   const [period, setPeriod] = useState('Dia Inteiro');
   const [startTime, setStartTime] = useState('08:00');
   const [endTime, setEndTime] = useState('18:00');

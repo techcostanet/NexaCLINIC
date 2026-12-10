@@ -13,10 +13,16 @@ export const DOCTOR_COLOR_PALETTES = [
   { id: 'rose', name: 'Rose', primary: '#e11d48', bg: '#fff1f2', border: '#fecdd3', text: '#be123c', badgeBg: '#ffe4e6' },
   { id: 'blue', name: 'Azul', primary: '#2563eb', bg: '#eff6ff', border: '#bfdbfe', text: '#1d4ed8', badgeBg: '#dbeafe' },
   { id: 'slate', name: 'Grafite', primary: '#475569', bg: '#f8fafc', border: '#cbd5e1', text: '#334155', badgeBg: '#f1f5f9' },
-  { id: 'lime', name: 'Oliva', primary: '#65a30d', bg: '#f7fee7', border: '#d9f99d', text: '#4d7c0f', badgeBg: '#ecfccb' }
+  { id: 'lime', name: 'Oliva', primary: '#65a30d', bg: '#f7fee7', border: '#d9f99d', text: '#4d7c0f', badgeBg: '#ecfccb' },
+  { id: 'orange', name: 'Laranja', primary: '#ea580c', bg: '#fff7ed', border: '#fed7aa', text: '#c2410c', badgeBg: '#ffedd5' },
+  { id: 'pink', name: 'Rosa', primary: '#db2777', bg: '#fdf2f8', border: '#fbcfe8', text: '#be185d', badgeBg: '#fce7f3' }
 ];
 
-export function getDoctorColor(doctorIdOrName) {
+export function getDoctorColor(doctorIdOrName, customColorId = null) {
+  if (customColorId) {
+    const custom = DOCTOR_COLOR_PALETTES.find(p => p.id === customColorId);
+    if (custom) return custom;
+  }
   if (!doctorIdOrName) return DOCTOR_COLOR_PALETTES[0];
   let hash = 0;
   const str = String(doctorIdOrName).trim();

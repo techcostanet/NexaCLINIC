@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import { formatDoctorDisplayName, sortDoctorsByName } from '../../utils/doctorFormatters';
+import { DOCTOR_COLOR_PALETTES, getDoctorColor } from '../../utils/doctorColors';
+import { AVAILABLE_ROOMS } from '../../utils/scheduleSlots';
 
 export default function DoctorScheduleModal({ 
   isOpen, 
@@ -23,6 +25,7 @@ export default function DoctorScheduleModal({
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState({ text: '', type: '' });
   const [doctorSearch, setDoctorSearch] = useState('');
+  const [doctorColorsMap, setDoctorColorsMap] = useState({});
   const mainContentRef = useRef(null);
 
   // Empty day configuration for professionals without a configured grade
@@ -44,6 +47,7 @@ export default function DoctorScheduleModal({
     slotDuration: 30,
     maxEncaixesPerDay: 2,
     defaultRoom: 'Consultório 1',
+    colorId: '',
     availableDays: [],
     dayConfig: emptyDayConfig,
     yearlyConfigs: {} // { [year]: { months: { '01': { ... } }, annualDefault: { ... } } }
@@ -74,15 +78,7 @@ export default function DoctorScheduleModal({
     { id: '12', name: 'Dez', fullName: 'Dezembro' }
   ];
 
-  const availableRooms = [
-    'Consultório 1',
-    'Consultório 2',
-    'Consultório 3',
-    'Consultório 4',
-    'Consultório 5',
-    'Consultório 6',
-    'Consultório DP'
-  ];
+  const availableRooms = AVAILABLE_ROOMS;
 
   useEffect(() => {
     if (selectedDoctorId) {
@@ -108,7 +104,14 @@ export default function DoctorScheduleModal({
     setLoading(true);
     try {
       const schedules = await dbService.getDoctorSchedules();
+      const colors = {};
+      (schedules || []).forEach(s => {
+        if (s.doctorId && s.colorId) colors[s.doctorId] = s.colorId;
+      });
+      setDoctorColorsMap(colors);
+
       const docSched = (schedules || []).find(s => s.doctorId === docId);
+      const fallbackColorId = getDoctorColor(docId).id;
       if (docSched) {
         setConfig({
           monthlyFirstConsultLimit: docSched.monthlyFirstConsultLimit ?? 30,
@@ -117,6 +120,7 @@ export default function DoctorScheduleModal({
           slotDuration: docSched.slotDuration ?? 30,
           maxEncaixesPerDay: docSched.maxEncaixesPerDay ?? 2,
           defaultRoom: docSched.defaultRoom || 'Consultório 1',
+          colorId: docSched.colorId || fallbackColorId,
           availableDays: docSched.availableDays || [],
           dayConfig: docSched.dayConfig || emptyDayConfig,
           yearlyConfigs: docSched.yearlyConfigs || {}
@@ -129,6 +133,7 @@ export default function DoctorScheduleModal({
           slotDuration: 30,
           maxEncaixesPerDay: 2,
           defaultRoom: 'Consultório 1',
+          colorId: fallbackColorId,
           availableDays: [],
           dayConfig: emptyDayConfig,
           yearlyConfigs: {}
@@ -336,6 +341,7 @@ export default function DoctorScheduleModal({
         updatedAt: new Date().toISOString()
       };
       await dbService.saveDoctorSchedule(activeDoctorId, payload);
+      setDoctorColorsMap(prev => ({ ...prev, [activeDoctorId]: payload.colorId || getDoctorColor(activeDoctorId).id }));
       setFeedback({ text: `Agenda de ${activeDoctorObj?.name || 'Médico'} salva com sucesso para ${selectedYear}!`, type: 'success' });
       if (onSaved) onSaved(payload);
       setTimeout(() => setFeedback({ text: '', type: '' }), 3500);
@@ -401,6 +407,7 @@ export default function DoctorScheduleModal({
                 .filter(doc => !doctorSearch.trim() || (doc.name || '').toLowerCase().includes(doctorSearch.toLowerCase().trim()))
                 .map(doc => {
                 const isSelected = doc.uid === activeDoctorId;
+                const docColor = getDoctorColor(doc.uid || doc.name, doctorColorsMap[doc.uid]);
                 return (
                   <button
                     key={doc.uid}
@@ -408,16 +415,16 @@ export default function DoctorScheduleModal({
                     onClick={() => setActiveDoctorId(doc.uid)}
                     style={{
                       ...styles.doctorItem,
-                      backgroundColor: isSelected ? '#ecfdf5' : '#ffffff',
-                      borderColor: isSelected ? '#10b981' : '#e2e8f0',
-                      color: isSelected ? '#065f46' : '#1e293b'
+                      backgroundColor: isSelected ? docColor.bg : '#ffffff',
+                      borderColor: isSelected ? docColor.primary : '#e2e8f0',
+                      color: isSelected ? docColor.text : '#1e293b'
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                      <User size={14} color={isSelected ? '#10b981' : '#64748b'} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                      <span style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: docColor.primary, flexShrink: 0 }} />
                       <strong style={{ fontSize: '0.82rem', textAlign: 'left' }}>{formatDoctorDisplayName(doc.name)}</strong>
                     </div>
-                    {isSelected && <ChevronRight size={14} color="#10b981" />}
+                    {isSelected && <ChevronRight size={14} color={docColor.primary} />}
                   </button>
                 );
               })}
@@ -701,6 +708,52 @@ export default function DoctorScheduleModal({
                           <option key={r} value={r}>{r}</option>
                         ))}
                       </select>
+                    </div>
+                  </div>
+
+                  {/* Seletor de Cor da Agenda do Profissional */}
+                  <div style={{ marginTop: '0.85rem', paddingTop: '0.85rem', borderTop: '1px solid #f1f5f9' }}>
+                    <label style={styles.fieldLabel}>Cor</label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginTop: '0.35rem' }}>
+                      {DOCTOR_COLOR_PALETTES.map(palette => {
+                        const activeColorId = config.colorId || getDoctorColor(activeDoctorId).id;
+                        const isPicked = activeColorId === palette.id;
+                        return (
+                          <button
+                            key={palette.id}
+                            type="button"
+                            onClick={() => setConfig(prev => ({ ...prev, colorId: palette.id }))}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.4rem',
+                              padding: '0.38rem 0.65rem',
+                              borderRadius: '8px',
+                              border: isPicked ? `2px solid ${palette.primary}` : '1px solid #e2e8f0',
+                              backgroundColor: isPicked ? palette.bg : '#ffffff',
+                              color: isPicked ? palette.text : '#475569',
+                              fontSize: '0.76rem',
+                              fontWeight: isPicked ? '800' : '600',
+                              cursor: 'pointer'
+                            }}
+                            title={`Definir cor ${palette.name} para ${activeDoctorObj?.name || 'este profissional'}`}
+                          >
+                            <span style={{
+                              width: '14px',
+                              height: '14px',
+                              borderRadius: '50%',
+                              backgroundColor: palette.primary,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: '#ffffff'
+                            }}>
+                              {isPicked && <Check size={9} strokeWidth={3} />}
+                            </span>
+                            <span>{palette.name}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>

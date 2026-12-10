@@ -1,3 +1,16 @@
+## [v5.0.98] - 10 de Dezembro, 2026
+### Nex-Ai CLINIC (.CALENDAR) — Ícones de Status, Cor por Médico na Grade, Ações Unificadas & Revisão Geral
+- **Cores Configuráveis por Médico & Status Discreto em Ícone (`DoctorScheduleModal.jsx`, `doctorColors.js`, `CalendarPanel.jsx`):**
+  - Adicionado seletor de **Cor** (paleta com 12 cores executivas) diretamente dentro da janela **Grade** de cada médico (`doctor_schedules.colorId`), permitindo personalizar visualmente cada profissional nas grades **Horários**, **Salas**, **Semanal** e nos marcadores da visão **Mensal**.
+  - Substituídos os badges coloridos de texto da coluna **Status** por ícones discretos em todas as visualizações e na **Legenda** (mantendo tooltip descritivo ao passar o mouse), dando destaque limpo à cor do médico.
+- **Botões Rápidos em Todas as Visualizações (`CalendarPanel.jsx`):**
+  - Centralizadas em `renderAppointmentActions` todas as ações rápidas (**Chamar TV**, **Confirmar**, **Chegou**, **Iniciar**, **Finalizar**, **Faltou**, **Reagendar**, **WhatsApp**, **Editar** e **Excluir**) disponíveis simultaneamente nas visões **Horários**, **Salas**, **Semanal** e **Busca Global**.
+- **Correções da Auditoria Pré-Produção (`CalendarPanel.jsx`, `scheduleSlots.js`, `ScheduleBlockModal.jsx`, `CalendarReportsModal.jsx`):**
+  - **Dropdown de Paciente:** Corrigido o campo **Paciente** ao criar/editar agenda para fechar imediatamente a lista suspensa ao clicar no paciente selecionado (incluindo botão de limpar para trocar paciente).
+  - **Datas em Fuso Local:** Eliminado o deslocamento de datas UTC (`toISOString`) nas visões **Semanal**, **Mensal**, criação de agendamento, **Bloquear** e **Relatórios** via `toLocalDateStr`.
+  - **KPIs & Bloqueios:** KPIs diários agora calculam antes do filtro de status (evitando zerar outros cards ao clicar em um status); bloqueio de um único médico não trava mais todos os horários na visão geral (`Todos`).
+  - **Médicos Ativos, Salas, Unidade & Tempos Reais:** Filtrados usuários inativos da lista de médicos, preservada a unidade original ao editar agendamento, adicionadas salas extras dinâmicas na visão **Salas**, e gravados horários reais (`checkInTime`, `serviceStartTime`, `finishedTime`) para cálculo real do relatório **Pontualidade / Tempo de Espera**.
+
 ## [v5.0.97] - 09 de Dezembro, 2026
 ### Nex-Ai CLINIC (.STOCK — Aba Entradas & .FINANCE) — Correção de Duplicidade no Contas a Pagar/Estoque e Boleto por Parcela
 - **Integridade do Vínculo Estoque ↔ Contas a Pagar (`financialService.js`, `mockFirebase.js`, `useStockLogic.jsx`):**

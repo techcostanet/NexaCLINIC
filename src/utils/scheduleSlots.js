@@ -2,6 +2,25 @@
  * Utilitários de cálculo e geração dinâmica de slots de atendimento baseados na grade médica.
  */
 
+export const AVAILABLE_ROOMS = [
+  'Consultório 1',
+  'Consultório 2',
+  'Consultório 3',
+  'Consultório 4',
+  'Consultório 5',
+  'Consultório 6',
+  'Consultório DP'
+];
+
+export function toLocalDateStr(dateInput = new Date()) {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (isNaN(d.getTime())) return '';
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export const WEEKDAY_NAMES = [
   'Domingo',
   'Segunda',

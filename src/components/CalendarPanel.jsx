@@ -4,7 +4,7 @@ import {
   ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, MessageSquare, Check, X,
   Search, RefreshCw, Phone, Edit2, Trash2, ArrowRight, UserCheck, ShieldAlert, Sparkles,
   Send, Users, Eye, Filter, Zap, Cake, HelpCircle, Lock, Award, Sliders, ExternalLink,
-  Tv, Radio, Volume2, Copy
+  Tv, Radio, Volume2, Copy, XCircle, Ban, Play
 } from 'lucide-react';
 import { dbService } from '../firebase';
 import { isBrazilianHoliday, getBrazilianHolidays } from '../utils/brazilHolidays';
@@ -16,6 +16,8 @@ import QRCode from 'qrcode';
 import { formatDoctorDisplayName, sortDoctorsByName } from '../utils/doctorFormatters';
 import { getDoctorColor } from '../utils/doctorColors';
 import { 
+  AVAILABLE_ROOMS,
+  toLocalDateStr,
   generateDoctorTimeSlots, 
   isDoctorAttendingOnDate, 
   getDoctorDayShiftSummary, 
@@ -62,6 +64,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
   const [tvQrDataUrl, setTvQrDataUrl] = useState('');
   const [editingApt, setEditingApt] = useState(null);
   const [patientSearchInModal, setPatientSearchInModal] = useState('');
+  const [showPatientDropdown, setShowPatientDropdown] = useState(false);
   
   const [aptForm, setAptForm] = useState({
     patientId: '',
@@ -70,7 +73,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
     patientCpf: '',
     patientBirthDate: '',
     doctorId: '',
-    date: new Date().toISOString().substring(0, 10),
+    date: toLocalDateStr(new Date()),
     time: '09:00',
     endTime: '09:30',
     type: 'Primeira Consulta',
@@ -86,15 +89,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
     '15:00', '15:30', '16:00', '16:30', '17:00', '17:30', '18:00'
   ];
 
-  const availableRooms = [
-    'Consultório 1',
-    'Consultório 2',
-    'Consultório 3',
-    'Consultório 4',
-    'Consultório 5',
-    'Consultório 6',
-    'Consultório DP'
-  ];
+  const availableRooms = AVAILABLE_ROOMS;
 
   // Helper to calculate age from birthDate (YYYY-MM-DD)
   const calculateAge = (birthDateStr) => {
@@ -188,8 +183,10 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
         setCalledApts(callMap);
       }
 
-      // Filter clinical professionals / doctors (exclude admin@clinica.com)
+      // Filter active clinical professionals / doctors (exclude admin@clinica.com and inactive users)
+      const isUserActive = (u) => u.status !== 'inactive' && u.status !== 'Inativo';
       const docList = (userList || []).filter(u => {
+        if (!isUserActive(u)) return false;
         const email = (u.email || '').toLowerCase().trim();
         if (email === 'admin@clinica.com') return false;
         return (
@@ -199,7 +196,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
           (u.allowedSectors && (u.allowedSectors.includes('medica') || u.allowedSectors.includes('consultorio') || u.allowedSectors.includes('psicologia')))
         );
       });
-      const fallbackDocs = (userList || []).filter(u => (u.email || '').toLowerCase().trim() !== 'admin@clinica.com');
+      const fallbackDocs = (userList || []).filter(u => isUserActive(u) && (u.email || '').toLowerCase().trim() !== 'admin@clinica.com');
       const finalDocs = sortDoctorsByName(docList.length > 0 ? docList : fallbackDocs);
       setDoctors(finalDocs);
     } catch (err) {
@@ -248,7 +245,8 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
   const handleOpenAddModal = (initialSlot = null) => {
     setEditingApt(null);
     setPatientSearchInModal('');
-    const todayStr = currentDate.toISOString().substring(0, 10);
+    setShowPatientDropdown(false);
+    const todayStr = toLocalDateStr(currentDate);
     const initialDocId = initialSlot?.doctorId || (selectedDoctorId !== 'all' ? selectedDoctorId : doctors[0]?.uid || '');
     const duration = getDoctorDuration(initialDocId);
     const initialTime = initialSlot?.time || '09:00';
@@ -276,6 +274,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
   const handleOpenEditModal = (apt) => {
     setEditingApt(apt);
     setPatientSearchInModal(apt.patientName || '');
+    setShowPatientDropdown(false);
     const duration = getDoctorDuration(apt.doctorId);
 
     setAptForm({
@@ -406,8 +405,8 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
     }
 
     const finalIsEncaixe = Boolean(aptForm.isEncaixe || conflictingAppointments.length > 0);
-    const targetUnitId = activeUnitId === 'all' ? 'betim' : activeUnitId;
-    const targetUnit = targetUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim';
+    const targetUnitId = editingApt?.unitId || (activeUnitId === 'all' ? 'betim' : activeUnitId);
+    const targetUnit = editingApt?.unit || (targetUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim');
 
     const appointmentPayload = {
       patientId: aptForm.patientId || 'avulso',
@@ -455,9 +454,26 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
 
   // Quick Status Update
   const handleUpdateStatus = async (aptId, newStatus) => {
-    setAppointments(prev => prev.map(a => a.id === aptId ? { ...a, status: newStatus } : a));
+    const now = new Date();
+    const nowHHmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const nowIso = now.toISOString();
+
+    const extraTimestamps = {};
+    if (newStatus === 'Aguardando') {
+      extraTimestamps.checkInTime = nowHHmm;
+      extraTimestamps.arrivedAt = nowIso;
+    } else if (newStatus === 'Em Consulta') {
+      extraTimestamps.serviceStartTime = nowHHmm;
+      extraTimestamps.startedAt = nowIso;
+    } else if (newStatus === 'Finalizado') {
+      extraTimestamps.finishedTime = nowHHmm;
+      extraTimestamps.finishedAt = nowIso;
+    }
+
+    const updatePayload = { status: newStatus, ...extraTimestamps };
+    setAppointments(prev => prev.map(a => a.id === aptId ? { ...a, ...updatePayload } : a));
     try {
-      await dbService.updateAppointment(aptId, { status: newStatus });
+      await dbService.updateAppointment(aptId, updatePayload);
       if (newStatus === 'Aguardando') {
         showAlert('Paciente registrado na Recepção!', 'success');
       } else if (newStatus === 'Em Consulta') {
@@ -593,10 +609,16 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
            doctorSchedules.find(s => s.doctorId === selectedDoctorId) || null;
   }, [currentDoctorSchedules, doctorSchedules, selectedDoctorId]);
 
+  const getResolvedDoctorColor = (docId, docName) => {
+    const sched = currentDoctorSchedules.find(s => s.doctorId === docId) ||
+                  doctorSchedules.find(s => s.doctorId === docId);
+    return getDoctorColor(docId || docName, sched?.colorId || null);
+  };
+
   const selectedDocColor = useMemo(() => {
     if (!selectedDoctorObj) return getDoctorColor('clinica');
-    return getDoctorColor(selectedDoctorObj.uid || selectedDoctorObj.name);
-  }, [selectedDoctorObj]);
+    return getDoctorColor(selectedDoctorObj.uid || selectedDoctorObj.name, selectedDoctorSched?.colorId || null);
+  }, [selectedDoctorObj, selectedDoctorSched]);
 
   const isDoctorWorkingToday = useMemo(() => {
     if (!selectedDoctorSched) return false;
@@ -681,20 +703,29 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
     });
   }, [currentAppointments, selectedDoctorId, selectedRoom, selectedStatusFilter]);
 
-  // Current Day KPIs
+  // Current Day KPIs (computed before status filter so clicking a KPI filter never zeros sibling KPIs)
+  const dayAppointmentsAllStatus = useMemo(() => {
+    return currentAppointments.filter(apt => {
+      if (apt.date !== formattedCurrentDate) return false;
+      if (selectedDoctorId !== 'all' && apt.doctorId !== selectedDoctorId) return false;
+      if (selectedRoom !== 'all' && (apt.room || 'Nenhum') !== selectedRoom) return false;
+      return true;
+    });
+  }, [currentAppointments, formattedCurrentDate, selectedDoctorId, selectedRoom]);
+
   const dayAppointments = useMemo(() => {
     return filteredAppointments.filter(apt => apt.date === formattedCurrentDate);
   }, [filteredAppointments, formattedCurrentDate]);
 
   const kpis = useMemo(() => {
-    const total = dayAppointments.length;
-    const waiting = dayAppointments.filter(a => a.status === 'Aguardando').length;
-    const inProgress = dayAppointments.filter(a => a.status === 'Em Consulta').length;
-    const finished = dayAppointments.filter(a => a.status === 'Finalizado').length;
-    const confirmed = dayAppointments.filter(a => a.status === 'Confirmado').length;
-    const encaixes = dayAppointments.filter(a => a.isEncaixe).length;
+    const total = dayAppointmentsAllStatus.length;
+    const waiting = dayAppointmentsAllStatus.filter(a => a.status === 'Aguardando').length;
+    const inProgress = dayAppointmentsAllStatus.filter(a => a.status === 'Em Consulta').length;
+    const finished = dayAppointmentsAllStatus.filter(a => a.status === 'Finalizado').length;
+    const confirmed = dayAppointmentsAllStatus.filter(a => a.status === 'Confirmado').length;
+    const encaixes = dayAppointmentsAllStatus.filter(a => a.isEncaixe).length;
     return { total, waiting, inProgress, finished, confirmed, encaixes };
-  }, [dayAppointments]);
+  }, [dayAppointmentsAllStatus]);
 
   // Dynamic Time Slots for Day View
   const dynamicTimeSlots = useMemo(() => {
@@ -738,6 +769,213 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
   // =========================================================================
   // VIEW RENDERERS
   // =========================================================================
+
+  const renderStatusIcon = (status, small = false) => {
+    const s = status || 'Agendado';
+    const iconSize = small ? 13 : 15;
+    let IconComp = CalendarIcon;
+    let iconColor = '#475569';
+
+    if (s === 'Confirmado') {
+      IconComp = CheckCircle2;
+      iconColor = '#0284c7';
+    } else if (s === 'Aguardando') {
+      IconComp = Clock;
+      iconColor = '#d97706';
+    } else if (s === 'Em Consulta') {
+      IconComp = HeartPulse;
+      iconColor = '#7c3aed';
+    } else if (s === 'Finalizado') {
+      IconComp = UserCheck;
+      iconColor = '#16a34a';
+    } else if (s === 'Faltou') {
+      IconComp = XCircle;
+      iconColor = '#dc2626';
+    } else if (s === 'Cancelado') {
+      IconComp = Ban;
+      iconColor = '#64748b';
+    }
+
+    return (
+      <span
+        title={`Status: ${s}`}
+        aria-label={s}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: small ? '22px' : '28px',
+          height: small ? '22px' : '28px',
+          borderRadius: small ? '6px' : '8px',
+          backgroundColor: '#f8fafc',
+          border: '1px solid #e2e8f0',
+          flexShrink: 0
+        }}
+      >
+        <IconComp size={iconSize} color={iconColor} />
+      </span>
+    );
+  };
+
+  const renderAppointmentActions = (apt, { compact = false, showJumpDay = false, includeWhatsApp = false } = {}) => {
+    const isTerminal = apt.status === 'Finalizado' || apt.status === 'Cancelado' || apt.status === 'Faltou';
+    const baseBtnStyle = compact
+      ? {
+          padding: '0.24rem',
+          borderRadius: '5px',
+          border: 'none',
+          color: '#ffffff',
+          cursor: 'pointer',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center'
+        }
+      : styles.statusBtn;
+
+    return (
+      <div
+        onClick={e => e.stopPropagation()}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: compact ? 'flex-start' : 'center',
+          gap: compact ? '0.22rem' : '0.3rem',
+          flexWrap: 'wrap'
+        }}
+      >
+        {showJumpDay && (
+          <button
+            type="button"
+            onClick={() => handleJumpToAppointmentDate(apt.date)}
+            style={styles.jumpDateBtn}
+            title="Ir para esta data na grade do dia"
+          >
+            <ExternalLink size={12} /> {!compact && <span>Ver</span>}
+          </button>
+        )}
+
+        {!isTerminal && (
+          <>
+            <button
+              type="button"
+              onClick={() => handleCallPatient(apt)}
+              style={{
+                ...baseBtnStyle,
+                backgroundColor: calledApts[apt.id] ? '#7c3aed' : '#0284c7',
+                boxShadow: calledApts[apt.id] ? '0 0 6px rgba(124, 58, 237, 0.35)' : 'none'
+              }}
+              title={calledApts[apt.id] ? `Rechamar na TV (${calledApts[apt.id]}x chamado)` : 'Chamar na TV'}
+            >
+              <Radio size={12} />
+              {!compact && <span>{calledApts[apt.id] ? `Rechamar (${calledApts[apt.id]})` : 'Chamar'}</span>}
+            </button>
+
+            {apt.status === 'Agendado' && (
+              <button
+                type="button"
+                onClick={() => handleUpdateStatus(apt.id, 'Confirmado')}
+                style={{ ...baseBtnStyle, backgroundColor: '#0284c7' }}
+                title="Confirmar"
+              >
+                <Check size={12} />
+                {!compact && <span>Confirmar</span>}
+              </button>
+            )}
+
+            {(apt.status === 'Agendado' || apt.status === 'Confirmado') && (
+              <button
+                type="button"
+                onClick={() => handleUpdateStatus(apt.id, 'Aguardando')}
+                style={{ ...baseBtnStyle, backgroundColor: '#d97706' }}
+                title="Chegou"
+              >
+                <UserCheck size={12} />
+                {!compact && <span>Chegou</span>}
+              </button>
+            )}
+
+            {apt.status === 'Aguardando' && (
+              <button
+                type="button"
+                onClick={() => handleUpdateStatus(apt.id, 'Em Consulta')}
+                style={{ ...baseBtnStyle, backgroundColor: '#7c3aed' }}
+                title="Iniciar"
+              >
+                <Play size={12} />
+                {!compact && <span>Iniciar</span>}
+              </button>
+            )}
+
+            {apt.status === 'Em Consulta' && (
+              <button
+                type="button"
+                onClick={() => handleUpdateStatus(apt.id, 'Finalizado')}
+                style={{ ...baseBtnStyle, backgroundColor: '#16a34a' }}
+                title="Finalizar"
+              >
+                <CheckCircle2 size={12} />
+                {!compact && <span>Finalizar</span>}
+              </button>
+            )}
+
+            {(apt.status === 'Agendado' || apt.status === 'Confirmado' || apt.status === 'Aguardando') && (
+              <button
+                type="button"
+                onClick={() => handleUpdateStatus(apt.id, 'Faltou')}
+                style={{ ...baseBtnStyle, backgroundColor: '#dc2626' }}
+                title="Faltou"
+              >
+                <XCircle size={12} />
+                {!compact && <span>Faltou</span>}
+              </button>
+            )}
+          </>
+        )}
+
+        {(apt.status === 'Faltou' || apt.status === 'Cancelado') && (
+          <button
+            type="button"
+            onClick={() => handleUpdateStatus(apt.id, 'Confirmado')}
+            style={{ ...baseBtnStyle, backgroundColor: '#0284c7' }}
+            title="Reagendar"
+          >
+            <RefreshCw size={12} />
+            {!compact && <span>Reagendar</span>}
+          </button>
+        )}
+
+        {includeWhatsApp && (
+          <button
+            type="button"
+            onClick={() => handleSendWhatsApp(apt)}
+            style={compact ? { ...styles.iconBtn, padding: '0.24rem', backgroundColor: '#dcfce7', borderColor: '#86efac' } : styles.waActionBtn}
+            title="WhatsApp"
+          >
+            <Send size={12} color="#166534" />
+            {!compact && <span>WhatsApp</span>}
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => handleOpenEditModal(apt)}
+          style={compact ? { ...styles.iconBtn, padding: '0.24rem' } : styles.iconBtn}
+          title="Editar"
+        >
+          <Edit2 size={12} color="#0891b2" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleDeleteAppointment(apt)}
+          style={compact ? { ...styles.iconBtn, padding: '0.24rem', backgroundColor: '#fee2e2', borderColor: '#fca5a5' } : { ...styles.iconBtn, backgroundColor: '#fee2e2' }}
+          title="Excluir"
+        >
+          <Trash2 size={12} color="#dc2626" />
+        </button>
+      </div>
+    );
+  };
 
   // 0. Global Search Results View (Displays when search term is active)
   const renderGlobalSearchView = () => {
@@ -790,9 +1028,10 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                   const dateFormatted = apt.date ? apt.date.split('-').reverse().join('/') : '-';
                   const dateObj = apt.date ? new Date(apt.date + 'T12:00:00') : null;
                   const weekdayStr = dateObj ? dateObj.toLocaleDateString('pt-BR', { weekday: 'short' }) : '';
+                  const aptDocColor = getResolvedDoctorColor(apt.doctorId, apt.doctorName);
 
                   return (
-                    <tr key={apt.id} style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: apt.isEncaixe ? '#fffbeb' : '#ffffff' }}>
+                    <tr key={apt.id} style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: apt.isEncaixe ? '#fffbeb' : '#ffffff', borderLeft: `4px solid ${aptDocColor.primary}` }}>
                       {/* Data */}
                       <td style={{ padding: '0.65rem 0.85rem' }}>
                         <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -830,8 +1069,19 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
 
                       {/* Médico & Sala */}
                       <td style={{ padding: '0.65rem 0.85rem' }}>
-                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                          <span style={{ fontWeight: '700', fontSize: '0.82rem', color: '#334155' }}>{apt.doctorName}</span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                          <span style={{
+                            fontWeight: '700',
+                            fontSize: '0.8rem',
+                            color: aptDocColor.text,
+                            backgroundColor: aptDocColor.badgeBg,
+                            padding: '0.12rem 0.45rem',
+                            borderRadius: '4px',
+                            display: 'inline-block',
+                            width: 'fit-content'
+                          }}>
+                            {apt.doctorName}
+                          </span>
                           <span style={{ fontSize: '0.72rem', color: '#64748b' }}>{apt.room}</span>
                         </div>
                       </td>
@@ -855,49 +1105,14 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                         </div>
                       </td>
 
-                      {/* Status */}
-                      <td style={{ padding: '0.65rem 0.85rem' }}>
-                        <span style={{
-                          padding: '0.2rem 0.5rem',
-                          borderRadius: '9999px',
-                          fontSize: '0.72rem',
-                          fontWeight: '700',
-                          display: 'inline-block',
-                          backgroundColor: 
-                            apt.status === 'Aguardando' ? '#fef3c7' :
-                            apt.status === 'Em Consulta' ? '#ede9fe' :
-                            apt.status === 'Finalizado' ? '#dcfce7' :
-                            apt.status === 'Faltou' ? '#fee2e2' :
-                            apt.status === 'Cancelado' ? '#f1f5f9' : '#e0f2fe',
-                          color: 
-                            apt.status === 'Aguardando' ? '#b45309' :
-                            apt.status === 'Em Consulta' ? '#6d28d9' :
-                            apt.status === 'Finalizado' ? '#166534' :
-                            apt.status === 'Faltou' ? '#dc2626' :
-                            apt.status === 'Cancelado' ? '#475569' : '#0369a1'
-                        }}>
-                          {apt.status}
-                        </span>
+                      {/* Status (apenas ícone) */}
+                      <td style={{ padding: '0.65rem 0.85rem', textAlign: 'center' }}>
+                        {renderStatusIcon(apt.status)}
                       </td>
 
                       {/* Ações */}
                       <td style={{ padding: '0.65rem 0.85rem', textAlign: 'center' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
-                          <button 
-                            type="button" 
-                            onClick={() => handleJumpToAppointmentDate(apt.date)}
-                            style={styles.jumpDateBtn}
-                            title="Ir para esta data na grade do dia"
-                          >
-                            <ExternalLink size={12} /> Ver Dia
-                          </button>
-                          <button onClick={() => handleOpenEditModal(apt)} style={styles.iconBtn} title="Editar">
-                            <Edit2 size={13} color="#0891b2" />
-                          </button>
-                          <button onClick={() => handleDeleteAppointment(apt)} style={{ ...styles.iconBtn, backgroundColor: '#fee2e2' }} title="Excluir">
-                            <Trash2 size={13} color="#dc2626" />
-                          </button>
-                        </div>
+                        {renderAppointmentActions(apt, { compact: true, showJumpDay: true, includeWhatsApp: false })}
                       </td>
                     </tr>
                   );
@@ -1045,8 +1260,8 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                 <th style={styles.th}>Paciente</th>
                 <th style={styles.th}>Médico</th>
                 <th style={styles.th}>WhatsApp</th>
-                <th style={styles.th}>Status</th>
-                <th style={{ ...styles.th, width: '170px', textAlign: 'center' }}>Ações</th>
+                <th style={{ ...styles.th, width: '64px', textAlign: 'center' }}>Status</th>
+                <th style={{ ...styles.th, width: '210px', textAlign: 'center' }}>Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -1054,6 +1269,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                 const aptsAtThisTime = dayAppointments.filter(a => a.time === time);
                 
                 const isSlotBlocked = currentDayBlocks.some(b => {
+                  if (selectedDoctorId === 'all' && b.doctorId !== 'all') return false;
                   if (b.period === 'Dia Inteiro') return true;
                   if (b.period === 'Manhã') return time < '12:00';
                   if (b.period === 'Tarde') return time >= '12:00';
@@ -1151,7 +1367,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                     {aptsAtThisTime.map((apt, idx) => {
                       const patAge = apt.patientBirthDate ? calculateAge(apt.patientBirthDate) : null;
                       const isMultiple = aptsAtThisTime.length > 1;
-                      const aptDocColor = getDoctorColor(apt.doctorId || apt.doctorName);
+                      const aptDocColor = getResolvedDoctorColor(apt.doctorId, apt.doctorName);
 
                       return (
                         <tr 
@@ -1275,91 +1491,14 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                           </div>
                         </td>
 
-                        {/* Status */}
-                        <td style={{ padding: '0.6rem 0.75rem' }}>
-                          <span style={{
-                            padding: '0.25rem 0.6rem',
-                            borderRadius: '9999px',
-                            fontSize: '0.75rem',
-                            fontWeight: '700',
-                            display: 'inline-block',
-                            backgroundColor: 
-                              apt.status === 'Aguardando' ? '#fef3c7' :
-                              apt.status === 'Em Consulta' ? '#ede9fe' :
-                              apt.status === 'Finalizado' ? '#dcfce7' :
-                              apt.status === 'Faltou' ? '#fee2e2' :
-                              apt.status === 'Cancelado' ? '#f1f5f9' : '#e0f2fe',
-                            color: 
-                              apt.status === 'Aguardando' ? '#b45309' :
-                              apt.status === 'Em Consulta' ? '#6d28d9' :
-                              apt.status === 'Finalizado' ? '#166534' :
-                              apt.status === 'Faltou' ? '#dc2626' :
-                              apt.status === 'Cancelado' ? '#475569' : '#0369a1'
-                          }}>
-                            {apt.status}
-                          </span>
+                        {/* Status (apenas ícone) */}
+                        <td style={{ padding: '0.6rem 0.75rem', textAlign: 'center' }}>
+                          {renderStatusIcon(apt.status)}
                         </td>
 
                         {/* Actions */}
                         <td style={{ padding: '0.6rem 0.75rem', textAlign: 'center' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.3rem', flexWrap: 'wrap' }}>
-                            {apt.status !== 'Finalizado' && apt.status !== 'Cancelado' && apt.status !== 'Faltou' && (
-                              <>
-                                {/* Botão de Chamada na Smart TV */}
-                                <button 
-                                  onClick={() => handleCallPatient(apt)} 
-                                  style={{ 
-                                    ...styles.statusBtn, 
-                                    backgroundColor: calledApts[apt.id] ? '#7c3aed' : '#0284c7',
-                                    boxShadow: calledApts[apt.id] ? '0 0 8px rgba(124, 58, 237, 0.4)' : 'none'
-                                  }}
-                                  title={calledApts[apt.id] ? `Rechamar na TV (${calledApts[apt.id]}x chamado)` : 'Chamar na TV'}
-                                >
-                                  <Radio size={12} />
-                                  <span>{calledApts[apt.id] ? `Rechamar (${calledApts[apt.id]})` : 'Chamar'}</span>
-                                </button>
-
-                                {apt.status === 'Agendado' && (
-                                  <button onClick={() => handleUpdateStatus(apt.id, 'Confirmado')} style={{ ...styles.statusBtn, backgroundColor: '#0284c7' }}>
-                                    Confirmar
-                                  </button>
-                                )}
-                                {(apt.status === 'Agendado' || apt.status === 'Confirmado') && (
-                                  <button onClick={() => handleUpdateStatus(apt.id, 'Aguardando')} style={{ ...styles.statusBtn, backgroundColor: '#d97706' }} title="Chegou">
-                                    <UserCheck size={12} /> Chegou
-                                  </button>
-                                )}
-                                {apt.status === 'Aguardando' && (
-                                  <button onClick={() => handleUpdateStatus(apt.id, 'Em Consulta')} style={{ ...styles.statusBtn, backgroundColor: '#7c3aed' }}>
-                                    Iniciar
-                                  </button>
-                                )}
-                                {apt.status === 'Em Consulta' && (
-                                  <button onClick={() => handleUpdateStatus(apt.id, 'Finalizado')} style={{ ...styles.statusBtn, backgroundColor: '#16a34a' }}>
-                                    Finalizar
-                                  </button>
-                                )}
-                                {(apt.status === 'Agendado' || apt.status === 'Confirmado' || apt.status === 'Aguardando') && (
-                                  <button onClick={() => handleUpdateStatus(apt.id, 'Faltou')} style={{ ...styles.statusBtn, backgroundColor: '#dc2626' }} title="Registrar Falta (No-Show)">
-                                    Faltou
-                                  </button>
-                                )}
-                              </>
-                            )}
-
-                            {apt.status === 'Faltou' && (
-                              <button onClick={() => handleUpdateStatus(apt.id, 'Confirmado')} style={{ ...styles.statusBtn, backgroundColor: '#0284c7' }} title="Reagendar">
-                                Reagendar
-                              </button>
-                            )}
-                            
-                            <button onClick={() => handleOpenEditModal(apt)} style={styles.iconBtn} title="Editar">
-                              <Edit2 size={13} color="#0891b2" />
-                            </button>
-                            <button onClick={() => handleDeleteAppointment(apt)} style={{ ...styles.iconBtn, backgroundColor: '#fee2e2' }} title="Excluir">
-                              <Trash2 size={13} color="#dc2626" />
-                            </button>
-                          </div>
+                          {renderAppointmentActions(apt, { compact: false, includeWhatsApp: false })}
                         </td>
                       </tr>
                     );
@@ -1376,9 +1515,16 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
 
   // 2. Multi-Room Grid View
   const renderRoomsView = () => {
+    const extraRooms = Array.from(new Set(
+      dayAppointments
+        .map(a => a.room || 'Consultório 1')
+        .filter(r => !availableRooms.includes(r))
+    ));
+    const displayRooms = [...availableRooms, ...extraRooms];
+
     return (
       <div style={styles.roomsContainer}>
-        {availableRooms.map(roomName => {
+        {displayRooms.map(roomName => {
           const roomApts = dayAppointments.filter(a => (a.room || 'Consultório 1') === roomName).sort((a,b) => a.time.localeCompare(b.time));
           return (
             <div key={roomName} style={styles.roomCard}>
@@ -1403,48 +1549,42 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                   </div>
                 ) : (
                   roomApts.map(apt => {
-                    const docColor = getDoctorColor(apt.doctorId || apt.doctorName);
+                    const docColor = getResolvedDoctorColor(apt.doctorId, apt.doctorName);
                     return (
                       <div 
                         key={apt.id} 
                         style={{ 
                           ...styles.roomAptItem, 
-                          borderLeft: apt.isEncaixe ? '3px solid #f97316' : `3px solid ${docColor.primary}`,
-                          backgroundColor: apt.isEncaixe ? '#fffbeb' : '#ffffff' 
+                          borderLeft: `4px solid ${docColor.primary}`,
+                          backgroundColor: apt.isEncaixe ? '#fffbeb' : docColor.bg
                         }}
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                             <strong style={{ color: '#0891b2', fontSize: '0.85rem' }}>{apt.time}{apt.endTime ? ` - ${apt.endTime}` : ''}</strong>
                             {apt.isEncaixe && <span style={styles.encaixeBadgeSmall}>⚡ Encaixe</span>}
                           </div>
-                          <span style={{ fontSize: '0.7rem', fontWeight: '700', color: '#64748b' }}>{apt.status}</span>
+                          {renderStatusIcon(apt.status, true)}
                         </div>
                         <span style={{ fontWeight: '700', fontSize: '0.85rem', color: '#1e293b' }}>{apt.patientName}</span>
-                        <span style={{ fontSize: '0.75rem', color: docColor.text, fontWeight: '700' }}>Médico: {apt.doctorName}</span>
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.3rem', marginTop: '0.3rem', flexWrap: 'wrap' }}>
-                        <button 
-                          onClick={() => handleCallPatient(apt)} 
-                          style={{
-                            ...styles.waActionBtn,
-                            backgroundColor: calledApts[apt.id] ? '#7c3aed' : '#0284c7',
-                            color: '#ffffff'
-                          }}
-                          title="Chamar na TV"
-                        >
-                          <Radio size={11} /> {calledApts[apt.id] ? `Rechamar (${calledApts[apt.id]})` : 'Chamar'}
-                        </button>
-                        <button onClick={() => handleSendWhatsApp(apt)} style={styles.waActionBtn}>
-                          <Send size={11} /> WhatsApp
-                        </button>
-                        <button onClick={() => handleOpenEditModal(apt)} style={styles.iconBtn}>
-                          <Edit2 size={12} color="#0891b2" />
-                        </button>
+                        <span style={{
+                          fontSize: '0.74rem',
+                          color: docColor.text,
+                          backgroundColor: docColor.badgeBg,
+                          padding: '0.1rem 0.4rem',
+                          borderRadius: '4px',
+                          fontWeight: '700',
+                          width: 'fit-content'
+                        }}>
+                          {apt.doctorName}
+                        </span>
+                        <div style={{ marginTop: '0.35rem', paddingTop: '0.35rem', borderTop: '1px dashed rgba(148,163,184,0.35)' }}>
+                          {renderAppointmentActions(apt, { compact: true, includeWhatsApp: true })}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
-              )}
+                    );
+                  })
+                )}
               </div>
             </div>
           );
@@ -1469,7 +1609,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
     return (
       <div style={styles.weekContainer}>
         {weekDays.map(dayObj => {
-          const formatted = dayObj.toISOString().substring(0, 10);
+          const formatted = toLocalDateStr(dayObj);
           const dayApts = filteredAppointments.filter(a => a.date === formatted).sort((a,b) => a.time.localeCompare(b.time));
           const isToday = new Date().toDateString() === dayObj.toDateString();
           const dayHoliday = isBrazilianHoliday(formatted);
@@ -1499,25 +1639,39 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                     </button>
                   </div>
                 ) : (
-                  dayApts.map(apt => (
-                    <div 
-                      key={apt.id} 
-                      onClick={() => handleOpenEditModal(apt)}
-                      style={{ 
-                        ...styles.weekAptCard, 
-                        ...(apt.isEncaixe ? { borderLeft: '3px solid #f97316', backgroundColor: '#fffbeb' } : {}) 
-                      }} 
-                      title="Editar"
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: '800', color: '#0891b2' }}>{apt.time}</span>
-                        {apt.isEncaixe && <span style={styles.encaixeBadgeSmall}>⚡ Encaixe</span>}
-                        <span style={{ fontSize: '0.65rem', fontWeight: '700', color: '#64748b' }}>{apt.room}</span>
+                  dayApts.map(apt => {
+                    const docColor = getResolvedDoctorColor(apt.doctorId, apt.doctorName);
+                    return (
+                      <div 
+                        key={apt.id} 
+                        onClick={() => handleOpenEditModal(apt)}
+                        style={{ 
+                          ...styles.weekAptCard, 
+                          borderLeft: `4px solid ${docColor.primary}`,
+                          backgroundColor: apt.isEncaixe ? '#fffbeb' : docColor.bg
+                        }} 
+                        title="Clique para editar ou use os atalhos abaixo"
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.25rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                            <span style={{ fontSize: '0.75rem', fontWeight: '800', color: '#0891b2' }}>{apt.time}</span>
+                            {apt.isEncaixe && <span style={styles.encaixeBadgeSmall}>⚡</span>}
+                          </div>
+                          {renderStatusIcon(apt.status, true)}
+                        </div>
+                        <div style={{ fontSize: '0.8rem', fontWeight: '700', color: '#0f172a', margin: '0.12rem 0' }}>{apt.patientName}</div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.68rem', color: docColor.text, backgroundColor: docColor.badgeBg, padding: '0.06rem 0.35rem', borderRadius: '4px', fontWeight: '700' }}>
+                            {apt.doctorName}
+                          </span>
+                          <span style={{ fontSize: '0.64rem', fontWeight: '600', color: '#64748b' }}>{apt.room}</span>
+                        </div>
+                        <div style={{ marginTop: '0.35rem', paddingTop: '0.3rem', borderTop: '1px dashed rgba(148,163,184,0.35)' }}>
+                          {renderAppointmentActions(apt, { compact: true, includeWhatsApp: true })}
+                        </div>
                       </div>
-                      <div style={{ fontSize: '0.8rem', fontWeight: '700', color: '#0f172a', margin: '0.1rem 0' }}>{apt.patientName}</div>
-                      <div style={{ fontSize: '0.7rem', color: getDoctorColor(apt.doctorId || apt.doctorName).text, fontWeight: '700' }}>{apt.doctorName}</div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -1547,11 +1701,14 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
         {cells.map((cell, idx) => {
           if (!cell) return <div key={`empty-${idx}`} style={styles.monthCellEmpty}></div>;
 
-          const formatted = cell.toISOString().substring(0, 10);
+          const formatted = toLocalDateStr(cell);
           const dayApts = filteredAppointments.filter(a => a.date === formatted);
           const encaixesCount = dayApts.filter(a => a.isEncaixe).length;
           const isToday = new Date().toDateString() === cell.toDateString();
           const dayHoliday = isBrazilianHoliday(formatted);
+          const dayDocs = Array.from(new Map(
+            dayApts.map(a => [a.doctorId || a.doctorName, { id: a.doctorId, name: a.doctorName }])
+          ).values());
 
           return (
             <div 
@@ -1570,11 +1727,23 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                 <span style={{ fontSize: '0.85rem', fontWeight: '800', color: isToday ? '#0891b2' : '#334155' }}>
                   {cell.getDate()}
                 </span>
-                {dayHoliday.isHoliday && (
-                  <span style={styles.holidayBadgeMicro} title={dayHoliday.name}>
-                    🇧🇷
-                  </span>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '3px' }}>
+                  {dayDocs.slice(0, 4).map((doc, dIdx) => {
+                    const dc = getResolvedDoctorColor(doc.id, doc.name);
+                    return (
+                      <span
+                        key={doc.id || dIdx}
+                        title={doc.name}
+                        style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: dc.primary, display: 'inline-block' }}
+                      />
+                    );
+                  })}
+                  {dayHoliday.isHoliday && (
+                    <span style={styles.holidayBadgeMicro} title={dayHoliday.name}>
+                      🇧🇷
+                    </span>
+                  )}
+                </div>
               </div>
 
               {dayHoliday.isHoliday && (
@@ -1856,32 +2025,35 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                 </div>
                 <div style={styles.legendPopoverGrid}>
                   <div style={styles.legendItem}>
-                    <span style={{ ...styles.legendDot, backgroundColor: '#0284c7' }} />
+                    {renderStatusIcon('Agendado', true)}
                     <span>Agendado</span>
                   </div>
                   <div style={styles.legendItem}>
-                    <span style={{ ...styles.legendDot, backgroundColor: '#16a34a' }} />
+                    {renderStatusIcon('Confirmado', true)}
                     <span>Confirmado</span>
                   </div>
                   <div style={styles.legendItem}>
-                    <span style={{ ...styles.legendDot, backgroundColor: '#d97706' }} />
+                    {renderStatusIcon('Aguardando', true)}
                     <span>Aguardando</span>
                   </div>
                   <div style={styles.legendItem}>
-                    <span style={{ ...styles.legendDot, backgroundColor: '#7c3aed' }} />
+                    {renderStatusIcon('Em Consulta', true)}
                     <span>Em Consulta</span>
                   </div>
-                  <div style={{ ...styles.legendItem, backgroundColor: '#ffedd5', padding: '0.15rem 0.4rem', borderRadius: '4px' }}>
-                    <span style={{ ...styles.legendDot, backgroundColor: '#ea580c' }} />
-                    <span style={{ fontWeight: '800', color: '#c2410c' }}>⚡ Encaixe</span>
+                  <div style={styles.legendItem}>
+                    {renderStatusIcon('Finalizado', true)}
+                    <span>Finalizado</span>
                   </div>
                   <div style={styles.legendItem}>
-                    <span style={{ ...styles.legendDot, backgroundColor: '#dc2626' }} />
+                    {renderStatusIcon('Faltou', true)}
                     <span>Faltou</span>
                   </div>
                   <div style={styles.legendItem}>
-                    <span style={{ ...styles.legendDot, backgroundColor: '#64748b' }} />
+                    {renderStatusIcon('Cancelado', true)}
                     <span>Cancelado</span>
+                  </div>
+                  <div style={{ ...styles.legendItem, backgroundColor: '#ffedd5', padding: '0.15rem 0.4rem', borderRadius: '4px' }}>
+                    <span style={{ fontWeight: '800', color: '#c2410c' }}>⚡ Encaixe</span>
                   </div>
                 </div>
               </div>
@@ -2106,26 +2278,71 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
               {/* Paciente Autocomplete / Nome */}
               <div style={{ position: 'relative' }}>
                 <label style={styles.inputLabel}>Paciente *</label>
-                <input 
-                  type="text" 
-                  className="form-control" 
-                  required 
-                  placeholder="Buscar paciente por nome ou CPF..."
-                  value={patientSearchInModal || aptForm.patientName} 
-                  onChange={e => {
-                    setPatientSearchInModal(e.target.value);
-                    setAptForm(f => ({ ...f, patientName: e.target.value, patientId: '' }));
-                  }} 
-                  style={styles.textInput}
-                />
+                <div style={{ position: 'relative' }}>
+                  <input 
+                    type="text" 
+                    className="form-control" 
+                    required 
+                    placeholder="Buscar paciente por nome ou CPF..."
+                    value={patientSearchInModal || aptForm.patientName} 
+                    onFocus={() => {
+                      if (!aptForm.patientId && (patientSearchInModal || '').trim()) {
+                        setShowPatientDropdown(true);
+                      }
+                    }}
+                    onBlur={() => {
+                      setTimeout(() => setShowPatientDropdown(false), 160);
+                    }}
+                    onChange={e => {
+                      const val = e.target.value;
+                      setPatientSearchInModal(val);
+                      setAptForm(f => ({ ...f, patientName: val, patientId: '' }));
+                      setShowPatientDropdown(Boolean(val.trim()));
+                    }} 
+                    style={{ ...styles.textInput, paddingRight: (patientSearchInModal || aptForm.patientName) ? '2rem' : undefined }}
+                  />
+                  {(patientSearchInModal || aptForm.patientName) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPatientSearchInModal('');
+                        setAptForm(f => ({
+                          ...f,
+                          patientId: '',
+                          patientName: '',
+                          patientPhone: '',
+                          patientCpf: '',
+                          patientBirthDate: ''
+                        }));
+                        setShowPatientDropdown(false);
+                      }}
+                      style={{
+                        position: 'absolute',
+                        right: '0.5rem',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: '#94a3b8',
+                        display: 'flex',
+                        alignItems: 'center'
+                      }}
+                      title="Limpar paciente"
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
+                </div>
 
                 {/* Dropdown Autocomplete */}
-                {modalFilteredPatients.length > 0 && (
+                {showPatientDropdown && !aptForm.patientId && modalFilteredPatients.length > 0 && (
                   <div style={styles.autocompleteDropdown}>
                     {modalFilteredPatients.map(p => (
                       <div 
                         key={p.id} 
-                        onClick={() => {
+                        onMouseDown={(e) => {
+                          e.preventDefault();
                           setAptForm(f => ({
                             ...f,
                             patientId: p.id,
@@ -2135,6 +2352,7 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
                             patientBirthDate: p.birthDate || ''
                           }));
                           setPatientSearchInModal(p.name);
+                          setShowPatientDropdown(false);
                         }}
                         style={styles.autocompleteItem}
                       >

@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.98',
+      date: '10/12/2026',
+      title: 'Nex-Ai CLINIC (.CALENDAR) — Ícones de Status, Cor na Grade do Médico, Ações em Todas as Visões & Revisão Completa',
+      description: 'Revisão completa do módulo .CALENDAR antes da entrada em produção: status transformados em ícones discretos para priorizar a cor personalizável de cada médico na Grade, ações rápidas completas (Editar, Excluir, Chegou, Faltou, Chamar TV, WhatsApp, etc.) em todas as visões, fechamento correto da lista ao selecionar paciente e correções de fuso horário, bloqueios, KPIs e tempos reais de espera.',
+      changes: [
+        { type: 'Cores & Status', text: 'Seletor de Cor configurável em Grade do médico e Status representado apenas por ícone discreto com Legenda atualizada.' },
+        { type: 'Ações Unificadas', text: 'Botões rápidos de Chamar, Confirmar, Chegou, Iniciar, Finalizar, Faltou, Reagendar, WhatsApp, Editar e Excluir presentes em Horários, Salas, Semanal e Busca Global.' },
+        { type: 'Correções Gerais', text: 'Fechamento automático do dropdown de pacientes após seleção, correção de datas locais (Semanal/Mensal), KPIs preservados ao filtrar status, bloqueio isolado por médico e registro de tempos reais de atendimento.' }
+      ]
+    },
+    {
       version: 'v5.0.97',
       date: '09/12/2026',
       title: 'Nex-Ai CLINIC (.STOCK — Aba Entradas & .FINANCE) — Correção Estoque/Contas a Pagar e Boleto por Parcela',

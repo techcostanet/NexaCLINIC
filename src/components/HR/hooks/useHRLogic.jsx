@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { dbService, authService } from '../../../firebase';
 import { useUnit } from '../../../contexts/UnitContext';
-import { 
-  Users, UserPlus, Shield, Lock, Unlock, Edit2, Trash2, Plus, X, 
+import {
+  Users, UserPlus, Shield, Lock, Unlock, Edit2, Trash2, Plus, X,
   Search, FileText, UploadCloud, Download, Calendar, ShieldAlert,
   CheckCircle2, AlertTriangle, Eye, Award, Check, UserCheck, HelpCircle,
-  Gift, Bus, ArrowUp, ArrowDown, ArrowUpDown, Move, Settings, Save, 
+  Gift, Bus, ArrowUp, ArrowDown, ArrowUpDown, Move, Settings, Save,
   RotateCcw, ChevronLeft, ChevronRight, Maximize2, Minimize2, Stethoscope,
   Activity, FileCheck, Clock
 } from 'lucide-react';
@@ -51,7 +51,7 @@ export const mergeDashboardWithDefaults = (savedLayout) => {
 export function useHRLogic(currentUser) {
   const { activeUnitId, filterByActiveUnit, matchItemUnit } = useUnit();
   const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'employees' | 'exams' | 'transport' | 'audit'
-  
+
   // Data States
   const [employees, setEmployees] = useState([]);
   const [usersList, setUsersList] = useState([]);
@@ -60,11 +60,11 @@ export function useHRLogic(currentUser) {
   const [occupationalExams, setOccupationalExams] = useState([]);
   const [trainingsList, setTrainingsList] = useState([]);
   const [trainingSubmissionsList, setTrainingSubmissionsList] = useState([]);
-  
+
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [message, setMessage] = useState({ text: '', type: '' });
-  
+
   // Logged operator (default for logs)
   const [operatorEmail, setOperatorEmail] = useState(currentUser?.name || currentUser?.email || 'Ana Carolina Cerqueira Gonzaga');
 
@@ -82,7 +82,7 @@ export function useHRLogic(currentUser) {
   const [showEmpModal, setShowEmpModal] = useState(false);
   const [editingEmp, setEditingEmp] = useState(null);
   const [empActiveTab, setEmpActiveTab] = useState('pessoais'); // 'pessoais'|'contato'|'profissionais'|'bancarios'|'dependentes'|'warnings'|'vaccines'|'documents'
-  
+
   // Employee Form State
   const [empForm, setEmpForm] = useState({
     name: '',
@@ -279,7 +279,7 @@ export function useHRLogic(currentUser) {
             bankAccount: merged.bankAccount,
             pixKey: merged.pixKey,
             bankUpdatedAt: merged.bankUpdatedAt
-          }).catch(() => {});
+          }).catch(() => { });
         }
         return merged;
       });
@@ -692,7 +692,7 @@ export function useHRLogic(currentUser) {
       const bal = (parseFloat(v.currentBalance) || 0).toFixed(2);
       const req = (parseFloat(v.rechargeNeeded) || 0).toFixed(2);
       const tag = v.highlightType === 'orange' ? 'Especial/Novo' : (v.highlightType === 'yellow' ? 'Excedente' : (v.highlightType === 'red' ? 'Negativo' : 'Normal'));
-      
+
       csvContent += `"${name}";"${escala}";${ida};${volta};${daily};${prev};${bal};${req};"${tag}"\n`;
     });
 
@@ -824,7 +824,7 @@ export function useHRLogic(currentUser) {
         setShowUserModal(false);
       } else {
         const userCred = await authService.createUser(userForm.email, userForm.name, userForm.role, userForm.allowedSectors);
-        
+
         // Link with employeeId and status
         await dbService.updateUser(userCred.uid, {
           employeeId: userForm.employeeId,
@@ -915,7 +915,7 @@ export function useHRLogic(currentUser) {
       const text = evt.target.result;
       const lines = text.split('\n');
       const headers = lines[0].split(',');
-      
+
       const parsedData = [];
       const errors = [];
 
@@ -923,7 +923,7 @@ export function useHRLogic(currentUser) {
         const line = lines[i].trim();
         if (!line) continue;
         const columns = line.split(',');
-        
+
         const row = {
           name: columns[0] || '',
           cpf: columns[1] || '',
@@ -996,7 +996,7 @@ export function useHRLogic(currentUser) {
         });
         importedCount++;
       }
-      
+
       showAlert(`${importedCount} funcionários importados em lote!`, 'success');
       logAuditAction('Importação em Lote', `Importação realizada de ${importedCount} funcionários via arquivo CSV.`);
       setShowImportPreview(false);
@@ -1010,7 +1010,7 @@ export function useHRLogic(currentUser) {
 
   // Generic CSV Downloader
   const downloadCsv = (filename, headers, rows) => {
-    const csvContent = "data:text/csv;charset=utf-8," 
+    const csvContent = "data:text/csv;charset=utf-8,"
       + headers.join(",") + "\n"
       + rows.map(r => r.join(",")).join("\n");
     const encodedUri = encodeURI(csvContent);
@@ -1025,8 +1025,8 @@ export function useHRLogic(currentUser) {
   const handleExportFullCadaster = () => {
     const headers = ['ID', 'Nome', 'CPF', 'Setor', 'Admissao', 'Cargo', 'Contrato', 'Salario'];
     const rows = currentEmployees.map(e => [
-      e.id, e.name, e.cpf, 
-      sectors.find(s => s.id === e.sectorId)?.name || e.sectorId, 
+      e.id, e.name, e.cpf,
+      sectors.find(s => s.id === e.sectorId)?.name || e.sectorId,
       e.admissionDate, e.role, e.contractType, e.salary
     ]);
     downloadCsv('relatorio_funcionarios_completo.csv', headers, rows);
@@ -1052,8 +1052,8 @@ export function useHRLogic(currentUser) {
     const list = singleEmployee
       ? [singleEmployee]
       : [...currentEmployees]
-          .filter(e => e.status !== 'Inativo')
-          .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+        .filter(e => e.status !== 'Inativo')
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
 
     if (list.length === 0) {
       return showAlert('Nenhum colaborador disponível para exportar.', 'warning');
@@ -1105,8 +1105,8 @@ export function useHRLogic(currentUser) {
   const handleExportBirthdays = () => {
     const headers = ['Nome', 'Data Nascimento', 'Setor', 'Telefone'];
     const rows = currentEmployees.map(e => [
-      e.name, e.birthDate, 
-      sectors.find(s => s.id === e.sectorId)?.name || e.sectorId, 
+      e.name, e.birthDate,
+      sectors.find(s => s.id === e.sectorId)?.name || e.sectorId,
       e.phone
     ]);
     downloadCsv('relatorio_aniversariantes_mes.csv', headers, rows);
@@ -1133,7 +1133,7 @@ export function useHRLogic(currentUser) {
     setDashboardLayout(layoutToSave);
     const userKey = currentUser?.uid || currentUser?.email || 'default';
     localStorage.setItem(`hr_dashboard_layout_${userKey}`, JSON.stringify(layoutToSave));
-    
+
     if (currentUser?.uid) {
       try {
         await dbService.updateUser(currentUser.uid, { hrDashboardLayout: layoutToSave });
@@ -1164,7 +1164,7 @@ export function useHRLogic(currentUser) {
   };
 
   const handleChangeCardSize = (id, newSize) => {
-    const newLayout = dashboardLayout.map(card => 
+    const newLayout = dashboardLayout.map(card =>
       card.id === id ? { ...card, size: newSize } : card
     );
     setDashboardLayout(newLayout);
@@ -1212,7 +1212,7 @@ export function useHRLogic(currentUser) {
 
   const filteredExamOverview = useMemo(() => {
     return employeesExamOverview.filter(item => {
-      const matchesSearch = 
+      const matchesSearch =
         !examSearchTerm ||
         item.employeeName.toLowerCase().includes(examSearchTerm.toLowerCase()) ||
         item.cpf.includes(examSearchTerm) ||
@@ -1221,10 +1221,10 @@ export function useHRLogic(currentUser) {
         (item.lastExam?.doctorName && item.lastExam.doctorName.toLowerCase().includes(examSearchTerm.toLowerCase()));
 
       const matchesContract = examFilterContract === 'all' || item.contractType === examFilterContract;
-      
+
       const matchesType = examFilterType === 'all' || item.lastExamType === examFilterType || (item.lastExam && item.lastExam.examType === examFilterType);
-      
-      const matchesStatus = 
+
+      const matchesStatus =
         examFilterStatus === 'all' ||
         (examFilterStatus === 'expired' && item.urgencyLevel === 'expired') ||
         (examFilterStatus === '7d' && item.urgencyLevel === '7d') ||
@@ -1258,8 +1258,8 @@ export function useHRLogic(currentUser) {
 
   const renderExamSortIcon = (key) => {
     if (examSortConfig.key !== key) return <ArrowUpDown size={14} style={{ opacity: 0.4 }} />;
-    return examSortConfig.direction === 'asc' 
-      ? <ArrowUp size={14} style={{ color: '#0284c7' }} /> 
+    return examSortConfig.direction === 'asc'
+      ? <ArrowUp size={14} style={{ color: '#0284c7' }} />
       : <ArrowDown size={14} style={{ color: '#0284c7' }} />;
   };
 
@@ -1433,21 +1433,21 @@ export function useHRLogic(currentUser) {
 
   const renderSortIcon = (key) => {
     if (sortConfig.key !== key) return <ArrowUpDown size={14} style={{ opacity: 0.4 }} />;
-    return sortConfig.direction === 'asc' 
-      ? <ArrowUp size={14} style={{ color: '#ec4899' }} /> 
+    return sortConfig.direction === 'asc'
+      ? <ArrowUp size={14} style={{ color: '#ec4899' }} />
       : <ArrowDown size={14} style={{ color: '#ec4899' }} />;
   };
 
   const getFilteredEmployees = () => {
     const filtered = currentEmployees.filter(emp => {
       const matchesSearch = (emp.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            (emp.cpf || '').includes(searchTerm) ||
-                            (emp.role && (emp.role || '').toLowerCase().includes(searchTerm.toLowerCase()));
+        (emp.cpf || '').includes(searchTerm) ||
+        (emp.role && (emp.role || '').toLowerCase().includes(searchTerm.toLowerCase()));
       const matchesSector = filterSector ? emp.sectorId === filterSector : true;
-      const matchesStatus = filterStatus === 'all' 
-        ? true 
-        : filterStatus === 'inactive' 
-          ? emp.status === 'Inativo' 
+      const matchesStatus = filterStatus === 'all'
+        ? true
+        : filterStatus === 'inactive'
+          ? emp.status === 'Inativo'
           : emp.status !== 'Inativo';
       return matchesSearch && matchesSector && matchesStatus;
     });
@@ -1528,7 +1528,7 @@ export function useHRLogic(currentUser) {
 
       const limit45 = new Date(admDate.getTime() + 45 * 24 * 60 * 60 * 1000);
       const limit90 = new Date(admDate.getTime() + 90 * 24 * 60 * 60 * 1000);
-      
+
       const diff45 = (limit45 - today) / (1000 * 60 * 60 * 24);
       const diff90 = (limit90 - today) / (1000 * 60 * 60 * 24);
 
@@ -1539,7 +1539,7 @@ export function useHRLogic(currentUser) {
       const limit45 = new Date(admDate.getTime() + 45 * 24 * 60 * 60 * 1000);
       const limit90 = new Date(admDate.getTime() + 90 * 24 * 60 * 60 * 1000);
       const today = new Date();
-      
+
       const diff45 = (limit45 - today) / (1000 * 60 * 60 * 24);
       const diff90 = (limit90 - today) / (1000 * 60 * 60 * 24);
 
@@ -1652,12 +1652,12 @@ export function useHRLogic(currentUser) {
       }
     });
 
-    return { 
-      eligible, 
-      disqualified, 
-      period: periodToUse, 
+    return {
+      eligible,
+      disqualified,
+      period: periodToUse,
       awardValue,
-      totalAwardCost: eligible.length * awardValue 
+      totalAwardCost: eligible.length * awardValue
     };
   };
 
@@ -1666,7 +1666,7 @@ export function useHRLogic(currentUser) {
     const p = data.period;
     let csvContent = `RELATORIO DE PRESENCA PREMIADA - COMPETENCIA: ${p}\n`;
     csvContent += `VALOR POR COLABORADOR: R$ ${awardValue.toFixed(2)};TOTAL CONTEMPLADOS: ${data.eligible.length};CUSTO TOTAL: R$ ${(data.eligible.length * awardValue).toFixed(2)}\n\n`;
-    
+
     csvContent += "STATUS;NUMERO;NOME_COLABORADOR;CPF;CARGO;SETOR;DATA_ADMISSAO;DIAS_CONTRATO;VALOR_PREMIO;MOTIVOS\n";
 
     data.eligible.forEach((emp, idx) => {

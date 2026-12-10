@@ -2313,8 +2313,12 @@ export const MODULE_GUIDES = {
         desc: 'Busca universal e profunda em todo o banco de agendamentos em todos os dias, meses e anos por nome, CPF, telefone, médico, sala ou data, com botão de navegação direta "Ver Dia".'
       },
       {
-        title: 'Gestão Multissalas e 4 Visualizações',
-        desc: 'Alternância instantânea entre modos Horários (Timeline do dia), Salas (Visão por consultório), Semanal e Mensal.'
+        title: 'Cor Configurável na Grade do Médico & Ícones de Status',
+        desc: 'Dentro de Configurar Grade, é possível escolher a cor oficial de cada médico para destacar seus horários e cartões nas visões Horários, Salas, Semanal e Mensal; o status do agendamento é exibido de forma limpa por ícone com legenda interativa.'
+      },
+      {
+        title: 'Gestão Multissalas e Ações Rápidas em Todas as Visualizações',
+        desc: 'Alternância instantânea entre modos Horários, Salas, Semanal, Mensal e Busca Global, com botões rápidos unificados em todas as visões (Chamar na TV, Confirmar, Chegou, Iniciar, Finalizar, Faltou, Reagendar, WhatsApp, Editar e Excluir).'
       },
       {
         title: 'Bloqueio de Dias e Ausências',
@@ -2728,8 +2732,12 @@ export const MODULE_GUIDES = {
         desc: 'Busca universal e profunda em todo o banco de agendamentos em todos os dias, meses e anos por nome, CPF, telefone, médico, sala ou data, com botão de navegação direta "Ver Dia".'
       },
       {
-        title: 'Gestão Multissalas e 4 Visualizações',
-        desc: 'Alternância instantânea entre modos Horários (Timeline do dia), Salas (Visão por consultório), Semanal e Mensal.'
+        title: 'Cor Configurável na Grade do Médico & Ícones de Status',
+        desc: 'Dentro de Configurar Grade, é possível escolher a cor oficial de cada médico para destacar seus horários e cartões nas visões Horários, Salas, Semanal e Mensal; o status do agendamento é exibido de forma limpa por ícone com legenda interativa.'
+      },
+      {
+        title: 'Gestão Multissalas e Ações Rápidas em Todas as Visualizações',
+        desc: 'Alternância instantânea entre modos Horários, Salas, Semanal, Mensal e Busca Global, com botões rápidos unificados em todas as visões (Chamar na TV, Confirmar, Chegou, Iniciar, Finalizar, Faltou, Reagendar, WhatsApp, Editar e Excluir).'
       },
       {
         title: 'Registro Rápido de Falta (No-Show)',

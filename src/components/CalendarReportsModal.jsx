@@ -11,6 +11,7 @@ import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { isBrazilianHoliday, getBrazilianHolidays } from '../utils/brazilHolidays';
 import { formatDoctorDisplayName, sortDoctorsByName } from '../utils/doctorFormatters';
+import { AVAILABLE_ROOMS, toLocalDateStr } from '../utils/scheduleSlots';
 
 export default function CalendarReportsModal({
   onClose,
@@ -25,13 +26,13 @@ export default function CalendarReportsModal({
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
     d.setDate(1);
-    return d.toISOString().substring(0, 10);
+    return toLocalDateStr(d);
   });
   const [endDate, setEndDate] = useState(() => {
     const d = new Date();
     d.setMonth(d.getMonth() + 1);
     d.setDate(0);
-    return d.toISOString().substring(0, 10);
+    return toLocalDateStr(d);
   });
   const [doctorFilter, setDoctorFilter] = useState('Todos');
   const [roomFilter, setRoomFilter] = useState('Todas');
@@ -62,13 +63,7 @@ export default function CalendarReportsModal({
 
   const availableRooms = [
     'Todas',
-    'Consultório 1',
-    'Consultório 2',
-    'Consultório 3',
-    'Consultório 4',
-    'Consultório 5',
-    'Consultório 6',
-    'Consultório DP'
+    ...AVAILABLE_ROOMS
   ];
 
   const availableStatuses = [
@@ -618,7 +613,7 @@ export default function CalendarReportsModal({
             sala: b.room || 'Todas',
             periodo: `${formatDateBR(sDate)} a ${formatDateBR(eDate)}`,
             dias: dias,
-            horario: b.allDay ? 'Dia Inteiro' : `${b.startTime || '-'} às ${b.endTime || '-'}`,
+            horario: (b.allDay || b.period === 'Dia Inteiro') ? 'Dia Inteiro' : `${b.startTime || '-'} às ${b.endTime || '-'}`,
             motivo: b.reason || 'Bloqueio administrativo'
           };
         });
@@ -641,23 +636,38 @@ export default function CalendarReportsModal({
 
       // 11. TEMPO DE ESPERA & PONTUALIDADE
       case 'TEMPO_ESPERA': {
+        const parseMinutesDiff = (t1, t2) => {
+          if (!t1 || !t2 || !String(t1).includes(':') || !String(t2).includes(':')) return null;
+          const [h1, m1] = String(t1).split(':').map(Number);
+          const [h2, m2] = String(t2).split(':').map(Number);
+          if ([h1, m1, h2, m2].some(isNaN)) return null;
+          const diff = (h2 * 60 + m2) - (h1 * 60 + m1);
+          return diff >= 0 && diff < 720 ? diff : null;
+        };
+
+        const waitSamples = [];
         data = filteredApts
           .filter(a => a.status === 'Finalizado' || a.status === 'Atendido' || a.status === 'Em Consulta' || a.status === 'Em Atendimento' || a.status === 'Aguardando')
           .map(apt => {
             const pat = patients.find(p => p.id === apt.patientId) || {};
-            // Simulated / real wait times based on checkInTime vs scheduled time
-            const horaAgendada = apt.time || '09:00';
-            const horaRecepcao = apt.checkInTime || apt.time || '08:50';
-            const horaInicio = apt.serviceStartTime || apt.time || '09:05';
-            
+            const horaAgendada = apt.time || '-';
+            const horaRecepcao = apt.checkInTime || '-';
+            const horaInicio = apt.serviceStartTime || '-';
+            const horaFim = apt.finishedTime || '';
+
+            const waitBase = apt.checkInTime || apt.time;
+            const waitMins = parseMinutesDiff(waitBase, apt.serviceStartTime);
+            const consultMins = parseMinutesDiff(apt.serviceStartTime, horaFim);
+            if (waitMins !== null) waitSamples.push(waitMins);
+
             return {
               paciente: apt.patientName || pat.name || '-',
               medico: formatDoctorDisplayName(apt.doctorName) || '-',
               agendado: horaAgendada,
               recepcao: horaRecepcao,
               inicio_atendimento: horaInicio,
-              tempo_espera: '15 min',
-              duracao_consulta: '25 min',
+              tempo_espera: waitMins !== null ? `${waitMins} min` : '-',
+              duracao_consulta: consultMins !== null ? `${consultMins} min` : '-',
               status: apt.status || 'Finalizado'
             };
           });
@@ -673,9 +683,13 @@ export default function CalendarReportsModal({
           { header: 'Status', key: 'status' }
         ];
 
+        const avgWait = waitSamples.length > 0
+          ? `${Math.round(waitSamples.reduce((a, b) => a + b, 0) / waitSamples.length)} min`
+          : 'Sem registros';
+
         computedKpis = [
           { label: 'Atendimentos Analisados', value: data.length, color: '#3b82f6' },
-          { label: 'Tempo Médio de Espera', value: '14 min', color: '#10b981' }
+          { label: 'Tempo Médio de Espera', value: avgWait, color: '#10b981' }
         ];
         break;
       }
