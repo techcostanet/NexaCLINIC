@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.99',
+      date: '10/12/2026',
+      title: 'Nex-Ai CLINIC (.CALENDAR) — Manual Unificado do Módulo',
+      description: 'Removida a definição duplicada do guia do .CALENDAR em moduleGuidesData.js, consolidando todos os recursos, tutoriais (Cor na Grade, Smart TV, Ações Rápidas, Relatórios e Busca Global) e perguntas frequentes no manual oficial.',
+      changes: [
+        { type: 'Documentação', text: 'Manual da Agenda consolidado em entrada única sem sobrescritas.' }
+      ]
+    },
+    {
       version: 'v5.0.98',
       date: '10/12/2026',
       title: 'Nex-Ai CLINIC (.CALENDAR) — Ícones de Status, Cor na Grade do Médico, Ações em Todas as Visões & Revisão Completa',

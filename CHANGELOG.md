@@ -1,3 +1,10 @@
+## [v5.0.99] - 10 de Dezembro, 2026
+### Nex-Ai CLINIC (.CALENDAR — Documentação) — Unificação do Manual & Backlog
+- **Manual Unificado (`src/data/moduleGuidesData.js`):**
+  - Removida a entrada duplicada da chave `calendar:` em `moduleGuidesData.js` e unificados todos os recursos, tutoriais (Grade Dinâmica, Cor do Médico, Smart TV, Relatórios, Busca Global, Presença/Falta e Bloqueios) e dúvidas frequentes em um único registro oficial do módulo `.CALENDAR`.
+- **Backlog de Sugestões (`SUGESTOES_MELHORIAS.md`):**
+  - Registrada a sugestão `[SM-035]` (Conexão de check-in diário entre `.RECEPTION` e `.CALENDAR`) para decisão futura.
+
 ## [v5.0.98] - 10 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CALENDAR) — Ícones de Status, Cor por Médico na Grade, Ações Unificadas & Revisão Geral
 - **Cores Configuráveis por Médico & Status Discreto em Ícone (`DoctorScheduleModal.jsx`, `doctorColors.js`, `CalendarPanel.jsx`):**

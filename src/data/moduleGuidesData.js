@@ -2278,158 +2278,6 @@ export const MODULE_GUIDES = {
       }
     ]
   },
-  calendar: {
-    id: 'calendar',
-    name: 'Agenda & Consultórios',
-    subtitle: 'Nex-Ai.CAL — Gestão de Agendamentos & Cotas',
-    color: '#0891b2',
-    recursos: [
-      {
-        title: 'Central de 15 Relatórios Executivos & Operacionais',
-        desc: 'Relatórios completos de extrato geral, absenteísmo (no-show), produtividade por médico, ocupação de consultórios, confirmações WhatsApp, cotas anuais, tempo de espera, busca ativa de pacientes crônicos e auditoria de alterações.'
-      },
-      {
-        title: 'Exportação Profissional em PDF & Excel (XLSX)',
-        desc: 'Emissão instantânea de relatórios com cabeçalho institucional timbrado em PDF (A4) e planilhas dinâmicas em Excel prontas para auditorias e BI.'
-      },
-      {
-        title: 'Grade Dinâmica e Slots Personalizados por Médico',
-        desc: 'Geração automática de horários reais na visão Horários respeitando a duração de consulta (ex: 20 min), turnos manhã/tarde e consultório do médico selecionado, com pré-preenchimento instantâneo no agendamento.'
-      },
-      {
-        title: 'Cabeçalho Operacional Compacto (KPIs em Pílula & Popover Legenda)',
-        desc: 'Topo otimizado para a recepção com os 6 indicadores em pílulas clicáveis de linha única, botão compacto "? Legenda" e barra unificada de navegação, busca global e filtros (Médico, Sala e Status).'
-      },
-      {
-        title: 'Identidade Visual Executiva e Cores por Profissional',
-        desc: 'Paleta refinada de cores médicas que destaca discretamente cada profissional nos agendamentos e nos slots oficiais livres sem poluição visual.'
-      },
-      {
-        title: 'Configuração Anual de Grade e Cotas',
-        desc: 'Parametrização de cotas anuais e mensais de primeiras consultas, retornos e procedimentos por médico, com botão de replicação para os 12 meses do ano em 1 clique e painel de capacidade anual consolidada.'
-      },
-      {
-        title: 'Pesquisa Global Multianual',
-        desc: 'Busca universal e profunda em todo o banco de agendamentos em todos os dias, meses e anos por nome, CPF, telefone, médico, sala ou data, com botão de navegação direta "Ver Dia".'
-      },
-      {
-        title: 'Cor Configurável na Grade do Médico & Ícones de Status',
-        desc: 'Dentro de Configurar Grade, é possível escolher a cor oficial de cada médico para destacar seus horários e cartões nas visões Horários, Salas, Semanal e Mensal; o status do agendamento é exibido de forma limpa por ícone com legenda interativa.'
-      },
-      {
-        title: 'Gestão Multissalas e Ações Rápidas em Todas as Visualizações',
-        desc: 'Alternância instantânea entre modos Horários, Salas, Semanal, Mensal e Busca Global, com botões rápidos unificados em todas as visões (Chamar na TV, Confirmar, Chegou, Iniciar, Finalizar, Faltou, Reagendar, WhatsApp, Editar e Excluir).'
-      },
-      {
-        title: 'Bloqueio de Dias e Ausências',
-        desc: 'Registro de congressos, férias e solicitações com detecção em tempo real de pacientes afetados para remanejamento preventivo.'
-      },
-      {
-        title: 'Feriados Nacionais Automáticos',
-        desc: 'Identificação e sinalização de feriados nacionais do Brasil no calendário com avisos preventivos em agendamentos.'
-      },
-      {
-        title: 'Notificações via WhatsApp',
-        desc: 'Envio de lembretes e confirmações com 1 clique direto para o WhatsApp do paciente com informações de local e horário.'
-      },
-      {
-        title: 'Painel TV Inteligente para Sala de Espera',
-        desc: 'Exibição em Smart TVs (Samsung Internet, LG WebOS, Android TV) com chamadas em tempo real, anúncio vocalizado por voz, sino sonoro e carrossel de 70 orientações clínicas educativas.'
-      }
-    ],
-    tutorial: [
-      {
-        title: 'Como Utilizar a Grade Dinâmica por Médico',
-        steps: [
-          'No seletor de "Médico" na barra superior da visualização "Horários", selecione o profissional desejado.',
-          'O sistema renderizará imediatamente a régua com a duração exata da consulta (ex: 20 min) e os turnos em que o médico atende.',
-          'Clique em qualquer slot "+ Livre" para abrir o formulário já pré-preenchido com o médico, consultório e horários exatos de início e término.',
-          'Se o médico não atender no dia selecionado, utilize o botão "Próximo" para saltar automaticamente para o próximo dia com atendimento na grade.'
-        ]
-      },
-      {
-        title: 'Como Acessar e Exportar Relatórios da Agenda',
-        steps: [
-          'No topo do módulo de Agenda, clique no botão "Relatórios".',
-          'Selecione na barra lateral o relatório desejado (ex: "Extrato Geral", "Produtividade por Médico", "Taxa de Faltas No-Show" ou "Busca Ativa").',
-          'Defina os filtros de Período (Início e Fim), Médico, Consultório/Sala e Status.',
-          'Clique em "Exportar PDF" para gerar o documento timbrado A4 ou "Exportar Excel" para obter a planilha XLSX.'
-        ]
-      },
-      {
-        title: 'Como Configurar e Conectar a Smart TV na Sala de Espera',
-        steps: [
-          'No cabeçalho da Agenda, clique no botão "Painel" com ícone de TV.',
-          'Copie o endereço direto exibido (ex: nexa-index.web.app/tv) ou escaneie o QR Code com o celular para testar.',
-          'No controle remoto da Smart TV Samsung, abra o aplicativo "Samsung Internet" (ou navegador nativo da TV).',
-          'Digite o endereço curto nexa-index.web.app/tv e confirme.',
-          'Pressione qualquer botão no controle da TV ou clique na tela uma vez para ativar a voz e o sino sonoro.',
-          'Clique no botão "Tela" no topo direito do painel para expandir em tela cheia na TV.'
-        ]
-      },
-      {
-        title: 'Como Configurar a Grade Anual do Médico',
-        steps: [
-          'No cabeçalho da Agenda, clique no botão "Grade".',
-          'Selecione o profissional de saúde na barra lateral.',
-          'Utilize o seletor de ano para definir o exercício desejado (ex: 2026 ou 2027).',
-          'Ajuste as cotas mensais de Primeira Consulta, Retorno e Procedimentos.',
-          'Clique em "Replicar para o Ano Inteiro" para aplicar os valores aos 12 meses simultaneamente.',
-          'Defina os dias e horários de atendimento da semana e clique em "Salvar".'
-        ]
-      },
-      {
-        title: 'Como Realizar Busca Global em Todos os Anos',
-        steps: [
-          'No campo de pesquisa na barra superior, digite qualquer termo: nome do paciente, CPF, telefone, médico ou data (ex: "24/08/2026", "2026" ou "Agosto").',
-          'O sistema abrirá a visualização de Busca Global listando todos os agendamentos encontrados em qualquer data.',
-          'Clique no botão "Ver Dia" para ir diretamente para a visualização detalhada da data encontrada.'
-        ]
-      },
-      {
-        title: 'Como Bloquear Dias ou Períodos para Ausências',
-        steps: [
-          'Clique no botão "Bloquear" no topo da Agenda.',
-          'Selecione o Médico (ou Todos os Médicos), o Período e o Motivo (Férias, Congresso, etc.).',
-          'Confira os agendamentos conflitantes no quadro de aviso e clique em "Bloquear".'
-        ]
-      }
-    ],
-    duvidas: [
-      {
-        pergunta: 'Por que os horários mudam ao selecionar um médico específico?',
-        resposta: 'Para garantir total precisão e segurança na recepção, quando um médico é selecionado, a visão "Horários" se ajusta automaticamente à grade oficial daquele profissional (duração do slot, turnos e consultório). Isso impede que a recepção agende pacientes fora do horário em que o médico atende.'
-      },
-      {
-        pergunta: 'O que fazer se um paciente precisar de atendimento num dia em que o médico não atende?',
-        resposta: 'Na tela de aviso de ausência da grade regular, a atendente pode clicar no botão "Encaixe" para lançar um agendamento extraordinário diretamente para aquele dia.'
-      },
-      {
-        pergunta: 'A TV da sala de espera precisa de login e senha para funcionar?',
-        resposta: 'Não. O painel da TV (/tv) foi projetado com acesso público e seguro para exibição direta na sala de espera, conectando-se em tempo real às chamadas da recepção e consultórios sem exigir autenticação.'
-      },
-      {
-        pergunta: 'Por que o som da TV não toca imediatamente ao abrir a página?',
-        resposta: 'Por política de segurança de navegadores modernos e Smart TVs (Samsung Tizen, LG WebOS), o áudio automático exige um primeiro gesto do usuário. Basta pressionar qualquer botão no controle remoto ou clicar na tela uma única vez para autorizar a fala e o sino sonoro.'
-      },
-      {
-        pergunta: 'Quais relatórios estão disponíveis na Agenda?',
-        resposta: 'São 15 relatórios: 1. Extrato Geral, 2. Produtividade por Médico, 3. Taxa de Faltas (No-Show), 4. Confirmações WhatsApp, 5. Ocupação de Consultórios, 6. Consultas por Modalidade, 7. Encaixes & Urgências, 8. Cancelamentos, 9. Cotas Anuais & Metas, 10. Bloqueios & Afastamentos, 11. Tempo de Espera & Pontualidade, 12. Distribuição por Convênio, 13. Busca Ativa de Crônicos Sem Retorno, 14. Escala em Feriados e 15. Auditoria de Modificações.'
-      },
-      {
-        pergunta: 'Como a busca global localiza consultas de anos anteriores ou futuros?',
-        resposta: 'A barra de pesquisa faz uma varredura completa em toda a base de dados de agendamentos em tempo real, sem restrição de data ou mês atual.'
-      },
-      {
-        pergunta: 'O que acontece ao atingir o limite de cotas do mês configurado?',
-        resposta: 'O sistema emite um alerta visual ao atendente no momento de marcar uma nova primeira consulta ou retorno, permitindo remanejar ou registrar como encaixe justificado.'
-      },
-      {
-        pergunta: 'Como o médico visualiza as consultas finalizadas na sua produção?',
-        resposta: 'Todas as consultas concluídas e finalizadas no módulo Agenda entram automaticamente na apuração de honorários do módulo Nex-Ai.MED.'
-      }
-    ]
-  },
   config: {
     id: 'config',
     name: 'Configurações & T.I.',
@@ -2732,8 +2580,16 @@ export const MODULE_GUIDES = {
         desc: 'Busca universal e profunda em todo o banco de agendamentos em todos os dias, meses e anos por nome, CPF, telefone, médico, sala ou data, com botão de navegação direta "Ver Dia".'
       },
       {
+        title: 'Grade Dinâmica e Slots Personalizados por Médico',
+        desc: 'Geração automática de horários reais na visão Horários respeitando a duração de consulta (ex: 20 min), turnos manhã/tarde e consultório do médico selecionado, com pré-preenchimento instantâneo no agendamento.'
+      },
+      {
+        title: 'Cabeçalho Operacional Compacto (KPIs em Pílula & Popover Legenda)',
+        desc: 'Topo otimizado para a recepção com os 6 indicadores em pílulas clicáveis de linha única, botão compacto "? Legenda" (exibindo os ícones de cada status) e barra unificada de navegação, busca global e filtros (Médico, Sala e Status).'
+      },
+      {
         title: 'Cor Configurável na Grade do Médico & Ícones de Status',
-        desc: 'Dentro de Configurar Grade, é possível escolher a cor oficial de cada médico para destacar seus horários e cartões nas visões Horários, Salas, Semanal e Mensal; o status do agendamento é exibido de forma limpa por ícone com legenda interativa.'
+        desc: 'Dentro de Configurar Grade, é possível escolher a cor oficial de cada médico (12 opções) para destacar seus horários e cartões nas visões Horários, Salas, Semanal e Mensal; o status do agendamento é exibido de forma limpa apenas por ícone com legenda interativa.'
       },
       {
         title: 'Gestão Multissalas e Ações Rápidas em Todas as Visualizações',
@@ -2773,6 +2629,16 @@ export const MODULE_GUIDES = {
       }
     ],
     tutorial: [
+      {
+        title: 'Como Utilizar a Grade Dinâmica por Médico e Configurar Cor',
+        steps: [
+          'No seletor de "Médico" na barra superior da visualização "Horários", selecione o profissional desejado.',
+          'O sistema renderizará imediatamente a régua com a duração exata da consulta (ex: 20 min) e os turnos em que o médico atende.',
+          'Para definir a cor oficial do profissional na agenda, clique em "Grade", selecione o médico, escolha a Cor desejada e salve.',
+          'Clique em qualquer slot "+ Livre" para abrir o formulário já pré-preenchido com o médico, consultório e horários exatos de início e término.',
+          'Se o médico não atender no dia selecionado, utilize o botão "Próximo" para saltar automaticamente para o próximo dia com atendimento na grade.'
+        ]
+      },
       {
         title: 'Como Operar o Painel de Chamadas na Smart TV',
         steps: [
@@ -2842,6 +2708,14 @@ export const MODULE_GUIDES = {
       }
     ],
     duvidas: [
+      {
+        pergunta: 'Por que os horários mudam ao selecionar um médico específico?',
+        resposta: 'Para garantir total precisão e segurança na recepção, quando um médico é selecionado, a visão "Horários" se ajusta automaticamente à grade oficial daquele profissional (duração do slot, turnos, cor e consultório). Isso impede que a recepção agende pacientes fora do horário em que o médico atende.'
+      },
+      {
+        pergunta: 'O que fazer se um paciente precisar de atendimento num dia em que o médico não atende?',
+        resposta: 'Na tela de aviso de ausência da grade regular, a atendente pode clicar no botão "Encaixe" para lançar um agendamento extraordinário diretamente para aquele dia.'
+      },
       {
         pergunta: 'Como o carrossel de dicas se comporta quando o médico chama um paciente?',
         resposta: 'A chamada do paciente tem prioridade absoluta na tela. O carrossel de dicas é interrompido imediatamente para dar lugar ao aviso sonoro e ao nome do paciente em letras garrafais. Após 22 segundos, o carrossel é retomado suavemente.'

@@ -545,6 +545,21 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `src/data/nephrologyTrainingsData.js`, `src/components/training/VisualSlideDeck.jsx`, `public/docs/`.
 - **Complexidade:** Média.
 
+---
+
+### [SM-035] Conexão de Recepção Diária entre `.RECEPTION` e `.CALENDAR`
+- **Data:** 10/12/2026
+- **Módulo:** `.RECEPTION` (Recepção) / `.CALENDAR` (Agenda)
+- **Título:** Exibição dos Agendamentos do Dia e Confirmação de Chegada (`Chegou`) Diretamente na Recepção
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada durante a auditoria pré-produção do módulo `.CALENDAR`. O gestor optou por implementar apenas a unificação do manual agora e guardar esta integração para decisão futura.
+- **Descrição Técnica:**
+  - Conectar `ReceptionPanel.jsx` ao serviço `dbService.getAppointments()` filtrando pela data atual (`toLocalDateStr(new Date())`) e unidade ativa.
+  - Exibir na recepção um cartão/aba compacta com os agendamentos previstos do dia, permitindo registrar presença (`Chegou` -> `Aguardando` com carimbo `checkInTime`) ou abrir a TV de chamada diretamente pela tela da recepção sem precisar alternar para o `.CALENDAR`.
+- **Benefício Operacional:** Agiliza o atendimento no balcão da recepção ao centralizar o check-in dos pacientes agendados no mesmo módulo em que a recepcionista consulta o cadastro e contatos.
+- **Arquivos Envolvidos:** `src/components/ReceptionPanel.jsx`, `src/services/firebase/clinicalService.js`.
+- **Complexidade:** Média.
+
 
 
 
