@@ -1,6 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import { X, Save, UserPlus, CheckCircle2 } from 'lucide-react';
-import { normalizePatientKey } from '../../services/firebase/commissionsService';
+import {
+  normalizePatientKey,
+  normalizeAccessCategory,
+  accessCategoryToFullType
+} from '../../services/firebase/commissionsService';
 
 const MONTHS = [
   { competence: '2026-01', label: 'Janeiro' },
@@ -29,7 +33,7 @@ export default function CommissionRecordModal({
   onSave,
   onClose
 }) {
-  const isEditing = Boolean(initialRecord?.id);
+  const isEditing = Boolean(initialRecord?.id || initialRecord?.patientName);
   const currentMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
   const defaultMonth = MONTHS.find(m => m.competence === currentMonth) || MONTHS[11];
 
@@ -43,8 +47,10 @@ export default function CommissionRecordModal({
   const [shift, setShift] = useState(initialRecord?.shift || '');
   const [doctor, setDoctor] = useState(initialRecord?.doctor || initialRecord?.doctorCrm || '');
 
-  // Campos de Acesso (CDL / Permcath)
-  const [accessCategory, setAccessCategory] = useState(initialRecord?.accessCategory || 'CDL');
+  // Campos de Acesso (FAV / CDL / Permcath / Prótese)
+  const initialAccCat = normalizeAccessCategory(initialRecord?.accessCategory || initialRecord?.accessType) || 'FAV';
+  const [accessCategory, setAccessCategory] = useState(initialAccCat);
+  const [needleSize, setNeedleSize] = useState(initialRecord?.needleSize || '16');
   const [admissionDate, setAdmissionDate] = useState(initialRecord?.admissionDate || '');
   const [implantDate, setImplantDate] = useState(initialRecord?.implantDate || '');
   const [removalInfo, setRemovalInfo] = useState(initialRecord?.removalInfo || '');
@@ -144,6 +150,11 @@ export default function CommissionRecordModal({
     if (!shift && pat.shift) setShift(pat.shift);
     if (!birthDate && pat.birthDate) setBirthDate(pat.birthDate);
     if (!treatmentStartDate && pat.treatmentStartDate) setTreatmentStartDate(pat.treatmentStartDate);
+    if (selectedDomain === 'acesso' && pat.accessType && !initialRecord?.id) {
+      const cat = normalizeAccessCategory(pat.accessType);
+      if (cat) setAccessCategory(cat);
+      if (pat.needleSize) setNeedleSize(pat.needleSize);
+    }
     setShowDropdown(false);
   };
 
@@ -152,17 +163,37 @@ export default function CommissionRecordModal({
     if (!patientQuery.trim()) return;
     setSaving(true);
     try {
-      const monthInfo = MONTHS.find(m => m.competence === competence) || { label: competence };
       const unitId = initialRecord?.unitId || (activeUnitId === 'all' ? 'betim' : activeUnitId);
 
+      // Remove campos derivados de consolidação antes de persistir no Firestore
+      const sanitizedInitial = { ...(initialRecord || {}) };
+      delete sanitizedInitial.historyRecords;
+      delete sanitizedInitial.historyCount;
+      delete sanitizedInitial.hasCommissionHistory;
+      delete sanitizedInitial.hasAssistSlot;
+      delete sanitizedInitial.patientObj;
+      delete sanitizedInitial.rowKey;
+
+      // Ao trocar o tipo de acesso (ex: CDL -> FAV) em um registro já existente, cria novo item histórico preservando o anterior
+      const prevCat = normalizeAccessCategory(initialRecord?.accessCategory || initialRecord?.accessType);
+      const isAccessTypeSwitch =
+        selectedDomain === 'acesso' &&
+        Boolean(initialRecord?.id) &&
+        Boolean(prevCat) &&
+        prevCat !== accessCategory;
+
+      const effectiveComp = isAccessTypeSwitch ? currentMonth : competence;
+      const monthInfo = MONTHS.find(m => m.competence === effectiveComp) || { label: effectiveComp };
+
       const base = {
-        ...(initialRecord || {}),
+        ...sanitizedInitial,
+        ...(isAccessTypeSwitch ? { id: '', createdAt: '' } : {}),
         domain: selectedDomain,
         unitId,
         unit: unitId === 'taguatinga' ? 'Taguatinga' : 'Betim',
-        competence,
+        competence: effectiveComp,
         monthLabel: monthInfo.label,
-        year: 2026,
+        year: Number(String(effectiveComp).split('-')[0]) || 2026,
         patientId: matchedExactPatient?.id || selectedPatientId || '',
         patientName: matchedExactPatient?.name || patientQuery.trim().toUpperCase(),
         room,
@@ -170,15 +201,21 @@ export default function CommissionRecordModal({
       };
 
       if (selectedDomain === 'acesso') {
+        const autoSwitchNote = isAccessTypeSwitch
+          ? `Acesso alterado em .COMMISSIONS: ${prevCat} → ${accessCategory}${accessCategory === 'FAV' ? ` Ag.${needleSize || '16'}` : ''}`
+          : '';
         Object.assign(base, {
           accessCategory,
+          accessType: accessCategoryToFullType(accessCategory),
+          needleSize: accessCategory === 'FAV' ? (needleSize || '16') : '',
           doctor,
           admissionDate,
           implantDate,
           removalInfo,
           reason,
-          history,
-          status
+          history: isAccessTypeSwitch ? (history ? `${autoSwitchNote} — ${history}` : autoSwitchNote) : history,
+          status: status || (accessCategory === 'FAV' || accessCategory === 'PRÓTESE' ? 'ACESSO DEFINITIVO ATIVO' : 'EM ACOMPANHAMENTO'),
+          sourceModule: 'COMMISSIONS'
         });
       } else if (selectedDomain === 'infeccao') {
         Object.assign(base, {
@@ -366,12 +403,24 @@ export default function CommissionRecordModal({
             {selectedDomain === 'acesso' && (
               <>
                 <div style={styles.field}>
-                  <label style={styles.label}>Tipo</label>
+                  <label style={styles.label}>Acesso</label>
                   <select value={accessCategory} onChange={e => setAccessCategory(e.target.value)} style={styles.input}>
-                    <option value="CDL">CDL</option>
+                    <option value="FAV">Fístula (FAV)</option>
+                    <option value="CDL">Cateter (CDL)</option>
                     <option value="PERMCATH">Permcath</option>
+                    <option value="PRÓTESE">Prótese</option>
                   </select>
                 </div>
+                {accessCategory === 'FAV' && (
+                  <div style={styles.field}>
+                    <label style={styles.label}>Agulha</label>
+                    <select value={needleSize || '16'} onChange={e => setNeedleSize(e.target.value)} style={styles.input}>
+                      <option value="15">Agulha 15</option>
+                      <option value="16">Agulha 16</option>
+                      <option value="17">Agulha 17</option>
+                    </select>
+                  </div>
+                )}
                 <div style={styles.field}>
                   <label style={styles.label}>Médico</label>
                   <input type="text" value={doctor} onChange={e => setDoctor(e.target.value)} style={styles.input} />

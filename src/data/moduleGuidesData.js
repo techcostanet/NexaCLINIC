@@ -3812,8 +3812,8 @@ export const MODULE_GUIDES = {
     ],
     duvidas: [
       {
-        pergunta: 'Onde ficam os dados das planilhas CDL e Permcath?',
-        resposta: 'As duas planilhas foram unificadas na aba "Acesso", onde é possível filtrar entre "Todos", "CDL" ou "Permcath" e por mês de referência.'
+        pergunta: 'Onde ficam os acessos vasculares (FAV, CDL, Permcath e Prótese)?',
+        resposta: 'Todos os pacientes ativos do .ASSIST e das planilhas ficam consolidados em linha única por paciente na aba "Acesso". Ao clicar no nome do paciente abre todo o histórico de evoluções; alterações feitas tanto em .ASSIST (Escala HD) quanto em .COMMISSIONS sincronizam entre si automaticamente.'
       },
       {
         pergunta: 'Pacientes das planilhas que não estavam no cadastro foram criados?',

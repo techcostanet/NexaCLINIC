@@ -291,7 +291,16 @@ export default function DialysisScheduleTab({ currentUser, onOpenPostModalWithPa
     try {
       const { pointId, accessType, needleSize, heparina, isolation, patient } = selectedSlotForEdit;
       
-      let accessRaw = accessType === 'Permcath' ? 'PERM' : accessType === 'Cateter Duplo Lúmen' ? 'CDL' : `FAV Ag.${needleSize || '16'}`;
+      const previousAccessType = patient.accessType || '';
+      const previousNeedleSize = patient.needleSize || '';
+
+      let accessRaw = accessType === 'Permcath'
+        ? 'PERM'
+        : accessType === 'Cateter Duplo Lúmen'
+          ? 'CDL'
+          : accessType === 'Prótese'
+            ? 'PROTESE'
+            : `FAV Ag.${needleSize || '16'}`;
       if (isolation) accessRaw += ' USO ÚNICO';
       if (heparina) accessRaw += ` Heparina:${heparina}`;
 
@@ -312,7 +321,7 @@ export default function DialysisScheduleTab({ currentUser, onOpenPostModalWithPa
         );
       }
 
-      // 2. Sincronizar com o cadastro mestre do paciente
+      // 2. Sincronizar com o cadastro mestre do paciente e histórico de Comissões (.COMMISSIONS)
       const patNameNorm = (patient.name || '').trim().toUpperCase();
       const matchingMaster = patients.find(p => (p.name || '').trim().toUpperCase() === patNameNorm);
       if (matchingMaster && matchingMaster.id && dbService.updatePatient) {
@@ -320,7 +329,27 @@ export default function DialysisScheduleTab({ currentUser, onOpenPostModalWithPa
           accessType,
           needleSize: accessType === 'Fístula Arteriovenosa' ? needleSize : null,
           heparina,
-          isolation: isolation ? 'Uso Único' : null
+          isolation: isolation ? 'Uso Único' : null,
+          accessUpdatedAt: new Date().toISOString()
+        });
+      }
+
+      if (dbService.syncPatientVascularAccess) {
+        await dbService.syncPatientVascularAccess({
+          patientId: matchingMaster?.id || patient.patientId || '',
+          patientName: patient.name,
+          cpf: matchingMaster?.cpf || patient.cpf || '',
+          unitId: activeUnitId === 'all' ? 'betim' : activeUnitId,
+          unit: activeUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim',
+          room: selectedSalon,
+          shift: `${selectedShift} (${cadence})`,
+          accessType,
+          needleSize: accessType === 'Fístula Arteriovenosa' ? needleSize : null,
+          previousAccessType,
+          previousNeedleSize,
+          sourceModule: 'ASSIST',
+          recordedBy: currentUser?.name || currentUser?.email || 'Enfermagem (.ASSIST)',
+          createHistoryEntry: true
         });
       }
 
@@ -728,6 +757,10 @@ export default function DialysisScheduleTab({ currentUser, onOpenPostModalWithPa
                               ) : patient.accessType === 'Cateter Duplo Lúmen' || (patient.accessRaw && patient.accessRaw.toUpperCase().includes('CDL')) ? (
                                 <span style={tabStyles.accessCDL}>
                                   🟡 CDL
+                                </span>
+                              ) : patient.accessType === 'Prótese' || (patient.accessRaw && patient.accessRaw.toUpperCase().includes('PROTESE')) ? (
+                                <span style={{ ...tabStyles.accessFAV, backgroundColor: '#ccfbf1', color: '#0f766e', borderColor: '#5eead4' }}>
+                                  🔵 Prótese
                                 </span>
                               ) : (
                                 <span style={tabStyles.accessFAV}>

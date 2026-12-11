@@ -84,6 +84,7 @@ function normalizePathogenName(raw) {
 export default function CommissionsDashboardTab({
   records,
   patients,
+  consolidatedAccessRows = [],
   onSelectTab,
   onInspectPatient
 }) {
@@ -199,6 +200,50 @@ export default function CommissionsDashboardTab({
 
     const uniquePatients = new Set(scopedRecords.map(r => normalizePatientKey(r.patientName)).filter(Boolean)).size;
 
+    // Distribuição completa de Acessos Vasculares (Pacientes únicos de .ASSIST + .COMMISSIONS)
+    const favPatients = consolidatedAccessRows.filter(r => r.accessCategory === 'FAV');
+    const cdlPatients = consolidatedAccessRows.filter(r => r.accessCategory === 'CDL');
+    const permPatients = consolidatedAccessRows.filter(r => r.accessCategory === 'PERMCATH');
+    const protPatients = consolidatedAccessRows.filter(r => r.accessCategory === 'PRÓTESE' || r.accessCategory === 'PROTESE');
+    const totalAccessPatients = consolidatedAccessRows.length;
+    const definitiveCount = favPatients.length + protPatients.length;
+    const definitivePct = totalAccessPatients > 0 ? Math.round((definitiveCount / totalAccessPatients) * 100) : 0;
+
+    const accessPieData = [
+      { name: 'Fístula (FAV)', value: favPatients.length, color: '#10b981' },
+      { name: 'Cateter (CDL)', value: cdlPatients.length, color: '#0284c7' },
+      { name: 'Permcath', value: permPatients.length, color: '#8b5cf6' },
+      { name: 'Prótese', value: protPatients.length, color: '#14b8a6' }
+    ].filter(x => x.value > 0);
+
+    const needleCounts = { '15': 0, '16': 0, '17': 0 };
+    favPatients.forEach(p => {
+      const sz = String(p.needleSize || '16').trim();
+      if (needleCounts[sz] !== undefined) needleCounts[sz]++;
+    });
+
+    const accessRoomMap = {};
+    consolidatedAccessRows.forEach(r => {
+      const rawRoom = String(r.room || '').trim();
+      const roomKey = /Sal[ãa]o\s*0?1/i.test(rawRoom)
+        ? 'Salão 01'
+        : /Sal[ãa]o\s*0?2/i.test(rawRoom)
+          ? 'Salão 02'
+          : /Sal[ãa]o\s*0?3/i.test(rawRoom)
+            ? 'Salão 03'
+            : 'Outros';
+      if (!accessRoomMap[roomKey]) {
+        accessRoomMap[roomKey] = { name: roomKey, FAV: 0, CDL: 0, Permcath: 0, 'Prótese': 0 };
+      }
+      if (r.accessCategory === 'FAV') accessRoomMap[roomKey].FAV++;
+      else if (r.accessCategory === 'CDL') accessRoomMap[roomKey].CDL++;
+      else if (r.accessCategory === 'PERMCATH') accessRoomMap[roomKey].Permcath++;
+      else if (r.accessCategory === 'PRÓTESE' || r.accessCategory === 'PROTESE') accessRoomMap[roomKey]['Prótese']++;
+    });
+    const accessByRoomData = ['Salão 01', 'Salão 02', 'Salão 03', 'Outros']
+      .map(k => accessRoomMap[k])
+      .filter(Boolean);
+
     const pctDelta = (cur, prev) => {
       if (!prev || prev <= 0) return null;
       return Math.round(((cur - prev) / prev) * 100);
@@ -209,6 +254,15 @@ export default function CommissionsDashboardTab({
       curPerm,
       curAcesso,
       acessoDelta: pctDelta(curAcesso, prevAcesso),
+      totalAccessPatients,
+      favCount: favPatients.length,
+      cdlCount: cdlPatients.length,
+      permCount: permPatients.length,
+      protCount: protPatients.length,
+      definitivePct,
+      needleCounts,
+      accessPieData,
+      accessByRoomData,
       infCount: infScope.length,
       infDelta: pctDelta(infCur, infPrev),
       vancoCount,
@@ -232,7 +286,7 @@ export default function CommissionsDashboardTab({
       obitoPrevalenteCount,
       uniquePatients
     };
-  }, [records, scopedRecords, currentComp, prevComp]);
+  }, [records, scopedRecords, consolidatedAccessRows, currentComp, prevComp]);
 
   const monthlyTimelineData = useMemo(() => {
     return CHART_MONTHS.map(m => {
@@ -253,7 +307,9 @@ export default function CommissionsDashboardTab({
       return {
         name: m.name,
         CDL: mAcc.filter(r => r.accessCategory === 'CDL').length,
-        Permcath: mAcc.filter(r => r.accessCategory === 'PERMCATH').length
+        Permcath: mAcc.filter(r => r.accessCategory === 'PERMCATH').length,
+        FAV: mAcc.filter(r => r.accessCategory === 'FAV').length,
+        'Prótese': mAcc.filter(r => r.accessCategory === 'PRÓTESE' || r.accessCategory === 'PROTESE').length
       };
     });
   }, [records]);
@@ -330,11 +386,13 @@ export default function CommissionsDashboardTab({
       <div style={styles.kpiGrid}>
         <div style={styles.kpiCard} onClick={() => onSelectTab('acesso')}>
           <div style={styles.kpiTop}>
-            <span style={styles.kpiLabel}>Acesso ({CHART_MONTHS.find(m => m.competence === currentComp)?.name})</span>
-            {renderDeltaBadge(analytics.acessoDelta, true)}
+            <span style={styles.kpiLabel}>Acessos (Pacientes)</span>
+            <span style={styles.pillSuccess}>{analytics.definitivePct}% FAV/Prót.</span>
           </div>
-          <strong style={{ ...styles.kpiValue, color: '#0284c7' }}>{analytics.curAcesso}</strong>
-          <span style={styles.kpiSub}>CDL: {analytics.curCdl} • Permcath: {analytics.curPerm}</span>
+          <strong style={{ ...styles.kpiValue, color: '#0284c7' }}>{analytics.totalAccessPatients}</strong>
+          <span style={styles.kpiSub}>
+            FAV: {analytics.favCount} • CDL: {analytics.cdlCount} • Perm: {analytics.permCount} • Prót: {analytics.protCount}
+          </span>
         </div>
 
         <div style={styles.kpiCard} onClick={() => onSelectTab('infeccao')}>
@@ -381,6 +439,64 @@ export default function CommissionsDashboardTab({
           <strong style={{ ...styles.kpiValue, color: '#059669' }}>{analytics.uniquePatients}</strong>
           <span style={styles.kpiSub}>Em acompanhamento de {patients.length}</span>
         </div>
+      </div>
+
+      {/* Nova Visão Consolidada: Todos os Acessos Vasculares do Sistema (.ASSIST + .COMMISSIONS) */}
+      <div style={styles.accessCardsGrid}>
+        {[
+          {
+            label: 'Fístula (FAV)',
+            count: analytics.favCount,
+            color: '#15803d',
+            bg: '#f0fdf4',
+            border: '#bbf7d0',
+            sub: `Ag.15: ${analytics.needleCounts['15']} • Ag.16: ${analytics.needleCounts['16']} • Ag.17: ${analytics.needleCounts['17']}`
+          },
+          {
+            label: 'Cateter (CDL)',
+            count: analytics.cdlCount,
+            color: '#0369a1',
+            bg: '#f0f9ff',
+            border: '#bae6fd',
+            sub: 'Acesso temporário em acompanhamento'
+          },
+          {
+            label: 'Permcath',
+            count: analytics.permCount,
+            color: '#7e22ce',
+            bg: '#faf5ff',
+            border: '#e9d5ff',
+            sub: 'Cateter de longa permanência'
+          },
+          {
+            label: 'Prótese',
+            count: analytics.protCount,
+            color: '#0f766e',
+            bg: '#f0fdfa',
+            border: '#99f6e4',
+            sub: 'Prótese vascular definitiva'
+          }
+        ].map(card => {
+          const pct = analytics.totalAccessPatients > 0
+            ? Math.round((card.count / analytics.totalAccessPatients) * 100)
+            : 0;
+          return (
+            <div
+              key={card.label}
+              onClick={() => onSelectTab('acesso')}
+              style={{ ...styles.accessTypeCard, backgroundColor: card.bg, borderColor: card.border }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '0.75rem', fontWeight: '800', color: card.color }}>{card.label}</span>
+                <span style={{ fontSize: '0.7rem', fontWeight: '800', color: card.color, backgroundColor: '#fff', padding: '0.08rem 0.4rem', borderRadius: '999px', border: `1px solid ${card.border}` }}>
+                  {pct}%
+                </span>
+              </div>
+              <strong style={{ fontSize: '1.45rem', fontWeight: '800', color: card.color, lineHeight: 1.1 }}>{card.count}</strong>
+              <span style={{ fontSize: '0.7rem', color: '#475569' }}>{card.sub}</span>
+            </div>
+          );
+        })}
       </div>
 
       {/* Diagnósticos e Insights Automáticos */}
@@ -464,7 +580,48 @@ export default function CommissionsDashboardTab({
         </div>
 
         <div style={styles.chartCard}>
-          <h4 style={styles.chartTitle}>Evolução de Cateteres (CDL vs Permcath)</h4>
+          <h4 style={styles.chartTitle}>Acessos por Tipo & Salão (Pacientes)</h4>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', alignItems: 'center' }}>
+            <div style={{ width: '100%', height: 245 }}>
+              <ResponsiveContainer>
+                <PieChart>
+                  <Pie
+                    data={analytics.accessPieData}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={45}
+                    outerRadius={80}
+                    paddingAngle={3}
+                  >
+                    {analytics.accessPieData.map((entry, i) => (
+                      <Cell key={i} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <div style={{ width: '100%', height: 245 }}>
+              <ResponsiveContainer>
+                <BarChart data={analytics.accessByRoomData} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="name" fontSize={11} />
+                  <YAxis fontSize={11} />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  <Bar dataKey="FAV" stackId="a" fill="#10b981" />
+                  <Bar dataKey="CDL" stackId="a" fill="#0284c7" />
+                  <Bar dataKey="Permcath" stackId="a" fill="#8b5cf6" />
+                  <Bar dataKey="Prótese" stackId="a" fill="#14b8a6" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        <div style={styles.chartCard}>
+          <h4 style={styles.chartTitle}>Evolução de Acessos (FAV, Prótese, CDL & Permcath)</h4>
           <div style={{ width: '100%', height: 270 }}>
             <ResponsiveContainer>
               <AreaChart data={accessTimelineData}>
@@ -475,6 +632,8 @@ export default function CommissionsDashboardTab({
                 <Legend />
                 <Area type="monotone" dataKey="Permcath" stackId="1" stroke="#8b5cf6" fill="#ddd6fe" />
                 <Area type="monotone" dataKey="CDL" stackId="1" stroke="#0284c7" fill="#bae6fd" />
+                <Area type="monotone" dataKey="FAV" stackId="1" stroke="#10b981" fill="#bbf7d0" />
+                <Area type="monotone" dataKey="Prótese" stackId="1" stroke="#14b8a6" fill="#99f6e4" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -679,6 +838,20 @@ const styles = {
     border: '1px solid var(--border-color)',
     borderRadius: '12px',
     padding: '0.95rem 1.1rem',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.25rem',
+    cursor: 'pointer'
+  },
+  accessCardsGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))',
+    gap: '0.85rem'
+  },
+  accessTypeCard: {
+    border: '1px solid',
+    borderRadius: '12px',
+    padding: '0.85rem 1rem',
     display: 'flex',
     flexDirection: 'column',
     gap: '0.25rem',

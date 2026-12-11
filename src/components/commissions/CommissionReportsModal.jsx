@@ -7,17 +7,19 @@ import * as XLSX from 'xlsx';
 /**
  * Central de Relatórios do Módulo .COMMISSIONS (PDF paisagem e Excel)
  */
-export default function CommissionReportsModal({ isOpen, onClose, records, competenceFilter }) {
+export default function CommissionReportsModal({ isOpen, onClose, records, consolidatedAccessRows, competenceFilter }) {
   const [selectedDomain, setSelectedDomain] = useState('acesso');
   const [selectedCompetence, setSelectedCompetence] = useState(competenceFilter || 'all');
 
   if (!isOpen) return null;
 
-  const filtered = (records || []).filter(r => {
-    if (selectedDomain !== 'all' && r.domain !== selectedDomain) return false;
-    if (selectedCompetence !== 'all' && r.competence !== selectedCompetence) return false;
-    return true;
-  });
+  const filtered = selectedDomain === 'acesso' && Array.isArray(consolidatedAccessRows) && consolidatedAccessRows.length > 0
+    ? consolidatedAccessRows
+    : (records || []).filter(r => {
+        if (selectedDomain !== 'all' && r.domain !== selectedDomain) return false;
+        if (selectedCompetence !== 'all' && r.competence !== selectedCompetence) return false;
+        return true;
+      });
 
   const handleExportPdf = () => {
     const doc = new jsPDF({ orientation: 'landscape' });
@@ -30,8 +32,17 @@ export default function CommissionReportsModal({ isOpen, onClose, records, compe
     let body = [];
 
     if (selectedDomain === 'acesso') {
-      head = [['Paciente', 'Tipo', 'Mês', 'Salão', 'Turno', 'Implante', 'Motivo', 'Status']];
-      body = filtered.map(r => [r.patientName, r.accessCategory || '-', r.monthLabel || '-', r.room || '-', r.shift || '-', r.implantDate || '-', (r.reason || '').slice(0, 45), (r.status || '').slice(0, 45)]);
+      head = [['Paciente', 'Acesso', 'Salão', 'Turno', 'Médico', 'Implante', 'Histórico', 'Status']];
+      body = filtered.map(r => [
+        r.patientName,
+        `${r.accessCategory || '-'}${r.accessCategory === 'FAV' && r.needleSize ? ` Ag.${r.needleSize}` : ''}`,
+        r.room || '-',
+        r.shift || '-',
+        r.doctor || '-',
+        r.implantDate || '-',
+        (r.history || '').slice(0, 45),
+        (r.status || '').slice(0, 40)
+      ]);
     } else if (selectedDomain === 'infeccao') {
       head = [['Paciente', 'Mês', 'Data', 'Acesso', 'Motivo', 'Antibiótico', 'Vancomicina', 'Observações']];
       body = filtered.map(r => [r.patientName, r.monthLabel || '-', r.eventDate || '-', r.accessType || '-', (r.reason || '').slice(0, 40), (r.antibiotic || '').slice(0, 40), r.vancomycin || '-', (r.observations || '').slice(0, 40)]);

@@ -26,7 +26,7 @@ import * as XLSX from 'xlsx';
 import ModuleHeader from '../common/ModuleHeader';
 import { useUnit } from '../../contexts/UnitContext';
 import { dbService } from '../../firebase';
-import { normalizePatientKey } from '../../services/firebase/commissionsService';
+import { normalizePatientKey, buildConsolidatedAccessRows } from '../../services/firebase/commissionsService';
 import CommissionsDashboardTab from './CommissionsDashboardTab';
 import PatientCommissionsModal from './PatientCommissionsModal';
 import CommissionRecordModal from './CommissionRecordModal';
@@ -62,8 +62,7 @@ const MONTHS_OPTIONS = [
 const SORT_COLUMNS_BY_TAB = {
   acesso: [
     { key: 'patientName', label: 'Paciente' },
-    { key: 'accessCategory', label: 'Tipo' },
-    { key: 'competence', label: 'Mês' },
+    { key: 'accessCategory', label: 'Acesso' },
     { key: 'room', label: 'Salão' },
     { key: 'shift', label: 'Turno' },
     { key: 'doctor', label: 'Médico' },
@@ -173,6 +172,7 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
   const [activeTab, setActiveTab] = useState('painel');
   const [records, setRecords] = useState([]);
   const [patients, setPatients] = useState([]);
+  const [dialysisSchedules, setDialysisSchedules] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
 
@@ -221,13 +221,15 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [commList, patList] = await Promise.all([
+      const [commList, patList, schedData] = await Promise.all([
         dbService.getCommissionRecords({ unitId: activeUnitId }),
-        dbService.getPatients()
+        dbService.getPatients(),
+        dbService.getAllDialysisSchedules ? dbService.getAllDialysisSchedules().catch(() => null) : Promise.resolve(null)
       ]);
       const scopedPatients = typeof filterByActiveUnit === 'function' ? filterByActiveUnit(patList || []) : (patList || []);
       setRecords(commList || []);
       setPatients(scopedPatients.length > 0 ? scopedPatients : (patList || []));
+      setDialysisSchedules(schedData || null);
     } catch (err) {
       console.error('Erro ao carregar Comissões de Enfermagem:', err);
       showToast('Erro ao carregar dados das comissões.', 'error');
@@ -272,18 +274,49 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     return norm ? (patientLookup.byName.get(norm) || null) : null;
   }, [patientLookup]);
 
+  const consolidatedAccessRows = useMemo(
+    () => buildConsolidatedAccessRows({ records, patients, dialysisSchedules }),
+    [records, patients, dialysisSchedules]
+  );
+
   const filteredRecords = useMemo(() => {
     if (activeTab === 'painel') return [];
     const term = searchTerm.trim().toLowerCase();
+
+    if (activeTab === 'acesso') {
+      return consolidatedAccessRows
+        .filter(r => {
+          if (accessCategoryFilter !== 'all' && r.accessCategory !== accessCategoryFilter) {
+            return false;
+          }
+          if (term) {
+            const blob = [
+              r.patientName,
+              r.cpf,
+              r.accessCategory,
+              r.accessType,
+              r.room,
+              r.shift,
+              r.doctor,
+              r.reason,
+              r.history,
+              r.status
+            ]
+              .filter(Boolean)
+              .join(' ')
+              .toLowerCase();
+            if (!blob.includes(term)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => compareCommissionFields(a, b, sortConfig));
+    }
 
     return records
       .filter(r => {
         if (r.domain !== activeTab) return false;
         if (competenceFilter !== 'all' && r.competence !== competenceFilter) return false;
 
-        if (activeTab === 'acesso' && accessCategoryFilter !== 'all' && r.accessCategory !== accessCategoryFilter) {
-          return false;
-        }
         if (activeTab === 'infeccao') {
           if (infectionSubTypeFilter !== 'all' && r.subType !== infectionSubTypeFilter) return false;
           if (vancomycinFilter !== 'all') {
@@ -315,6 +348,7 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
       .sort((a, b) => compareCommissionFields(a, b, sortConfig));
   }, [
     records,
+    consolidatedAccessRows,
     activeTab,
     competenceFilter,
     accessCategoryFilter,
@@ -373,6 +407,12 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
       return;
     }
 
+    if (finalPayload.domain === 'acesso') {
+      await loadAll();
+      showToast('Acesso salvo e sincronizado entre .COMMISSIONS e .ASSIST!');
+      return;
+    }
+
     setRecords(prev => {
       let next = [...prev];
       const idx = next.findIndex(r => r.id === cleanSaved.id);
@@ -399,7 +439,11 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     setDeleting(true);
     try {
       await dbService.deleteCommissionRecord(confirmDeleteRecord.id);
-      setRecords(prev => prev.filter(r => r.id !== confirmDeleteRecord.id));
+      if (confirmDeleteRecord.domain === 'acesso') {
+        await loadAll();
+      } else {
+        setRecords(prev => prev.filter(r => r.id !== confirmDeleteRecord.id));
+      }
       setConfirmDeleteRecord(null);
       showToast('Registro excluído com sucesso.');
     } catch (err) {
@@ -420,6 +464,10 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
 
   const handleSelectTab = (tabId) => {
     setActiveTab(tabId);
+    if (tabId === 'acesso') {
+      setSortConfig({ key: 'patientName', direction: 'asc' });
+      return;
+    }
     const validCols = SORT_COLUMNS_BY_TAB[tabId] || [];
     if (validCols.length > 0 && !validCols.some(c => c.key === sortConfig.key)) {
       setSortConfig({ key: 'competence', direction: 'desc' });
@@ -466,21 +514,61 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     );
   };
 
+  const renderAccessBadge = (rec) => {
+    const cat = String(rec?.accessCategory || '').toUpperCase();
+    const stylesByCat = cat === 'FAV'
+      ? { backgroundColor: '#dcfce7', color: '#15803d' }
+      : cat === 'PRÓTESE' || cat === 'PROTESE'
+        ? { backgroundColor: '#ccfbf1', color: '#0f766e' }
+        : cat === 'CDL'
+          ? { backgroundColor: '#e0f2fe', color: '#0369a1' }
+          : { backgroundColor: '#f3e8ff', color: '#7e22ce' };
+    return (
+      <span style={{
+        padding: '0.12rem 0.42rem',
+        borderRadius: '4px',
+        fontSize: '0.7rem',
+        fontWeight: '700',
+        whiteSpace: 'nowrap',
+        ...stylesByCat
+      }}>
+        {cat || 'N/I'}{cat === 'FAV' && rec?.needleSize ? ` Ag.${rec.needleSize}` : ''}
+      </span>
+    );
+  };
+
+  const getPatientModalTarget = (rec) => {
+    const linked = findLinkedPatient(rec) || rec?.patientObj || {
+      id: rec?.patientId || '',
+      name: rec?.patientName,
+      room: rec?.room || '',
+      shift: rec?.shift || '',
+      accessType: rec?.accessType || rec?.accessCategory || ''
+    };
+    return { name: rec?.patientName, patientObj: linked };
+  };
+
   const renderPatientCell = (rec) => {
-    const linked = findLinkedPatient(rec);
     return (
       <div>
         <button
           type="button"
-          onClick={() => setInspectPatient({ name: rec.patientName, patientObj: linked })}
+          onClick={() => setInspectPatient(getPatientModalTarget(rec))}
           style={{ ...styles.patientLinkBtn, fontSize: isCompact ? '0.76rem' : '0.82rem' }}
-          title="Abrir prontuário consolidado nas comissões"
+          title="Abrir histórico completo do paciente"
         >
           {rec.patientName}
         </button>
-        {!isCompact && rec.patientRawNote && (
+        {!isCompact && (rec.patientRawNote || (activeTab === 'acesso' && rec.historyCount > 0)) && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.66rem', color: '#64748b' }}>{rec.patientRawNote}</span>
+            {activeTab === 'acesso' && rec.historyCount > 0 && (
+              <span style={{ fontSize: '0.65rem', color: '#0369a1', backgroundColor: '#f0f9ff', padding: '0.05rem 0.35rem', borderRadius: '4px', fontWeight: '700' }}>
+                {rec.historyCount} {rec.historyCount === 1 ? 'registro' : 'registros'}
+              </span>
+            )}
+            {rec.patientRawNote && (
+              <span style={{ fontSize: '0.66rem', color: '#64748b' }}>{rec.patientRawNote}</span>
+            )}
           </div>
         )}
       </div>
@@ -491,9 +579,15 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center' }}>
       <button
         type="button"
-        onClick={() => setDetailRecord(rec)}
+        onClick={() => {
+          if (activeTab === 'acesso') {
+            setInspectPatient(getPatientModalTarget(rec));
+          } else {
+            setDetailRecord(rec);
+          }
+        }}
         style={styles.iconActionBtn}
-        title="Visualizar detalhes"
+        title={activeTab === 'acesso' ? 'Histórico completo do paciente' : 'Visualizar detalhes'}
       >
         <Eye size={14} />
       </button>
@@ -508,14 +602,16 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
       >
         <Edit2 size={14} />
       </button>
-      <button
-        type="button"
-        onClick={() => setConfirmDeleteRecord(rec)}
-        style={{ ...styles.iconActionBtn, color: '#dc2626' }}
-        title="Excluir"
-      >
-        <Trash2 size={14} />
-      </button>
+      {rec.id && (
+        <button
+          type="button"
+          onClick={() => setConfirmDeleteRecord(rec)}
+          style={{ ...styles.iconActionBtn, color: '#dc2626' }}
+          title="Excluir"
+        >
+          <Trash2 size={14} />
+        </button>
+      )}
     </div>
   );
 
@@ -555,22 +651,13 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
                     {rec.patientName}
                   </button>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-                    {[rec.monthLabel, rec.room, rec.shift].filter(Boolean).join(' • ')}
+                    {activeTab === 'acesso'
+                      ? [rec.room, rec.shift, rec.historyCount > 0 ? `${rec.historyCount} ${rec.historyCount === 1 ? 'registro' : 'registros'}` : null].filter(Boolean).join(' • ')
+                      : [rec.monthLabel, rec.room, rec.shift].filter(Boolean).join(' • ')}
                   </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.2rem' }}>
-                  {rec.accessCategory && (
-                    <span style={{
-                      fontSize: '0.68rem',
-                      fontWeight: '800',
-                      padding: '0.1rem 0.42rem',
-                      borderRadius: '4px',
-                      backgroundColor: rec.accessCategory === 'CDL' ? '#e0f2fe' : '#f3e8ff',
-                      color: rec.accessCategory === 'CDL' ? '#0369a1' : '#7e22ce'
-                    }}>
-                      {rec.accessCategory}
-                    </span>
-                  )}
+                  {rec.accessCategory && renderAccessBadge(rec)}
                   {activeTab === 'infeccao' && rec.vancomycin && (
                     <span style={{
                       fontSize: '0.68rem',
@@ -713,7 +800,11 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
         {TABS.map(tab => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
-          const count = tab.id === 'painel' ? records.length : records.filter(r => r.domain === tab.id).length;
+          const count = tab.id === 'painel'
+            ? records.length
+            : tab.id === 'acesso'
+              ? consolidatedAccessRows.length
+              : records.filter(r => r.domain === tab.id).length;
           return (
             <button
               key={tab.id}
@@ -754,6 +845,7 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
         <CommissionsDashboardTab
           records={records}
           patients={patients}
+          consolidatedAccessRows={consolidatedAccessRows}
           onSelectTab={(tab) => handleSelectTab(tab)}
           onInspectPatient={(item) => setInspectPatient({ name: item.patientName, patientObj: findLinkedPatient(item) })}
         />
@@ -772,20 +864,24 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
               />
             </div>
 
-            <div style={styles.filterGroup}>
-              <label style={styles.filterLabel}>Mês</label>
-              <select value={competenceFilter} onChange={e => setCompetenceFilter(e.target.value)} style={styles.filterInput}>
-                {MONTHS_OPTIONS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-              </select>
-            </div>
+            {activeTab !== 'acesso' && (
+              <div style={styles.filterGroup}>
+                <label style={styles.filterLabel}>Mês</label>
+                <select value={competenceFilter} onChange={e => setCompetenceFilter(e.target.value)} style={styles.filterInput}>
+                  {MONTHS_OPTIONS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+                </select>
+              </div>
+            )}
 
             {activeTab === 'acesso' && (
               <div style={styles.filterGroup}>
-                <label style={styles.filterLabel}>Tipo</label>
+                <label style={styles.filterLabel}>Acesso</label>
                 <select value={accessCategoryFilter} onChange={e => setAccessCategoryFilter(e.target.value)} style={styles.filterInput}>
                   <option value="all">Todos</option>
-                  <option value="CDL">CDL</option>
+                  <option value="FAV">Fístula (FAV)</option>
+                  <option value="CDL">Cateter (CDL)</option>
                   <option value="PERMCATH">Permcath</option>
+                  <option value="PRÓTESE">Prótese</option>
                 </select>
               </div>
             )}
@@ -899,8 +995,7 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
                   {activeTab === 'acesso' && (
                     <tr>
                       {renderSortableHeader('Paciente', 'patientName')}
-                      {renderSortableHeader('Tipo', 'accessCategory')}
-                      {renderSortableHeader('Mês', 'competence')}
+                      {renderSortableHeader('Acesso', 'accessCategory')}
                       {renderSortableHeader('Salão', 'room')}
                       {renderSortableHeader('Turno', 'shift')}
                       {renderSortableHeader('Médico', 'doctor')}
@@ -992,21 +1087,9 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
 
                     if (activeTab === 'acesso') {
                       return (
-                        <tr key={rec.id}>
+                        <tr key={rec.rowKey || rec.id || rec.patientName}>
                           <td style={cellPadStyle}>{renderPatientCell(rec)}</td>
-                          <td style={cellPadStyle}>
-                            <span style={{
-                              padding: '0.12rem 0.4rem',
-                              borderRadius: '4px',
-                              fontSize: '0.7rem',
-                              fontWeight: '700',
-                              backgroundColor: rec.accessCategory === 'CDL' ? '#e0f2fe' : '#f3e8ff',
-                              color: rec.accessCategory === 'CDL' ? '#0369a1' : '#7e22ce'
-                            }}>
-                              {rec.accessCategory}
-                            </span>
-                          </td>
-                          <td style={cellPadStyle}>{rec.monthLabel}</td>
+                          <td style={cellPadStyle}>{renderAccessBadge(rec)}</td>
                           <td style={cellPadStyle}>{rec.room || '-'}</td>
                           <td style={cellPadStyle}>{rec.shift || '-'}</td>
                           <td style={cellPadStyle}>{rec.doctor || '-'}</td>
@@ -1225,6 +1308,7 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
         isOpen={Boolean(isReportsOpen)}
         onClose={() => setIsReportsOpen && setIsReportsOpen(false)}
         records={records}
+        consolidatedAccessRows={consolidatedAccessRows}
         competenceFilter={competenceFilter}
       />
     </div>

@@ -151,9 +151,24 @@ export default function PatientCommissionsSummary({ patientId, patientName, prel
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)' }}>
                     <Calendar size={14} color="#64748b" />
                     <span>{rec.monthLabel || rec.competence || '2026'}</span>
-                    {rec.accessCategory && (
-                      <span style={{ padding: '0.1rem 0.45rem', borderRadius: '4px', fontSize: '0.7rem', backgroundColor: rec.accessCategory === 'CDL' ? '#e0f2fe' : '#f3e8ff', color: rec.accessCategory === 'CDL' ? '#0369a1' : '#7e22ce' }}>
-                        {rec.accessCategory}
+                    {rec.accessCategory && (() => {
+                      const cat = String(rec.accessCategory).toUpperCase();
+                      const pillColors = cat === 'FAV'
+                        ? { bg: '#dcfce7', color: '#15803d' }
+                        : cat === 'PRÓTESE' || cat === 'PROTESE'
+                          ? { bg: '#ccfbf1', color: '#0f766e' }
+                          : cat === 'CDL'
+                            ? { bg: '#e0f2fe', color: '#0369a1' }
+                            : { bg: '#f3e8ff', color: '#7e22ce' };
+                      return (
+                        <span style={{ padding: '0.1rem 0.45rem', borderRadius: '4px', fontSize: '0.7rem', backgroundColor: pillColors.bg, color: pillColors.color }}>
+                          {rec.accessCategory}{cat === 'FAV' && rec.needleSize ? ` Ag.${rec.needleSize}` : ''}
+                        </span>
+                      );
+                    })()}
+                    {rec.sourceModule && (
+                      <span style={{ padding: '0.08rem 0.4rem', borderRadius: '4px', fontSize: '0.66rem', backgroundColor: '#f1f5f9', color: '#475569' }}>
+                        {rec.sourceModule === 'ASSIST' ? '.ASSIST' : '.COMMISSIONS'}
                       </span>
                     )}
                     {rec.room && <span style={{ color: 'var(--text-muted)', fontWeight: '500' }}>• {rec.room}</span>}

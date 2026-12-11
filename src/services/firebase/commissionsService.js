@@ -525,6 +525,27 @@ export const saveCommissionRecord = async (recordData) => {
     }
   }
 
+  // Regra 6: Ao salvar registro de Acesso em .COMMISSIONS, sincroniza cadastro central e .ASSIST (Escala HD)
+  if (finalItem.domain === 'acesso' && !finalItem._skipAccessSync) {
+    try {
+      await syncPatientVascularAccess({
+        patientId: finalItem.patientId,
+        patientName: finalItem.patientName,
+        unitId: finalItem.unitId,
+        unit: finalItem.unit,
+        room: finalItem.room,
+        shift: finalItem.shift,
+        accessCategory: finalItem.accessCategory,
+        accessType: finalItem.accessType,
+        needleSize: finalItem.needleSize,
+        sourceModule: 'COMMISSIONS',
+        createHistoryEntry: false
+      });
+    } catch (err) {
+      console.warn('Falha ao sincronizar acesso com .ASSIST e cadastro central:', err);
+    }
+  }
+
   if (USE_MOCK && inMemoryMockRecords) {
     try {
       localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(inMemoryMockRecords.slice(0, 500)));
@@ -555,4 +576,419 @@ export const getCommissionMissingPatientsSeed = async () => {
   const seedModule = await import('../../data/initialCommissionsData.json');
   return (seedModule.default || seedModule).missingPatients || [];
 };
+
+export function normalizeAccessCategory(rawType, rawText = '') {
+  const combined = `${rawType || ''} ${rawText || ''}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .trim();
+  if (!combined) return '';
+  if (combined.includes('PERMCATH') || /\bPERM\b/.test(combined)) return 'PERMCATH';
+  if (combined.includes('CDL') || combined.includes('DUPLO LUMEN')) return 'CDL';
+  if (combined.includes('PROTESE')) return 'PRÓTESE';
+  if (combined.includes('FAV') || combined.includes('FISTULA')) return 'FAV';
+  return '';
+}
+
+export function accessCategoryToFullType(category) {
+  const norm = normalizeAccessCategory(category);
+  if (norm === 'PERMCATH') return 'Permcath';
+  if (norm === 'CDL') return 'Cateter Duplo Lúmen';
+  if (norm === 'PRÓTESE') return 'Prótese';
+  if (norm === 'FAV') return 'Fístula Arteriovenosa';
+  return category || 'Fístula Arteriovenosa';
+}
+
+function rebuildAssistAccessRaw(slotObj, fullAccessType, needleSize) {
+  const isoFlag = Boolean(slotObj?.isolation || String(slotObj?.accessRaw || '').toUpperCase().includes('USO'));
+  const heparina = slotObj?.heparina || '';
+  let raw = fullAccessType === 'Permcath'
+    ? 'PERM'
+    : fullAccessType === 'Cateter Duplo Lúmen'
+      ? 'CDL'
+      : fullAccessType === 'Prótese'
+        ? 'PROTESE'
+        : `FAV Ag.${needleSize || slotObj?.needleSize || '16'}`;
+  if (isoFlag) raw += ' USO ÚNICO';
+  if (heparina) raw += ` Heparina:${heparina}`;
+  return raw;
+}
+
+/**
+ * Sincroniza bidirecionalmente alterações de acesso vascular entre .ASSIST (Escala HD),
+ * Cadastro Central (patients) e .COMMISSIONS (aba Acesso + histórico).
+ */
+export const syncPatientVascularAccess = async (params = {}) => {
+  const {
+    patientId = '',
+    patientName = '',
+    cpf = '',
+    unitId = 'betim',
+    unit = 'Betim',
+    room = '',
+    shift = '',
+    accessCategory = '',
+    accessType = '',
+    needleSize = '16',
+    previousAccessType = '',
+    previousNeedleSize = '',
+    sourceModule = 'COMMISSIONS',
+    recordedBy = '',
+    createHistoryEntry = true
+  } = params;
+
+  const resolvedCategory = normalizeAccessCategory(accessCategory || accessType);
+  const fullAccessType = accessType || accessCategoryToFullType(resolvedCategory);
+  const effectiveNeedle = fullAccessType === 'Fístula Arteriovenosa' ? (needleSize || '16') : null;
+  const nowIso = new Date().toISOString();
+  const cleanCpf = String(cpf || '').replace(/\D/g, '');
+  const normName = normalizePatientKey(patientName);
+
+  if (!patientId && !normName) return { synced: false };
+
+  const matchesTarget = (obj) => {
+    if (!obj) return false;
+    const ids = [obj.id, obj.patientId, obj.patientRefId].filter(Boolean);
+    if (patientId && ids.includes(patientId)) return true;
+    const oCpf = String(obj.cpf || '').replace(/\D/g, '');
+    if (cleanCpf.length === 11 && oCpf === cleanCpf) return true;
+    const oName = normalizePatientKey(obj.name || obj.patientName || obj.officialName || '');
+    return normName && oName === normName;
+  };
+
+  let resolvedPatientId = patientId || '';
+  let resolvedPatientObj = null;
+
+  // 1. Atualiza o Cadastro Central de Pacientes
+  if (!USE_MOCK) {
+    try {
+      const { getFirestore, collection, getDocs, doc, updateDoc, setDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+
+      const patSnap = await getDocs(collection(db, 'patients'));
+      const matchedPats = patSnap.docs.filter(d => matchesTarget({ id: d.id, ...d.data() }));
+      if (matchedPats.length > 0) {
+        resolvedPatientId = resolvedPatientId || matchedPats[0].id;
+        resolvedPatientObj = { id: matchedPats[0].id, ...matchedPats[0].data() };
+        await Promise.all(matchedPats.map(d => updateDoc(doc(db, 'patients', d.id), {
+          accessType: fullAccessType,
+          needleSize: effectiveNeedle,
+          accessUpdatedAt: nowIso,
+          ...(room ? { room } : {}),
+          ...(shift ? { shift } : {}),
+          updatedAt: nowIso
+        })));
+      }
+
+      // 2. Quando alterado em .COMMISSIONS, reflete nos pontos ativos da Escala HD (.ASSIST)
+      if (sourceModule !== 'ASSIST') {
+        try {
+          const schedSnap = await getDocs(collection(db, 'dialysis_schedules'));
+          for (const sDoc of schedSnap.docs) {
+            const data = sDoc.data();
+            if (!Array.isArray(data?.points)) continue;
+            let changed = false;
+            const updatedPoints = data.points.map(pt => {
+              const copy = { ...pt };
+              ['sqs', 'tqs'].forEach(cad => {
+                if (!copy[cad]) return;
+                const slotCopy = { ...copy[cad] };
+                ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'mainPatient'].forEach(k => {
+                  if (slotCopy[k] && matchesTarget(slotCopy[k])) {
+                    slotCopy[k] = {
+                      ...slotCopy[k],
+                      accessType: fullAccessType,
+                      needleSize: effectiveNeedle,
+                      accessRaw: rebuildAssistAccessRaw(slotCopy[k], fullAccessType, effectiveNeedle),
+                      accessUpdatedAt: nowIso
+                    };
+                    changed = true;
+                  }
+                });
+                copy[cad] = slotCopy;
+              });
+              return copy;
+            });
+            if (changed) {
+              await setDoc(doc(db, 'dialysis_schedules', sDoc.id), { ...data, points: updatedPoints, updatedAt: nowIso });
+            }
+          }
+        } catch (errAssist) {
+          console.warn('Falha ao refletir alteração de acesso em dialysis_schedules:', errAssist);
+        }
+      }
+    } catch (err) {
+      console.warn('Erro ao sincronizar acesso vascular no Firestore:', err);
+    }
+  }
+
+  // 2B. Sincroniza cache local de Escala HD (para ambas direções e fallback offline)
+  if (sourceModule !== 'ASSIST') {
+    try {
+      const rawSched = localStorage.getItem('nexa_dialysis_schedules');
+      if (rawSched) {
+        const parsed = JSON.parse(rawSched);
+        let changedLocal = false;
+        for (const sal of Object.keys(parsed || {})) {
+          for (const tur of Object.keys(parsed[sal] || {})) {
+            const obj = parsed[sal][tur];
+            if (!Array.isArray(obj?.points)) continue;
+            obj.points = obj.points.map(pt => {
+              const copy = { ...pt };
+              ['sqs', 'tqs'].forEach(cad => {
+                if (!copy[cad]) return;
+                const slotCopy = { ...copy[cad] };
+                ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'mainPatient'].forEach(k => {
+                  if (slotCopy[k] && matchesTarget(slotCopy[k])) {
+                    slotCopy[k] = {
+                      ...slotCopy[k],
+                      accessType: fullAccessType,
+                      needleSize: effectiveNeedle,
+                      accessRaw: rebuildAssistAccessRaw(slotCopy[k], fullAccessType, effectiveNeedle),
+                      accessUpdatedAt: nowIso
+                    };
+                    changedLocal = true;
+                  }
+                });
+                copy[cad] = slotCopy;
+              });
+              return copy;
+            });
+          }
+        }
+        if (changedLocal) {
+          localStorage.setItem('nexa_dialysis_schedules', JSON.stringify(parsed));
+        }
+      }
+    } catch {}
+  }
+
+  // 3. Registra histórico na aba Acesso de .COMMISSIONS quando alterado pelo módulo .ASSIST
+  let createdHistoryRecord = null;
+  if (createHistoryEntry && sourceModule === 'ASSIST') {
+    const prevCat = normalizeAccessCategory(previousAccessType);
+    const hasAccessChanged =
+      !previousAccessType ||
+      prevCat !== resolvedCategory ||
+      (resolvedCategory === 'FAV' && String(previousNeedleSize || '16') !== String(effectiveNeedle || '16'));
+
+    if (hasAccessChanged) {
+      const now = new Date();
+      const comp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const mIdx = now.getMonth() + 1;
+      const monthLabel = PORTUGUESE_MONTHS[mIdx] || comp;
+      const prevLabel = previousAccessType
+        ? `${normalizeAccessCategory(previousAccessType) || previousAccessType}${prevCat === 'FAV' && previousNeedleSize ? ` Ag.${previousNeedleSize}` : ''}`
+        : 'Não informado';
+      const nextLabel = `${resolvedCategory || fullAccessType}${resolvedCategory === 'FAV' && effectiveNeedle ? ` Ag.${effectiveNeedle}` : ''}`;
+
+      const historyPayload = {
+        domain: 'acesso',
+        unitId: unitId || resolvedPatientObj?.unitId || 'betim',
+        unit: unit || resolvedPatientObj?.unit || 'Betim',
+        competence: comp,
+        monthLabel,
+        year: now.getFullYear(),
+        patientId: resolvedPatientId || '',
+        patientName: (resolvedPatientObj?.name || patientName || '').trim().toUpperCase(),
+        room: room || resolvedPatientObj?.room || '',
+        shift: shift || resolvedPatientObj?.shift || '',
+        accessCategory: resolvedCategory || 'FAV',
+        accessType: fullAccessType,
+        needleSize: effectiveNeedle || '',
+        implantDate: now.toISOString().split('T')[0],
+        reason: 'ATUALIZAÇÃO VIA .ASSIST (ESCALA HD)',
+        history: `Acesso atualizado em .ASSIST: ${prevLabel} → ${nextLabel}`,
+        status: resolvedCategory === 'FAV' || resolvedCategory === 'PRÓTESE' ? 'ACESSO DEFINITIVO ATIVO' : 'ACESSO ATIVO NA ESCALA',
+        sourceModule: 'ASSIST',
+        recordedBy: recordedBy || 'Enfermagem (.ASSIST)',
+        _skipAccessSync: true
+      };
+
+      createdHistoryRecord = await saveCommissionRecord(historyPayload);
+    }
+  }
+
+  return {
+    synced: true,
+    patientId: resolvedPatientId,
+    accessCategory: resolvedCategory,
+    accessType: fullAccessType,
+    createdHistoryRecord
+  };
+};
+
+/**
+ * Constrói a visão consolidada de Acessos Vasculares (1 linha por paciente) integrando:
+ * 1) Base Central de Pacientes (patients)
+ * 2) Escala HD em tempo real (.ASSIST / dialysis_schedules)
+ * 3) Histórico da aba Acesso em .COMMISSIONS (nursing_commissions)
+ */
+export function buildConsolidatedAccessRows({ records = [], patients = [], dialysisSchedules = null } = {}) {
+  const patientMap = new Map();
+  const deceasedKeys = new Set();
+
+  for (const p of patients || []) {
+    if (!p || !p.name) continue;
+    const key = normalizePatientKey(p.name);
+    if (!key) continue;
+    if (p.treatmentStatus === 'Óbito') {
+      deceasedKeys.add(key);
+      continue;
+    }
+    patientMap.set(key, p);
+  }
+
+  // Também identifica óbitos registrados na comissão para evitar reaparecer pacientes falecidos
+  for (const r of records || []) {
+    if (r.domain === 'obito') {
+      const k = normalizePatientKey(r.patientName);
+      if (k) deceasedKeys.add(k);
+    }
+  }
+
+  // Indexa pontos ao vivo da Escala HD (.ASSIST)
+  const assistMap = new Map();
+  if (dialysisSchedules && typeof dialysisSchedules === 'object') {
+    for (const [salaoName, turnos] of Object.entries(dialysisSchedules)) {
+      for (const [turnoName, sched] of Object.entries(turnos || {})) {
+        for (const pt of sched?.points || []) {
+          for (const cad of ['sqs', 'tqs']) {
+            const slotObj = pt?.[cad];
+            if (!slotObj) continue;
+            const dayCandidates = cad === 'sqs'
+              ? [slotObj.mainPatient, slotObj.segunda, slotObj.quarta, slotObj.sexta]
+              : [slotObj.mainPatient, slotObj.terca, slotObj.quinta, slotObj.sabado];
+            const slotPat = dayCandidates.find(x => x && x.name);
+            if (!slotPat) continue;
+            const k = normalizePatientKey(slotPat.name);
+            if (!k || deceasedKeys.has(k)) continue;
+            if (!assistMap.has(k)) {
+              assistMap.set(k, {
+                patientName: slotPat.name.trim().toUpperCase(),
+                patientId: slotPat.patientId || '',
+                cpf: slotPat.cpf || '',
+                room: salaoName,
+                shift: `${turnoName} (${cad.toUpperCase()})`,
+                ponto: pt.ponto || pt.id || '',
+                accessType: slotPat.accessType || '',
+                needleSize: slotPat.needleSize || (slotPat.accessRaw?.match(/AG\s*\.?\s*(\d+)/i)?.[1] || ''),
+                heparina: slotPat.heparina || '',
+                isolation: slotPat.isolation || null,
+                accessRaw: slotPat.accessRaw || '',
+                accessUpdatedAt: slotPat.accessUpdatedAt || ''
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Agrupa todo o histórico de domain === 'acesso' por paciente
+  const historyByPatient = new Map();
+  for (const r of records || []) {
+    if (r.domain !== 'acesso') continue;
+    const k = normalizePatientKey(r.patientName);
+    if (!k || deceasedKeys.has(k)) continue;
+    if (!historyByPatient.has(k)) historyByPatient.set(k, []);
+    historyByPatient.get(k).push(r);
+  }
+
+  // Ordena histórico do mais recente para o mais antigo
+  for (const list of historyByPatient.values()) {
+    list.sort((a, b) => {
+      const compDiff = String(b.competence || '').localeCompare(String(a.competence || ''));
+      if (compDiff !== 0) return compDiff;
+      const updDiff = String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''));
+      if (updDiff !== 0) return updDiff;
+      return String(b.implantDate || '').localeCompare(String(a.implantDate || ''));
+    });
+  }
+
+  const allKeys = new Set([
+    ...patientMap.keys(),
+    ...assistMap.keys(),
+    ...historyByPatient.keys()
+  ]);
+
+  const rows = [];
+  for (const key of allKeys) {
+    if (deceasedKeys.has(key)) continue;
+    const pat = patientMap.get(key) || null;
+    const assist = assistMap.get(key) || null;
+    const hist = historyByPatient.get(key) || [];
+    const latest = hist[0] || null;
+
+    // Se só existe no histórico antigo mas não é paciente ativo nem Assist, ainda mantemos se for recente ou tiver cadastro
+    const displayName = pat?.name || assist?.patientName || latest?.patientName || '';
+    if (!displayName) continue;
+
+    // Determina acesso vigente respeitando a alteração mais recente entre .COMMISSIONS e .ASSIST/Central
+    const centralCat = normalizeAccessCategory(pat?.accessType || assist?.accessType, assist?.accessRaw);
+    const latestCat = normalizeAccessCategory(latest?.accessCategory || latest?.accessType);
+    const centralTs = String(pat?.accessUpdatedAt || assist?.accessUpdatedAt || '');
+    const latestTs = String(latest?.updatedAt || latest?.createdAt || '');
+
+    let currentCategory = '';
+    if (centralTs && (!latestTs || centralTs >= latestTs) && centralCat) {
+      currentCategory = centralCat;
+    } else if (latestCat) {
+      // Se o último registro foi meses atrás e já teve retirada/conclusão de FAV e o Assist marca FAV, usa FAV
+      const isOldCompletedCatheter =
+        latest?.competence &&
+        latest.competence < '2026-11' &&
+        (latest.removalInfo || String(latest.status || '').toUpperCase().includes('DEFINITIV')) &&
+        (centralCat === 'FAV' || centralCat === 'PRÓTESE');
+      currentCategory = isOldCompletedCatheter ? centralCat : latestCat;
+    } else {
+      currentCategory = centralCat || 'FAV';
+    }
+
+    const effectiveNeedle = currentCategory === 'FAV'
+      ? (pat?.needleSize || assist?.needleSize || latest?.needleSize || '16')
+      : '';
+
+    const fullAccessType = accessCategoryToFullType(currentCategory);
+
+    rows.push({
+      // Preserva campos de registro para compatibilidade com CRUD, inspeção e ordenação
+      ...(latest || {}),
+      rowKey: key,
+      id: latest?.id || '',
+      domain: 'acesso',
+      unitId: pat?.unitId || latest?.unitId || 'betim',
+      unit: pat?.unit || latest?.unit || 'Betim',
+      patientId: pat?.id || latest?.patientId || assist?.patientId || '',
+      patientName: displayName,
+      cpf: pat?.cpf || assist?.cpf || '',
+      room: assist?.room || pat?.room || latest?.room || '',
+      shift: assist?.shift || pat?.shift || latest?.shift || '',
+      ponto: assist?.ponto || '',
+      heparina: assist?.heparina || pat?.heparina || '',
+      accessCategory: currentCategory,
+      accessType: fullAccessType,
+      needleSize: effectiveNeedle,
+      doctor: latest?.doctor || pat?.attendingDoctor || '',
+      implantDate: latest?.implantDate || '',
+      admissionDate: latest?.admissionDate || pat?.treatmentStartDate || '',
+      removalInfo: latest?.removalInfo || '',
+      reason: latest?.reason || (assist ? 'ACOMPANHAMENTO .ASSIST' : ''),
+      history: latest?.history || (currentCategory === 'FAV'
+        ? `Fístula Arteriovenosa${effectiveNeedle ? ` Agulha ${effectiveNeedle}` : ''} em uso`
+        : currentCategory === 'PRÓTESE'
+          ? 'Prótese vascular em uso'
+          : ''),
+      status: latest?.status || (currentCategory === 'FAV' || currentCategory === 'PRÓTESE' ? 'ACESSO DEFINITIVO ATIVO' : 'EM ACOMPANHAMENTO'),
+      historyRecords: hist,
+      historyCount: hist.length,
+      hasCommissionHistory: hist.length > 0,
+      hasAssistSlot: Boolean(assist),
+      patientObj: pat
+    });
+  }
+
+  return rows;
+}
 

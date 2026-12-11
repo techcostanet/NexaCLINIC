@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.109',
+      date: '11/12/2026',
+      title: 'Nex-Ai CLINIC (.COMMISSIONS ⇄ .ASSIST) — Aba Acesso Consolidada, Fístulas/Prótese & Painel Unificado',
+      description: 'Integração bidirecional completa entre .COMMISSIONS (aba Acesso) e .ASSIST (Escala HD): cada paciente é exibido uma única vez com histórico completo ao clicar, contemplando FAV (com calibre de agulha), CDL, Permcath e Prótese, com cards e gráficos atualizados no Painel.',
+      changes: [
+        { type: 'Paciente Único sem Repetição', text: 'Aba Acesso consolidada em 1 linha por paciente (removida coluna Mês), reunindo todo o histórico de trocas de acesso ao clicar no nome do paciente.' },
+        { type: 'Todos os Acessos & Conexão Dupla', text: 'Inclusão dos pacientes com Fístula (FAV) e Prótese do módulo .ASSIST junto ao CDL e Permcath; alterações feitas em .ASSIST ou .COMMISSIONS atualizam ambos os módulos preservando histórico.' },
+        { type: 'Painel Completo de Acessos', text: 'Novos cartões por modalidade (FAV com agulhas Ag.15/16/17, CDL, Permcath e Prótese), % de acesso definitivo e gráficos de distribuição por tipo e salão.' }
+      ]
+    },
+    {
       version: 'v5.0.108',
       date: '11/12/2026',
       title: 'Nex-Ai CLINIC (.COMMISSIONS & Sistema) — Base Central de Pacientes, Precaução > 7 Dias & Cascata Global de Óbito',

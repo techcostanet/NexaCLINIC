@@ -1,3 +1,14 @@
+## [v5.0.109] - 11 de Dezembro, 2026
+### Nex-Ai CLINIC (.COMMISSIONS ⇄ .ASSIST) — Aba Acesso Unificada por Paciente, Fístulas/Prótese & Sincronização Bidirecional
+- **Aba `Acesso` Consolidada por Paciente Único (`CommissionsPanel.jsx`, `commissionsService.js`):**
+  - Cada paciente passou a aparecer **uma única vez** na aba `Acesso` (sem repetição mensal e sem a coluna `Mês`), concentrando todo o histórico cronológico de trocas/evolução de acesso dentro do prontuário aberto ao clicar no paciente (`PatientCommissionsModal` / `PatientCommissionsSummary`).
+  - Integração direta com a Escala HD do módulo **`.ASSIST`** (`dialysis_schedules`) e cadastro central de pacientes, exibindo todos os tipos de acesso vascular do sistema: **`Fístula (FAV)`** (com calibre `Ag.15`, `Ag.16`, `Ag.17`), **`Cateter (CDL)`**, **`Permcath`** e **`Prótese`**.
+- **Conexão Bidirecional `.ASSIST` ⇄ `.COMMISSIONS` (`commissionsService.js`, `DialysisScheduleTab.jsx`, `CommissionRecordModal.jsx`):**
+  - Alterações de acesso vascular realizadas em **`.ASSIST`** (Escala HD) atualizam o cadastro central e registram automaticamente nova entrada no histórico da aba **`Acesso`** em **`.COMMISSIONS`**.
+  - Alterações ou novos lançamentos realizados na aba **`Acesso`** em **`.COMMISSIONS`** atualizam o cadastro central, sincronizam os pontos ativos no **`.ASSIST`** e preservam automaticamente o histórico anterior sempre que o tipo de acesso muda (ex: `CDL → FAV`).
+- **Painel Analítico Atualizado (`CommissionsDashboardTab.jsx`):**
+  - Novos cartões de acesso vascular abrangendo **`Fístula (FAV)`** (com distribuição por calibre de agulha), **`Cateter (CDL)`**, **`Permcath`** e **`Prótese`**, KPI de `% FAV/Prótese`, gráfico de rosca por tipo, gráfico empilhado por **Salão** e série temporal mensal estendida para todas as modalidades de acesso.
+
 ## [v5.0.108] - 11 de Dezembro, 2026
 ### Nex-Ai CLINIC (.COMMISSIONS & Integração Central) — Motor de Busca Central, Precaução Pós-Alta (> 7 dias) & Cascata Global de Óbito
 - **Lista Central & Motor de Busca de Pacientes (`patientService.js`, `CommissionsPanel.jsx`, `CommissionRecordModal.jsx`, `commissionsService.js`):**
