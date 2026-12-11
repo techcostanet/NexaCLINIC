@@ -1,4 +1,4 @@
-## [v5.0.103] - 10 de Dezembro, 2026
+## [v5.0.105] - 11 de Dezembro, 2026
 ### Nex-Ai CLINIC (.STOCK — Aba Entradas & .FINANCE) — Espaço de Aprendizado de Modelos (NF PDF & Boletos), OCR Visual & Conferência Integral
 - **Espaço de Aprendizado de Modelos (`DocumentModelTrainerModal.jsx`, `documentModelsEngine.js`, `stockService.js`, `firestore.rules`):**
   - Criado o botão e painel **Modelos** (`Aprender` e `Catálogo`) na aba **Entradas** do Estoque para ensinar e persistir no Firestore (`document_models`) qualquer modelo de **Nota Fiscal em PDF** ou **Boleto Bancário**, descobrindo âncoras de rótulos, palavras-chave de layout e assinatura bancária FEBRABAN (`banco:agência:conta`).
@@ -8,6 +8,24 @@
   - Preenchimento completo de todos os campos na importação da Nota (`Nota`, `Série`, `DPS`, `Competência`, `Emissão`, `Entrada`, `Valor`, `Chave`, `Serviço`, **`Observações`** / Informações Complementares e dados cadastrais completos do `Fornecedor`) e na importação do Boleto (`Linha Digitável`, `Banco`, `Beneficiário`, `CNPJ`, `Agência/Conta`, `Carteira`, `Documento`, `NossoNº`, `Emissão`, `Vencimento`, `Valor` e **`Instruções`** / Observações do boleto).
 - **Conferência Automática Nota × Boleto & Integração Financeira (`StockPanel.jsx`, `useStockLogic.jsx`, `financialService.js`, `FinancePanel.jsx`):**
   - Painel visual na Etapa 3 (`Financeiro`) comparando automaticamente **Valor do Boleto × Valor da Nota/Parcela** e **CNPJ do Beneficiário × CNPJ do Emitente**, além de enviar as observações da nota e instruções do boleto diretamente para os títulos gerados no **Contas a Pagar**.
+
+## [v5.0.104] - 11 de Dezembro, 2026
+### Nex-Ai CLINIC (.RECEPTION & .CLINIC & .COMMISSIONS) — Comissões Integradas à Ficha do Paciente
+- **Resumo Unificado de Comissões (`PatientCommissionsSummary.jsx`, `commissionsService.js`):**
+  - Criado componente compartilhado e consulta em cache (`getPatientCommissionsHistory`) exibindo o histórico completo do paciente em **Acesso (CDL/Permcath)**, **Infecções**, **Precauções**, **Internações** e **Óbitos**.
+- **Integração Direta em `.RECEPTION` e `.CLINIC` (`ReceptionPanel.jsx`, `ClinicalPanel.jsx`):**
+  - Adicionada a aba **`7. Comissões`** na **Ficha Cadastral do Paciente** no módulo `.RECEPTION` e a aba **`Comissões`** no prontuário do paciente no módulo `.CLINIC`.
+
+## [v5.0.103] - 11 de Dezembro, 2026
+### Nex-Ai CLINIC (.COMMISSIONS) — Novo Módulo de Comissões de Enfermagem & Importação Integral 2026
+- **Novo Portal `.COMMISSIONS` (`CommissionsPanel.jsx`, `commissionsService.js`, `PatientCommissionsModal.jsx`, `CommissionRecordModal.jsx`, `CommissionReportsModal.jsx`):**
+  - Criado módulo completo de vigilância e comissões de enfermagem com 6 abas estruturadas (`Painel`, `Acesso`, `Infecções`, `Precauções`, `Internações` e `Óbitos`), gráficos mensais em Recharts, radar de infecções recorrentes, prontuário 360° por paciente e central de relatórios (PDF paisagem e Excel).
+  - **Aba `Acesso` unificada:** Consolidação integral das planilhas **`PLANILHA CDL.xlsx`** e **`PACIENTES COM PERMCATH.xlsx`** com filtro por tipo (`CDL` / `Permcath`), mês, histórico de acessos, implante e pendências de FAV.
+- **Importação Total das 6 Planilhas & Vínculo Automático de Pacientes (`initialCommissionsData.json`):**
+  - Extraídos **3.513 registros** de todas as abas das 6 planilhas de `docs/COMISSAO` (`acesso`: 2.312, `infeccao`: 517, `precaucao`: 435, `hospitalizacao`: 153, `obito`: 96).
+  - Vinculação automática com os pacientes já cadastrados na clínica e criação automática e idempotente dos **79 pacientes** ausentes na base (`patients` e `nursing_commissions` no Firestore).
+- **Governança RBAC, Regras Firestore & Manual:**
+  - Adicionadas permissões RBAC para `commissions` em `authService.js` / `ConfigPanel.jsx`, regra da coleção `nursing_commissions` em `firestore.rules` e guia completo em `moduleGuidesData.js`.
 
 ## [v5.0.102] - 10 de Dezembro, 2026
 ### Nex-Ai CLINIC (.STOCK & .FINANCE) — Leitor Visual de Boletos Itaú (ITF-25) & Etapas Clicáveis no Assistente de Entradas

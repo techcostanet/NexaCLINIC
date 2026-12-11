@@ -16,6 +16,7 @@ import * as storageFunctions from './services/firebase/storageService';
 import * as purchasingFunctions from './services/firebase/purchasingService';
 import * as patientCallFunctions from './services/firebase/patientCallService';
 import * as tvTipsFunctions from './services/firebase/tvTipsService';
+import * as commissionsFunctions from './services/firebase/commissionsService';
 import * as surgeriesFunctions from './services/firebase/surgeriesService';
 import * as procedureFunctions from './services/firebase/procedureService';
 import * as reuseFunctions from './services/firebase/reuseService';
@@ -68,6 +69,7 @@ export const dbService = {
   ...purchasingFunctions,
   ...patientCallFunctions,
   ...tvTipsFunctions,
+  ...commissionsFunctions,
 };
 
 

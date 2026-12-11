@@ -21,6 +21,7 @@ import AssistPanel from './components/AssistPanel';
 import MedicalPanel from './components/MedicalPanel';
 import ReusePanel from './components/reuse/ReusePanel';
 import MultiPanel from './components/multi/MultiPanel';
+import CommissionsPanel from './components/commissions/CommissionsPanel';
 import SocialAnamnesePublicPortal from './components/multi/SocialAnamnesePublicPortal';
 import SupplierQuotePortal from './components/purchasing/SupplierQuotePortal';
 import MachineTicketPortal from './components/maintenance/MachineTicketPortal';
@@ -288,6 +289,8 @@ export default function App() {
         return <ErrorBoundary><ReusePanel currentUser={user} isReportsOpen={isReportsOpen} setIsReportsOpen={setIsReportsOpen} /></ErrorBoundary>;
       case 'multi':
         return <ErrorBoundary><MultiPanel currentUser={user} isReportsOpen={isReportsOpen} setIsReportsOpen={setIsReportsOpen} /></ErrorBoundary>;
+      case 'commissions':
+        return <ErrorBoundary><CommissionsPanel currentUser={user} isReportsOpen={isReportsOpen} setIsReportsOpen={setIsReportsOpen} /></ErrorBoundary>;
       case 'quality':
       default:
         return (

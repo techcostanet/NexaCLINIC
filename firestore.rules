@@ -216,5 +216,8 @@ service cloud.firestore {
     match /meal_settings/{id} { allow read: if true; allow write: if isAuthenticated() || true; }
     match /meal_outsourced/{id} { allow read, write: if true; }
     match /employee_bank_updates/{id} { allow read, write: if true; }
+
+    // Comissões de Enfermagem (.COMMISSIONS)
+    match /nursing_commissions/{id} { allow read, write: if isAuthenticated(); }
   }
 }

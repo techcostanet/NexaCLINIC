@@ -6,14 +6,35 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
-      version: 'v5.0.103',
-      date: '10/12/2026',
+      version: 'v5.0.105',
+      date: '11/12/2026',
       title: 'Nex-Ai CLINIC (.STOCK — Entradas) — Espaço de Aprendizado de Modelos (NF & Boletos), OCR Visual & Conferência NF × Boleto',
       description: 'Criado o espaço "Modelos" na aba Entradas para ensinar e gravar modelos de Notas Fiscais em PDF e Boletos Bancários no banco de dados. Integrado motor híbrido (QR Code fiscal + Código de Barras ITF-25 + OCR Visual em português) capaz de extrair 100% dos campos e observações mesmo em PDFs vetorizados ("Microsoft Print to PDF"), com conferência automática de Valor e CNPJ entre Nota e Boleto.',
       changes: [
         { type: 'Espaço Modelos', text: 'Novo modal "Modelos" (Aprender & Catálogo) para ensinar layouts de Notas Fiscais PDF e Boletos, já pré-gravado com os modelos DANFSe v2.0 Nacional e Boleto Itaú do Instituto Ramacrisna.' },
         { type: 'OCR + QR Fiscal', text: 'Extração completa de PDFs sem texto selecionável: Fornecedor, CNPJ, Endereço, Contato, Nota, Série, DPS, Competência, Valor, Serviço e Observações/Informações Complementares.' },
         { type: 'Conferência Boleto', text: 'Importação integral do boleto (Beneficiário, Agência/Conta, Carteira, Nº Doc, Nosso Nº e Instruções de juros/multa) com comparativo automático Valor do Boleto × Valor da Nota e sincronização ao Contas a Pagar.' }
+      ]
+    },
+    {
+      version: 'v5.0.104',
+      date: '11/12/2026',
+      title: 'Nex-Ai CLINIC (.RECEPTION & .CLINIC) — Comissões de Enfermagem na Ficha do Paciente',
+      description: 'Integrado o histórico das 5 comissões de enfermagem (Acesso CDL/Permcath, Infecções, Precauções, Internações e Óbitos) diretamente dentro da ficha cadastral do paciente no .RECEPTION (aba 7. Comissões) e no prontuário clínico no .CLINIC (aba Comissões).',
+      changes: [
+        { type: 'Ficha & Prontuário', text: 'Visualização imediata de acessos vasculares, infecções/ATB, swabs de precaução e internações dentro de .RECEPTION e .CLINIC.' },
+        { type: 'Arquitetura Unificada', text: 'Componente compartilhado PatientCommissionsSummary com busca em cache via commissionsService.js.' }
+      ]
+    },
+    {
+      version: 'v5.0.103',
+      date: '11/12/2026',
+      title: 'Nex-Ai CLINIC (.COMMISSIONS) — Novo Módulo de Comissões de Enfermagem',
+      description: 'Lançado o módulo .COMMISSIONS com importação integral dos 3.513 registros das 6 planilhas de vigilância de enfermagem de 2026 (CDL e Permcath unificados na aba Acesso, Infecções, Precauções, Hospitalização e Óbitos), vinculados aos pacientes existentes e com criação automática dos pacientes ausentes.',
+      changes: [
+        { type: 'Aba Acesso (CDL + Permcath)', text: 'Consolidação das planilhas de CDL e Permcath (2.312 registros mensais) com filtros por tipo, competência e status de FAV.' },
+        { type: 'Infecções, Precauções, Internações & Óbitos', text: 'Importação completa com gráficos mensais, microrganismos, uso de Vancomicina, swabs, internações e óbitos.' },
+        { type: 'Vínculo de Pacientes & Relatórios', text: 'Prontuário 360° clicando no nome do paciente, cadastro vinculado e exportação de relatórios em PDF e Excel.' }
       ]
     },
     {

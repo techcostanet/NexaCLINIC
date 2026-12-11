@@ -2,7 +2,7 @@ import React from 'react';
 import { 
   BarChart3, Users, LayoutDashboard, LogOut, HeartPulse, Package, DollarSign, 
   Settings, ShoppingCart, Calendar, ClipboardList, FileText, Wrench, ShieldCheck,
-  LayoutGrid, List, LayoutList, Columns, ArrowRight, Search, Megaphone, Stethoscope, KeyRound, Clock, RefreshCw, HeartHandshake
+  LayoutGrid, List, LayoutList, Columns, ArrowRight, Search, Megaphone, Stethoscope, KeyRound, Clock, RefreshCw, HeartHandshake, ClipboardCheck
 } from 'lucide-react';
 import { authService, dbService } from '../firebase';
 import UnitSelector from './common/UnitSelector';
@@ -208,6 +208,15 @@ export default function ModuleSelector({ user, onSelectModule }) {
       icon: HeartHandshake,
       color: '#7c3aed', // violet-600
       allowedRoles: ['admin', 'professional', 'clinical', 'social_service', 'psychology', 'nutrition', 'nursing', 'doctor']
+    },
+    {
+      id: 'commissions',
+      title: 'Comissões de Enfermagem',
+      subtitle: 'Nex-Ai.COMMISSIONS — Vigilância',
+      description: 'Controle clínico de acessos (CDL e Permcath), infecções, precauções, hospitalizações e óbitos vinculados aos pacientes.',
+      icon: ClipboardCheck,
+      color: '#e11d48', // rose-600
+      allowedRoles: ['admin', 'nursing', 'nurse_tech', 'professional', 'clinical', 'doctor']
     }
   ];
 
