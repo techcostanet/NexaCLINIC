@@ -26,7 +26,7 @@ import {
   Tooltip,
   Legend
 } from 'recharts';
-import { normalizePatientKey } from '../../services/firebase/commissionsService';
+import { normalizePatientKey, isActiveTreatmentPatient } from '../../services/firebase/commissionsService';
 
 const CHART_MONTHS = [
   { competence: '2026-01', name: 'Jan', label: 'Janeiro' },
@@ -90,7 +90,37 @@ export default function CommissionsDashboardTab({
 }) {
   const [selectedPeriod, setSelectedPeriod] = useState('all'); // 'all' ou '2026-12' ...
 
+  const activePatients = useMemo(
+    () => (patients || []).filter(isActiveTreatmentPatient),
+    [patients]
+  );
+
+  const activePatientLookup = useMemo(() => {
+    const ids = new Set();
+    const keys = new Set();
+    for (const p of activePatients) {
+      if (p.id) ids.add(p.id);
+      const k = normalizePatientKey(p.name);
+      if (k) keys.add(k);
+    }
+    return { ids, keys };
+  }, [activePatients]);
+
+  const activeRecords = useMemo(() => {
+    if (activePatients.length === 0) return [];
+    return (records || []).filter(r => {
+      if (r.patientId && activePatientLookup.ids.has(r.patientId)) return true;
+      const k = normalizePatientKey(r.patientName);
+      return Boolean(k && activePatientLookup.keys.has(k));
+    });
+  }, [records, activePatients.length, activePatientLookup]);
+
   const scopedRecords = useMemo(() => {
+    if (selectedPeriod === 'all') return activeRecords;
+    return activeRecords.filter(r => r.competence === selectedPeriod);
+  }, [activeRecords, selectedPeriod]);
+
+  const scopedAllRecords = useMemo(() => {
     if (selectedPeriod === 'all') return records;
     return records.filter(r => r.competence === selectedPeriod);
   }, [records, selectedPeriod]);
@@ -104,7 +134,7 @@ export default function CommissionsDashboardTab({
   }, [selectedPeriod]);
 
   const analytics = useMemo(() => {
-    const acessoAll = records.filter(r => r.domain === 'acesso');
+    const acessoAll = activeRecords.filter(r => r.domain === 'acesso');
     const acessoCur = acessoAll.filter(r => r.competence === currentComp);
     const acessoPrev = prevComp ? acessoAll.filter(r => r.competence === prevComp) : [];
 
@@ -114,8 +144,8 @@ export default function CommissionsDashboardTab({
     const prevAcesso = acessoPrev.length;
 
     const infScope = scopedRecords.filter(r => r.domain === 'infeccao' && r.subType === 'mensal');
-    const infCur = records.filter(r => r.domain === 'infeccao' && r.subType === 'mensal' && r.competence === currentComp).length;
-    const infPrev = prevComp ? records.filter(r => r.domain === 'infeccao' && r.subType === 'mensal' && r.competence === prevComp).length : 0;
+    const infCur = activeRecords.filter(r => r.domain === 'infeccao' && r.subType === 'mensal' && r.competence === currentComp).length;
+    const infPrev = prevComp ? activeRecords.filter(r => r.domain === 'infeccao' && r.subType === 'mensal' && r.competence === prevComp).length : 0;
     const vancoCount = infScope.filter(r => String(r.vancomycin).toUpperCase() === 'SIM').length;
     const vancoPct = infScope.length > 0 ? Math.round((vancoCount / infScope.length) * 100) : 0;
 
@@ -148,10 +178,10 @@ export default function CommissionsDashboardTab({
       .sort((a, b) => b.count - a.count)
       .slice(0, 7);
 
-    // Precauções
+    // Precauções (somente pacientes ativos)
     const precScope = scopedRecords.filter(r => r.domain === 'precaucao');
-    const precCurActive = records.filter(r => r.domain === 'precaucao' && r.competence === currentComp && String(r.isolation).toUpperCase() === 'SIM').length;
-    const precPrevActive = prevComp ? records.filter(r => r.domain === 'precaucao' && r.competence === prevComp && String(r.isolation).toUpperCase() === 'SIM').length : 0;
+    const precCurActive = activeRecords.filter(r => r.domain === 'precaucao' && r.competence === currentComp && String(r.isolation).toUpperCase() === 'SIM').length;
+    const precPrevActive = prevComp ? activeRecords.filter(r => r.domain === 'precaucao' && r.competence === prevComp && String(r.isolation).toUpperCase() === 'SIM').length : 0;
     const postHospPrec = precScope.filter(r => String(r.cultureOrReason || '').toUpperCase().includes('INTERNA')).length;
     const postHospPct = precScope.length > 0 ? Math.round((postHospPrec / precScope.length) * 100) : 0;
 
@@ -192,8 +222,8 @@ export default function CommissionsDashboardTab({
       if (key === 'Internado') activeHospitalized.push(x);
     });
 
-    // Óbitos
-    const obitoScope = scopedRecords.filter(r => r.domain === 'obito');
+    // Óbitos (histórico do período)
+    const obitoScope = scopedAllRecords.filter(r => r.domain === 'obito');
     const obitoDialysisCount = obitoScope.filter(r => String(r.dialysisRelated).toUpperCase().includes('SIM')).length;
     const obitoDialysisPct = obitoScope.length > 0 ? Math.round((obitoDialysisCount / obitoScope.length) * 100) : 0;
     const obitoPrevalenteCount = obitoScope.filter(r => String(r.prevalentOrIncident).toUpperCase().includes('PREVAL')).length;
@@ -286,24 +316,25 @@ export default function CommissionsDashboardTab({
       obitoPrevalenteCount,
       uniquePatients
     };
-  }, [records, scopedRecords, consolidatedAccessRows, currentComp, prevComp]);
+  }, [activeRecords, scopedRecords, scopedAllRecords, consolidatedAccessRows, currentComp, prevComp]);
 
   const monthlyTimelineData = useMemo(() => {
     return CHART_MONTHS.map(m => {
-      const mRecs = records.filter(r => r.competence === m.competence);
+      const mActiveRecs = activeRecords.filter(r => r.competence === m.competence);
+      const mAllRecs = records.filter(r => r.competence === m.competence);
       return {
         name: m.name,
-        Infecções: mRecs.filter(r => r.domain === 'infeccao' && r.subType === 'mensal').length,
-        Precauções: mRecs.filter(r => r.domain === 'precaucao').length,
-        Internações: mRecs.filter(r => r.domain === 'hospitalizacao').length,
-        Óbitos: mRecs.filter(r => r.domain === 'obito').length
+        Infecções: mActiveRecs.filter(r => r.domain === 'infeccao' && r.subType === 'mensal').length,
+        Precauções: mActiveRecs.filter(r => r.domain === 'precaucao').length,
+        Internações: mActiveRecs.filter(r => r.domain === 'hospitalizacao').length,
+        Óbitos: mAllRecs.filter(r => r.domain === 'obito').length
       };
     });
-  }, [records]);
+  }, [activeRecords, records]);
 
   const accessTimelineData = useMemo(() => {
     return CHART_MONTHS.map(m => {
-      const mAcc = records.filter(r => r.domain === 'acesso' && r.competence === m.competence);
+      const mAcc = activeRecords.filter(r => r.domain === 'acesso' && r.competence === m.competence);
       return {
         name: m.name,
         CDL: mAcc.filter(r => r.accessCategory === 'CDL').length,
@@ -312,7 +343,7 @@ export default function CommissionsDashboardTab({
         'Prótese': mAcc.filter(r => r.accessCategory === 'PRÓTESE' || r.accessCategory === 'PROTESE').length
       };
     });
-  }, [records]);
+  }, [activeRecords]);
 
   const recurrentInfectionPatients = useMemo(() => {
     const counts = new Map();
@@ -380,6 +411,9 @@ export default function CommissionsDashboardTab({
             </button>
           ))}
         </div>
+        <span style={{ ...styles.pillSuccess, marginLeft: 'auto' }}>
+          Ativos: {activePatients.length}
+        </span>
       </div>
 
       {/* KPIs Executivos com Tendência */}
@@ -434,10 +468,10 @@ export default function CommissionsDashboardTab({
         <div style={styles.kpiCard}>
           <div style={styles.kpiTop}>
             <span style={styles.kpiLabel}>Pacientes</span>
-            <span style={styles.pillSuccess}>Monitorados</span>
+            <span style={styles.pillSuccess}>Ativos</span>
           </div>
           <strong style={{ ...styles.kpiValue, color: '#059669' }}>{analytics.uniquePatients}</strong>
-          <span style={styles.kpiSub}>Em acompanhamento de {patients.length}</span>
+          <span style={styles.kpiSub}>Em acompanhamento de {activePatients.length}</span>
         </div>
       </div>
 

@@ -28,6 +28,160 @@ const normalizeText = (str) => {
     .trim();
 };
 
+const ACTIVE_SYNC_MARKER_DOC_ID = 'patients_active_sync_2026_12_v1';
+let inFlightActiveSyncPromise = null;
+
+export const isActiveTreatmentPatient = (pat) => {
+  if (!pat || !pat.name) return false;
+  if (pat.ativo === false) return false;
+  return String(pat.treatmentStatus || 'Ativo').trim() === 'Ativo';
+};
+
+export async function ensureActivePatientsSync202612(db) {
+  if (!db) return;
+  if (inFlightActiveSyncPromise) return inFlightActiveSyncPromise;
+
+  inFlightActiveSyncPromise = (async () => {
+    try {
+      const { doc, getDoc, getDocs, collection, writeBatch, setDoc } = await import('firebase/firestore');
+      const markerRef = doc(db, 'settings', ACTIVE_SYNC_MARKER_DOC_ID);
+      const markerSnap = await getDoc(markerRef);
+      if (markerSnap.exists() && markerSnap.data()?.completed === true) {
+        return;
+      }
+
+      const seedModule = await import('../../data/allEnrichedPatients.json');
+      const seedPatients = seedModule.default || seedModule || [];
+      const activeList = seedPatients.filter(p => p && p.syncSource === 'SELECT_GERAL_2026_12');
+      if (activeList.length === 0) return;
+
+      const activeByCpf = new Map();
+      const activeByName = new Map();
+      for (const act of activeList) {
+        const cpfClean = String(act.cpf || '').replace(/\D/g, '');
+        if (cpfClean.length === 11 && !activeByCpf.has(cpfClean)) activeByCpf.set(cpfClean, act);
+        const normName = normalizeText(act.name);
+        if (normName && !activeByName.has(normName)) activeByName.set(normName, act);
+      }
+
+      const [patSnap, commSnap] = await Promise.all([
+        getDocs(collection(db, 'patients')),
+        getDocs(collection(db, 'nursing_commissions'))
+      ]);
+
+      const nowIso = new Date().toISOString();
+      const matchedActiveIds = new Set();
+      const canonicalByName = new Map();
+      const ops = [];
+
+      for (const docSnap of patSnap.docs) {
+        const cur = docSnap.data() || {};
+        const curUnit = String(cur.unitId || cur.filial || cur.branch || cur.unidade || cur.unit || 'betim').toLowerCase().trim();
+        if (curUnit && curUnit !== 'betim' && curUnit !== 'btm') continue;
+
+        const cpfClean = String(cur.cpf || '').replace(/\D/g, '');
+        const normName = normalizeText(cleanPatientQuery(cur.name || ''));
+        const act = (cpfClean.length === 11 ? activeByCpf.get(cpfClean) : null) || activeByName.get(normName) || null;
+
+        if (act) {
+          matchedActiveIds.add(act.id);
+          canonicalByName.set(normalizeText(act.name), { id: docSnap.id, ...act });
+          ops.push({
+            col: 'patients',
+            id: docSnap.id,
+            data: {
+              unitId: 'betim',
+              unit: 'Betim',
+              name: act.name,
+              cpf: act.cpf || cur.cpf || '',
+              birthDate: act.birthDate || cur.birthDate || '',
+              gender: act.gender || cur.gender || 'Masculino',
+              patientType: act.patientType || 'Crônico',
+              city: act.city || cur.city || 'Betim',
+              state: act.state || cur.state || 'MG',
+              treatmentType: act.treatmentType || 'HD',
+              ...(act.secondaryTreatmentType ? { secondaryTreatmentType: act.secondaryTreatmentType } : {}),
+              ...(act.dryWeight !== null && act.dryWeight !== undefined ? { dryWeight: act.dryWeight } : {}),
+              dialysisFrequency: act.dialysisFrequency || '',
+              shift: act.shift || '',
+              room: act.room || '',
+              treatmentStatus: 'Ativo',
+              ativo: true,
+              syncSource: 'SELECT_GERAL_2026_12',
+              updatedAt: nowIso
+            }
+          });
+        } else {
+          const existingStatus = String(cur.treatmentStatus || '').trim();
+          const keepHistorical = ['Óbito', 'Transplantado', 'Transferido', 'Suspenso'].includes(existingStatus);
+          ops.push({
+            col: 'patients',
+            id: docSnap.id,
+            data: {
+              treatmentStatus: keepHistorical ? existingStatus : 'Inativo',
+              ativo: false,
+              syncSource: 'SELECT_GERAL_2026_12_INACTIVE',
+              updatedAt: nowIso
+            }
+          });
+        }
+      }
+
+      for (const act of activeList) {
+        if (!matchedActiveIds.has(act.id)) {
+          canonicalByName.set(normalizeText(act.name), act);
+          ops.push({
+            col: 'patients',
+            id: act.id,
+            data: act
+          });
+        }
+      }
+
+      for (const docSnap of commSnap.docs) {
+        const rec = docSnap.data() || {};
+        const normRecName = normalizeText(cleanPatientQuery(rec.patientName || ''));
+        const act = canonicalByName.get(normRecName) || activeByName.get(normRecName);
+        if (!act) continue;
+        ops.push({
+          col: 'nursing_commissions',
+          id: docSnap.id,
+          data: {
+            patientId: act.id,
+            patientName: act.name,
+            unitId: 'betim',
+            unit: 'Betim',
+            room: act.room || rec.room || '',
+            shift: act.shift || rec.shift || ''
+          }
+        });
+      }
+
+      for (let i = 0; i < ops.length; i += 400) {
+        const chunk = ops.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach(op => {
+          batch.set(doc(db, op.col, op.id), op.data, { merge: true });
+        });
+        await batch.commit();
+      }
+
+      await setDoc(markerRef, {
+        completed: true,
+        activePatientsCount: activeList.length,
+        opsApplied: ops.length,
+        syncedAt: nowIso
+      }, { merge: true });
+    } catch (err) {
+      console.warn('Aviso ao sincronizar base ativa SELECT_GERAL (12/2026):', err);
+    } finally {
+      inFlightActiveSyncPromise = null;
+    }
+  })();
+
+  return inFlightActiveSyncPromise;
+}
+
 export const getPatients = async (unitId = null) => {
     if (USE_MOCK) {
       return mockFirestore.getPatients(unitId);
@@ -35,6 +189,7 @@ export const getPatients = async (unitId = null) => {
     try {
       const { getFirestore, collection, getDocs, writeBatch, doc } = await import('firebase/firestore');
       const db = getFirestore(app);
+      await ensureActivePatientsSync202612(db);
       
       // Sempre carrega a coleção central completa para evitar corte de registros legados sem campo unitId
       const snap = await getDocs(collection(db, 'patients'));
@@ -76,9 +231,11 @@ export const getPatients = async (unitId = null) => {
         }
       }
 
-      // Ordena priorizando cadastro central completo antes de deduplicar
+      // Ordena priorizando cadastro central completo e pacientes ativos antes de deduplicar
       const richnessScore = (p) => {
         let score = 0;
+        if (p.syncSource === 'SELECT_GERAL_2026_12') score += 20;
+        if (isActiveTreatmentPatient(p)) score += 8;
         if (p.cpf && String(p.cpf).replace(/\D/g, '').length === 11) score += 10;
         if (p.chartNumber) score += 5;
         if (p.cns) score += 3;

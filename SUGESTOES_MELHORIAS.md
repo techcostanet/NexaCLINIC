@@ -588,6 +588,35 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `src/components/commissions/PatientCommissionsSummary.jsx`, `src/components/commissions/PatientCommissionsModal.jsx`, `src/services/firebase/commissionsService.js`, `src/components/ReceptionPanel.jsx`, `src/components/ClinicalPanel.jsx`.
 - **Complexidade:** Média.
 
+---
+
+### [SM-038] Higienização da Escala `.ASSIST` com Base Exclusiva nos 574 Pacientes Ativos
+- **Data:** 11/12/2026
+- **Módulo:** `.ASSIST` (Mural Assistencial & Escala HD)
+- **Título:** Sincronização e Limpeza de Cadeiras/Pontos da Escala HD Removendo Ex-Pacientes e Sufixos Legados
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada durante a atualização cadastral de 12/2026 via planilhas `SELECT_GERAL`. A base inicial `initialDialysisSchedule.json` ainda possui 120 pacientes fora da lista dos 574 ativos atuais, além de nomes concatenados com tags antigas (ex.: `FAV AG 16`, `DN CDLLP`).
+- **Descrição Técnica:**
+  - Executar rotina de limpeza e sincronização em `initialDialysisSchedule.json` e na coleção `dialysis_schedules` do Firestore removendo egressos/inativos das cadeiras/pontos e normalizando salão, turno e dias conforme o cadastro ativo atualizado.
+- **Benefício Operacional:** Elimina pacientes antigos da escala de hemodiálise em `.ASSIST`, evitando apontamentos ou check-ins equivocados nos pontos e máquinas.
+- **Arquivos Envolvidos:** `src/data/initialDialysisSchedule.json`, `src/services/firebase/dialysisScheduleService.js`, `src/components/assist/DialysisScheduleTab.jsx`.
+- **Complexidade:** Média.
+
+---
+
+### [SM-039] Filtro Rápido "Somente Ativos" nas Abas Históricas de `.COMMISSIONS`
+- **Data:** 11/12/2026
+- **Módulo:** `.COMMISSIONS` (Comissões de Enfermagem)
+- **Título:** Alternância Rápida entre Pacientes Ativos e Histórico Completo nas Abas de Infecções, Precauções e Internações
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Sugerida após restringir os cards do Painel e a aba `Acesso` exclusivamente aos 574 pacientes em tratamento ativo (`v5.0.110`), preservando os registros históricos de egressos nas tabelas das demais abas.
+- **Descrição Técnica:**
+  - Adicionar filtro discreto de situação (`Todos` | `Ativos`) na barra de filtros de `CommissionsPanel.jsx` para as abas `Infecções`, `Precauções` e `Internações` utilizando `isActiveTreatmentPatient`.
+- **Benefício Operacional:** Facilita auditorias clínicas focadas apenas nos pacientes atualmente em tratamento sem perder a rastreabilidade histórica de 2026.
+- **Arquivos Envolvidos:** `src/components/commissions/CommissionsPanel.jsx`.
+- **Complexidade:** Baixa.
+
+
 
 
 

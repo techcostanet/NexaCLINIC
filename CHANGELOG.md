@@ -1,3 +1,15 @@
+## [v5.0.110] - 11 de Dezembro, 2026
+### Nex-Ai CLINIC (.PATIENTS & .COMMISSIONS) — Base Ativa de Pacientes (12/2026) & Cards Restritos aos Tratamentos Ativos
+- **Atualização Cadastral em Massa (`SELECT_GERAL` 12/2026 — `allEnrichedPatients.json`, `patientService.js`, `PatientsPanel.jsx`, `scripts/sync_patients_from_select_geral.mjs`):**
+  - Processadas 575 linhas dos relatórios de Salão 1, Salão 2 e Salão 3 (`574` pacientes únicos em tratamento ativo, consolidando registro duplicado `APD`/`HD` de `ROSELIA RUFINA DA SILVA`).
+  - Todos os **574 pacientes ativos** foram vinculados por CPF sem duplicidades e atualizados com nome, CPF, nascimento, sexo, tipo (`Crônico`/`Trânsito`), município/UF, modalidade (`HD`/`APD`), peso seco, dias, turno e salão (`Salão 01`: 201, `Salão 02`: 175, `Salão 03`: 198).
+  - Demais **1.516 pacientes** anteriores foram preservados no histórico com status `Inativo` (`ativo: false`), com suporte às opções `Inativo` e `Trânsito` e filtro unificado de salões em `PatientsPanel.jsx`.
+  - Implementada rotina idempotente `ensureActivePatientsSync202612` em `patientService.js` (`settings/patients_active_sync_2026_12_v1`) para sincronizar automaticamente o Firestore em produção.
+- **Módulo `.COMMISSIONS` Baseado Exclusivamente nos Pacientes Ativos (`commissionsService.js`, `CommissionsDashboardTab.jsx`, `CommissionsPanel.jsx`, `initialCommissionsData.json`, `moduleGuidesData.js`):**
+  - `buildConsolidatedAccessRows` restringido apenas a pacientes ativos (`isActiveTreatmentPatient`), eliminando egressos vindos do histórico antigo ou da escala e normalizando sufixos legados do `.ASSIST` (total consolidado: **574** pacientes — `FAV`: 290, `CDL`: 130, `Permcath`: 154).
+  - Painel (`CommissionsDashboardTab.jsx`) atualizado para calcular todos os cards de acompanhamento ativo (Acessos, Fístula/Cateter/Permcath/Prótese, Infecções, Precauções, Internações, Pacientes, Insights e gráficos) exclusivamente sobre a base ativa de **574 pacientes**, mantendo `Óbitos` sobre o histórico do período.
+  - Vinculados **2.912 registros** de comissões em `initialCommissionsData.json` ao `patientId`, salão e turno atualizados dos pacientes ativos.
+
 ## [v5.0.109] - 11 de Dezembro, 2026
 ### Nex-Ai CLINIC (.COMMISSIONS ⇄ .ASSIST) — Aba Acesso Unificada por Paciente, Fístulas/Prótese & Sincronização Bidirecional
 - **Aba `Acesso` Consolidada por Paciente Único (`CommissionsPanel.jsx`, `commissionsService.js`):**

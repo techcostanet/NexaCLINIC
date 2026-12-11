@@ -26,7 +26,7 @@ import * as XLSX from 'xlsx';
 import ModuleHeader from '../common/ModuleHeader';
 import { useUnit } from '../../contexts/UnitContext';
 import { dbService } from '../../firebase';
-import { normalizePatientKey, buildConsolidatedAccessRows } from '../../services/firebase/commissionsService';
+import { normalizePatientKey, buildConsolidatedAccessRows, isActiveTreatmentPatient } from '../../services/firebase/commissionsService';
 import CommissionsDashboardTab from './CommissionsDashboardTab';
 import PatientCommissionsModal from './PatientCommissionsModal';
 import CommissionRecordModal from './CommissionRecordModal';
@@ -259,12 +259,36 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
   const patientLookup = useMemo(() => {
     const byId = new Map();
     const byName = new Map();
-    for (const p of patients) {
-      if (p.id) byId.set(p.id, p);
-      if (p.name) byName.set(normalizePatientKey(p.name), p);
+    // Prioriza pacientes ativos em caso de homônimos no histórico
+    const ordered = [...(patients || [])].sort((a, b) => (isActiveTreatmentPatient(b) ? 1 : 0) - (isActiveTreatmentPatient(a) ? 1 : 0));
+    for (const p of ordered) {
+      if (p.id && !byId.has(p.id)) byId.set(p.id, p);
+      const k = normalizePatientKey(p.name);
+      if (k && !byName.has(k)) byName.set(k, p);
     }
     return { byId, byName };
   }, [patients]);
+
+  const activePatientLookup = useMemo(() => {
+    const ids = new Set();
+    const keys = new Set();
+    for (const p of patients || []) {
+      if (!isActiveTreatmentPatient(p)) continue;
+      if (p.id) ids.add(p.id);
+      const k = normalizePatientKey(p.name);
+      if (k) keys.add(k);
+    }
+    return { ids, keys };
+  }, [patients]);
+
+  const activeRecordsCount = useMemo(() => {
+    if (activePatientLookup.keys.size === 0) return 0;
+    return (records || []).filter(r => {
+      if (r.patientId && activePatientLookup.ids.has(r.patientId)) return true;
+      const k = normalizePatientKey(r.patientName);
+      return Boolean(k && activePatientLookup.keys.has(k));
+    }).length;
+  }, [records, activePatientLookup]);
 
   const findLinkedPatient = useCallback((rec) => {
     if (rec?.patientId && patientLookup.byId.has(rec.patientId)) {
@@ -801,7 +825,7 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
           const Icon = tab.icon;
           const active = activeTab === tab.id;
           const count = tab.id === 'painel'
-            ? records.length
+            ? activeRecordsCount
             : tab.id === 'acesso'
               ? consolidatedAccessRows.length
               : records.filter(r => r.domain === tab.id).length;

@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.110',
+      date: '11/12/2026',
+      title: 'Nex-Ai CLINIC (.PATIENTS & .COMMISSIONS) — Base Ativa (12/2026) & Cards Restritos aos Pacientes Ativos',
+      description: 'Atualização integral do cadastro central com os 574 pacientes ativos (Salão 01, 02 e 03), inativação dos 1.516 pacientes anteriores sem perda de histórico e recalibração dos cards e acessos do módulo .COMMISSIONS para contabilizar exclusivamente a base ativa.',
+      changes: [
+        { type: 'Base Ativa 12/2026', text: '574 pacientes ativos vinculados por CPF com atualização de salão, turno, dias, modalidade (HD/APD), tipo (Crônico/Trânsito), peso seco e cidade/UF; 1.516 egressos marcados como Inativo preservando histórico.' },
+        { type: 'Cards .COMMISSIONS', text: 'Aba Acesso e todos os cards ativos do Painel (Acessos, FAV, CDL, Permcath, Prótese, Infecções, Precauções, Internações e Pacientes) filtrados exclusivamente pelos 574 pacientes ativos.' },
+        { type: 'Sync Firestore', text: 'Sincronização automática idempotente para atualizar pacientes e vínculos de comissões no Firestore ao carregar os módulos.' }
+      ]
+    },
+    {
       version: 'v5.0.109',
       date: '11/12/2026',
       title: 'Nex-Ai CLINIC (.COMMISSIONS ⇄ .ASSIST) — Aba Acesso Consolidada, Fístulas/Prótese & Painel Unificado',

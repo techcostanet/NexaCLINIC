@@ -1,5 +1,8 @@
 import { app } from './config';
 import { USE_MOCK } from './mockDb';
+import { ensureActivePatientsSync202612, isActiveTreatmentPatient } from './patientService';
+
+export { isActiveTreatmentPatient };
 
 const SEED_MARKER_DOC_ID = 'commissions_seed_v1';
 const CENTRAL_SYNC_MARKER_DOC_ID = 'commissions_central_sync_v2';
@@ -316,11 +319,16 @@ async function ensureCommissionsCentralSync(db) {
         }
       }
 
-      // 3. Sincroniza status Óbito na base central para pacientes com registro em Óbitos
+      // 3. Sincroniza status Óbito na base central para pacientes com registro em Óbitos (exceto base ativa explícita)
       for (const rec of allRecords) {
         if (rec.domain !== 'obito') continue;
         const canonical = findCanonicalPatient(rec.patientName);
-        if (canonical && canonical.id && canonical.treatmentStatus !== 'Óbito') {
+        if (
+          canonical &&
+          canonical.id &&
+          canonical.treatmentStatus !== 'Óbito' &&
+          canonical.syncSource !== 'SELECT_GERAL_2026_12'
+        ) {
           batchOps.push({
             col: 'patients',
             id: canonical.id,
@@ -386,6 +394,7 @@ export const getCommissionRecords = async ({ unitId = 'all', domain = 'all' } = 
   const db = getFirestore(app);
   await ensureCommissionsSeededInFirestore(db);
   await ensureCommissionsCentralSync(db);
+  await ensureActivePatientsSync202612(db);
 
   let snap;
   if (domain && domain !== 'all') {
@@ -822,33 +831,59 @@ export const syncPatientVascularAccess = async (params = {}) => {
 /**
  * Constrói a visão consolidada de Acessos Vasculares (1 linha por paciente) integrando:
  * 1) Base Central de Pacientes (patients)
- * 2) Escala HD em tempo real (.ASSIST / dialysis_schedules)
- * 3) Histórico da aba Acesso em .COMMISSIONS (nursing_commissions)
+function cleanSchedulePatientName(str) {
+  let s = String(str || '');
+  s = s.replace(/\bDN\b\s*[:;=]?\s*.*$/i, '');
+  s = s.replace(/\bAD\b\s*[:;=]?\s*.*$/i, '');
+  s = s.replace(/Admiss[ãa]o\s*.*$/i, '');
+  s = s.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b.*$/i, '');
+  s = s.replace(/\b(FAV|CDL|CDLLP|PERMCATH|FISTULA|FÍSTULA|CATETER|USO\s*ÚNICO|USO\s*UNICO|UNICO|ÚNICO|ISOLAMENTO|HCV|HIV|AGULHA)\b.*$/i, '');
+  s = s.replace(/\bAG\s*\.?\s*\d+.*$/i, '');
+  s = s.replace(/\bAG\d+.*$/i, '');
+  s = s.replace(/\(.*?\)/g, '');
+  return normalizePatientKey(s);
+}
+
+/**
+ * Constrói uma linha única consolidada por paciente em tratamento ativo para a aba Acesso
+ * (.ASSIST Escala HD + .COMMISSIONS histórico + Cadastro Central), ignorando pacientes inativos/egressos.
  */
 export function buildConsolidatedAccessRows({ records = [], patients = [], dialysisSchedules = null } = {}) {
   const patientMap = new Map();
-  const deceasedKeys = new Set();
+  const patientIdToKey = new Map();
+  const cpfToKey = new Map();
+  const compactToKey = new Map();
 
   for (const p of patients || []) {
-    if (!p || !p.name) continue;
+    if (!isActiveTreatmentPatient(p)) continue;
     const key = normalizePatientKey(p.name);
     if (!key) continue;
-    if (p.treatmentStatus === 'Óbito') {
-      deceasedKeys.add(key);
-      continue;
-    }
-    patientMap.set(key, p);
-  }
-
-  // Também identifica óbitos registrados na comissão para evitar reaparecer pacientes falecidos
-  for (const r of records || []) {
-    if (r.domain === 'obito') {
-      const k = normalizePatientKey(r.patientName);
-      if (k) deceasedKeys.add(k);
+    if (!patientMap.has(key)) {
+      patientMap.set(key, p);
+      if (p.id) patientIdToKey.set(p.id, key);
+      const cpfClean = String(p.cpf || '').replace(/\D/g, '');
+      if (cpfClean.length === 11 && !cpfToKey.has(cpfClean)) cpfToKey.set(cpfClean, key);
+      const compact = stripConnectors(key);
+      if (compact && !compactToKey.has(compact)) compactToKey.set(compact, key);
     }
   }
 
-  // Indexa pontos ao vivo da Escala HD (.ASSIST)
+  if (patientMap.size === 0) return [];
+
+  const resolveActiveKey = ({ patientId, cpf, name }) => {
+    if (patientId && patientIdToKey.has(patientId)) return patientIdToKey.get(patientId);
+    const cpfClean = String(cpf || '').replace(/\D/g, '');
+    if (cpfClean.length === 11 && cpfToKey.has(cpfClean)) return cpfToKey.get(cpfClean);
+    const norm = normalizePatientKey(name);
+    if (norm && patientMap.has(norm)) return norm;
+    const cleaned = cleanSchedulePatientName(name);
+    if (cleaned && patientMap.has(cleaned)) return cleaned;
+    const compact = stripConnectors(cleaned || norm);
+    if (compact && compactToKey.has(compact)) return compactToKey.get(compact);
+    return null;
+  };
+
+  // Indexa pontos ao vivo da Escala HD (.ASSIST) vinculados apenas aos pacientes ativos
   const assistMap = new Map();
   if (dialysisSchedules && typeof dialysisSchedules === 'object') {
     for (const [salaoName, turnos] of Object.entries(dialysisSchedules)) {
@@ -862,36 +897,34 @@ export function buildConsolidatedAccessRows({ records = [], patients = [], dialy
               : [slotObj.mainPatient, slotObj.terca, slotObj.quinta, slotObj.sabado];
             const slotPat = dayCandidates.find(x => x && x.name);
             if (!slotPat) continue;
-            const k = normalizePatientKey(slotPat.name);
-            if (!k || deceasedKeys.has(k)) continue;
-            if (!assistMap.has(k)) {
-              assistMap.set(k, {
-                patientName: slotPat.name.trim().toUpperCase(),
-                patientId: slotPat.patientId || '',
-                cpf: slotPat.cpf || '',
-                room: salaoName,
-                shift: `${turnoName} (${cad.toUpperCase()})`,
-                ponto: pt.ponto || pt.id || '',
-                accessType: slotPat.accessType || '',
-                needleSize: slotPat.needleSize || (slotPat.accessRaw?.match(/AG\s*\.?\s*(\d+)/i)?.[1] || ''),
-                heparina: slotPat.heparina || '',
-                isolation: slotPat.isolation || null,
-                accessRaw: slotPat.accessRaw || '',
-                accessUpdatedAt: slotPat.accessUpdatedAt || ''
-              });
-            }
+            const k = resolveActiveKey({ patientId: slotPat.patientId, cpf: slotPat.cpf, name: slotPat.name });
+            if (!k || assistMap.has(k)) continue;
+            assistMap.set(k, {
+              patientName: slotPat.name.trim().toUpperCase(),
+              patientId: slotPat.patientId || '',
+              cpf: slotPat.cpf || '',
+              room: salaoName,
+              shift: `${turnoName} (${cad.toUpperCase()})`,
+              ponto: pt.ponto || pt.id || '',
+              accessType: slotPat.accessType || '',
+              needleSize: slotPat.needleSize || (slotPat.accessRaw?.match(/AG\s*\.?\s*(\d+)/i)?.[1] || ''),
+              heparina: slotPat.heparina || '',
+              isolation: slotPat.isolation || null,
+              accessRaw: slotPat.accessRaw || '',
+              accessUpdatedAt: slotPat.accessUpdatedAt || ''
+            });
           }
         }
       }
     }
   }
 
-  // Agrupa todo o histórico de domain === 'acesso' por paciente
+  // Agrupa todo o histórico de domain === 'acesso' vinculado aos pacientes ativos
   const historyByPatient = new Map();
   for (const r of records || []) {
     if (r.domain !== 'acesso') continue;
-    const k = normalizePatientKey(r.patientName);
-    if (!k || deceasedKeys.has(k)) continue;
+    const k = resolveActiveKey({ patientId: r.patientId, cpf: r.cpf, name: r.patientName });
+    if (!k) continue;
     if (!historyByPatient.has(k)) historyByPatient.set(k, []);
     historyByPatient.get(k).push(r);
   }
@@ -907,21 +940,12 @@ export function buildConsolidatedAccessRows({ records = [], patients = [], dialy
     });
   }
 
-  const allKeys = new Set([
-    ...patientMap.keys(),
-    ...assistMap.keys(),
-    ...historyByPatient.keys()
-  ]);
-
   const rows = [];
-  for (const key of allKeys) {
-    if (deceasedKeys.has(key)) continue;
-    const pat = patientMap.get(key) || null;
+  for (const [key, pat] of patientMap.entries()) {
     const assist = assistMap.get(key) || null;
     const hist = historyByPatient.get(key) || [];
     const latest = hist[0] || null;
 
-    // Se só existe no histórico antigo mas não é paciente ativo nem Assist, ainda mantemos se for recente ou tiver cadastro
     const displayName = pat?.name || assist?.patientName || latest?.patientName || '';
     if (!displayName) continue;
 
@@ -963,8 +987,8 @@ export function buildConsolidatedAccessRows({ records = [], patients = [], dialy
       patientId: pat?.id || latest?.patientId || assist?.patientId || '',
       patientName: displayName,
       cpf: pat?.cpf || assist?.cpf || '',
-      room: assist?.room || pat?.room || latest?.room || '',
-      shift: assist?.shift || pat?.shift || latest?.shift || '',
+      room: pat?.room || assist?.room || latest?.room || '',
+      shift: pat?.shift || assist?.shift || latest?.shift || '',
       ponto: assist?.ponto || '',
       heparina: assist?.heparina || pat?.heparina || '',
       accessCategory: currentCategory,

@@ -280,6 +280,8 @@ export default function PatientsPanel() {
         return { backgroundColor: '#e0f2fe', color: '#0369a1' };
       case 'Transferido':
         return { backgroundColor: '#f1f5f9', color: '#475569' };
+      case 'Inativo':
+        return { backgroundColor: '#f1f5f9', color: '#64748b' };
       case 'Óbito':
         return { backgroundColor: '#fecaca', color: '#dc2626' };
       default:
@@ -307,9 +309,10 @@ export default function PatientsPanel() {
     const pChart = (pat.chartNumber || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const pCpf = (pat.cpf || '').replace(/\D/g, '');
 
+    const normRoomName = (r) => String(r || '').replace(/Sal[ãa]o\s*0?(\d)/i, 'Salão 0$1').trim();
     const matchesName = pName.includes(term) || pChart.includes(term) || (termCpf && pCpf.includes(termCpf));
     const matchesShift = filterShift ? pat.shift === filterShift : true;
-    const matchesRoom = filterRoom ? pat.room === filterRoom : true;
+    const matchesRoom = filterRoom ? normRoomName(pat.room) === normRoomName(filterRoom) : true;
     const matchesAccess = filterAccess ? pat.accessType === filterAccess : true;
     const matchesStatus = filterStatus ? pat.treatmentStatus === filterStatus : pat.treatmentStatus !== 'Óbito';
     const matchesTreatment = filterTreatment ? pat.treatmentType === filterTreatment : true;
@@ -428,6 +431,7 @@ export default function PatientsPanel() {
               <option value="Suspenso">Suspenso</option>
               <option value="Transplantado">Transplantado</option>
               <option value="Transferido">Transferido</option>
+              <option value="Inativo">Inativo</option>
               <option value="Óbito">Óbito</option>
             </select>
           </div>
@@ -907,6 +911,7 @@ export default function PatientsPanel() {
                     >
                       <option value="Crônico">Crônico</option>
                       <option value="Agudo">Agudo</option>
+                      <option value="Trânsito">Trânsito</option>
                     </select>
                   </div>
                   <div className="form-group" style={{ flex: '1 1 140px' }}>
@@ -955,6 +960,7 @@ export default function PatientsPanel() {
                       <option value="Suspenso">Suspenso</option>
                       <option value="Transplantado">Transplantado</option>
                       <option value="Transferido">Transferido</option>
+                      <option value="Inativo">Inativo</option>
                       <option value="Óbito">Óbito</option>
                     </select>
                   </div>

@@ -3812,8 +3812,8 @@ export const MODULE_GUIDES = {
     ],
     duvidas: [
       {
-        pergunta: 'Onde ficam os acessos vasculares (FAV, CDL, Permcath e Prótese)?',
-        resposta: 'Todos os pacientes ativos do .ASSIST e das planilhas ficam consolidados em linha única por paciente na aba "Acesso". Ao clicar no nome do paciente abre todo o histórico de evoluções; alterações feitas tanto em .ASSIST (Escala HD) quanto em .COMMISSIONS sincronizam entre si automaticamente.'
+        pergunta: 'Onde ficam os acessos vasculares (FAV, CDL, Permcath e Prótese) e como os cards são contabilizados?',
+        resposta: 'Todos os pacientes em tratamento ativo (status "Ativo") ficam consolidados em linha única por paciente na aba "Acesso", e os indicadores e cards do Painel (Acessos, Infecções, Precauções, Internações e Pacientes) contabilizam exclusivamente essa base ativa, ignorando pacientes inativos ou egressos. Ao clicar no nome do paciente abre todo o histórico de evoluções; alterações feitas tanto em .ASSIST (Escala HD) quanto em .COMMISSIONS sincronizam entre si automaticamente.'
       },
       {
         pergunta: 'Pacientes das planilhas que não estavam no cadastro foram criados?',
