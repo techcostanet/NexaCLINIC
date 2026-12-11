@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.107',
+      date: '11/12/2026',
+      title: 'Nex-Ai CLINIC (.CONFIG & .COMMISSIONS) — Perfil "Comissão" & Usuária Marcela Rodrigues',
+      description: 'Criado o novo perfil RBAC "Comissão" com as mesmas permissões do perfil Enfermagem somadas ao acesso completo ao módulo .COMMISSIONS, e pré-cadastrada a usuária Marcela Rodrigues (marcelar@nexa.com) vinculada a este perfil na unidade Betim.',
+      changes: [
+        { type: 'Perfil Comissão', text: 'Novo perfil RBAC com migração automática herdando as permissões da Enfermagem + módulo .COMMISSIONS (escrita).' },
+        { type: 'Usuária Marcela', text: 'Conta Marcela Rodrigues (marcelar@nexa.com) pré-cadastrada no perfil Comissão para acesso imediato.' }
+      ]
+    },
+    {
       version: 'v5.0.106',
       date: '11/12/2026',
       title: 'Nex-Ai CLINIC (.COMMISSIONS) — Ordenação Universal, 3 Visualizações, Painel Inteligente & CRUD Completo',

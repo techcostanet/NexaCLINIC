@@ -63,7 +63,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Mural de comunicados rápidos, altas hospitalares, internações por salão/turno e leitor de e-mails com IA.',
       icon: Megaphone,
       color: '#ec4899', // pink-500
-      allowedRoles: ['admin', 'nursing', 'professional', 'clinical', 'doctor', 'receptionist', 'rh', 'sesmt']
+      allowedRoles: ['admin', 'nursing', 'commission', 'professional', 'clinical', 'doctor', 'receptionist', 'rh', 'sesmt']
     },
     {
       id: 'medical',
@@ -72,7 +72,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Escala mensal de plantões por salão/DP, bolsa de trocas com e-mail, portal do médico e fechamento de honorários.',
       icon: Stethoscope,
       color: '#0284c7', // sky-600
-      allowedRoles: ['admin', 'nursing', 'professional', 'clinical', 'doctor']
+      allowedRoles: ['admin', 'nursing', 'commission', 'professional', 'clinical', 'doctor']
     },
     {
       id: 'reception',
@@ -153,7 +153,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Grade horária diária, semanal e mensal, controle de salas, confirmação de pacientes e bloqueio de conflito de escalas.',
       icon: Calendar,
       color: '#06b6d4', // cyan-500
-      allowedRoles: ['admin', 'nursing', 'professional', 'clinical', 'doctor', 'receptionist']
+      allowedRoles: ['admin', 'nursing', 'commission', 'professional', 'clinical', 'doctor', 'receptionist']
     },
     {
       id: 'purchasing',
@@ -171,7 +171,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Digitação de sessões de hemodiálise, escala de salão, requisição de insumos e abertura de chamados de máquinas.',
       icon: HeartPulse,
       color: '#14b8a6', // teal-500
-      allowedRoles: ['admin', 'nursing', 'nurse_tech', 'professional', 'clinical', 'doctor', 'technician']
+      allowedRoles: ['admin', 'nursing', 'commission', 'nurse_tech', 'professional', 'clinical', 'doctor', 'technician']
     },
     {
       id: 'config',
@@ -198,7 +198,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Reprocessamento regulamentar de dialisadores, contagem de ciclos (0 a 20), etiquetas térmicas e mapa de boxes.',
       icon: RefreshCw,
       color: '#06b6d4', // cyan-500
-      allowedRoles: ['admin', 'nursing', 'nurse_tech', 'professional', 'clinical', 'doctor']
+      allowedRoles: ['admin', 'nursing', 'commission', 'nurse_tech', 'professional', 'clinical', 'doctor']
     },
     {
       id: 'multi',
@@ -207,7 +207,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Atendimentos integrados de Serviço Social, Psicologia e Nutrição, anamneses e prontuário multiprofissional.',
       icon: HeartHandshake,
       color: '#7c3aed', // violet-600
-      allowedRoles: ['admin', 'professional', 'clinical', 'social_service', 'psychology', 'nutrition', 'nursing', 'doctor']
+      allowedRoles: ['admin', 'professional', 'clinical', 'social_service', 'psychology', 'nutrition', 'nursing', 'commission', 'doctor']
     },
     {
       id: 'commissions',
@@ -216,7 +216,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Controle clínico de acessos (CDL e Permcath), infecções, precauções, hospitalizações e óbitos vinculados aos pacientes.',
       icon: ClipboardCheck,
       color: '#e11d48', // rose-600
-      allowedRoles: ['admin', 'nursing', 'nurse_tech', 'professional', 'clinical', 'doctor']
+      allowedRoles: ['admin', 'commission', 'doctor', 'clinical']
     }
   ];
 
@@ -295,6 +295,8 @@ export default function ModuleSelector({ user, onSelectModule }) {
       ? 'Recursos Humanos' 
       : userRole === 'financial' 
       ? 'Gestão Financeira' 
+      : userRole === 'commission'
+      ? 'Comissão'
       : userRole === 'sesmt'
       ? 'SESMT & Segurança do Trabalho'
       : userRole === 'receptionist' 

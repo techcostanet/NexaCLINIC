@@ -1,3 +1,10 @@
+## [v5.0.107] - 11 de Dezembro, 2026
+### Nex-Ai CLINIC (.CONFIG & .COMMISSIONS) — Novo Perfil "Comissão" & Usuária Marcela Rodrigues
+- **Perfil RBAC `Comissão` (`authService.js`, `ModuleSelector.jsx`, `ConfigPanel.jsx`):**
+  - Criado o perfil de usuário **`Comissão`** (`id: 'commission'`) herdando todas as permissões do perfil **`Enfermagem`** (`assist`, `medical`, `index`, `reception`, `clinical`, `multi`, `calendar`, `stock`, `maintenance`, `requisitions`, `sesmt` e `.REUSE`) somado à permissão de escrita no novo módulo **`Comissões`** (`commissions: 'write'`), mantendo o perfil `Enfermagem` padrão sem acesso automático às comissões.
+- **Cadastro da Usuária Marcela Rodrigues (`authService.js`):**
+  - Pré-cadastrada a usuária **Marcela Rodrigues** (`marcelar@nexa.com`, senha inicial padrão `marcelar123`) vinculada ao perfil **`Comissão`** e à unidade **Betim**, com criação automática no Firestore e autenticação nativa no primeiro acesso.
+
 ## [v5.0.106] - 11 de Dezembro, 2026
 ### Nex-Ai CLINIC (.COMMISSIONS) — Ordenação em Todas as Colunas, 3 Modos de Visualização, Painel Analítico & CRUD Completo
 - **Colunas Auto-Organizáveis & 3 Modos de Visualização (`CommissionsPanel.jsx`):**

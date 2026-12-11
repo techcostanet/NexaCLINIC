@@ -3,6 +3,21 @@ import { USE_MOCK, mockFirestore, mockAuth } from './mockDb';
 
 const ALL_LEGACY_SECTORS = ['enfermagem', 'medica', 'qualidade', 'faturamento', 'psicologia', 'nutricao', 'rh', 'recepcao', 'estoque', 'compras'];
 
+const DEFAULT_SYSTEM_USERS = [
+  { uid: 'techcosta-admin-uid', email: 'contato@techcosta.net', name: 'TechCosta', role: 'admin', allowedSectors: ALL_LEGACY_SECTORS, allowedUnits: ['all', 'betim', 'taguatinga'], primaryUnit: 'betim', status: 'active', crm: '45892/MG', specialty: 'Nefrologia' },
+  { uid: 'doc-lucas-uid', email: 'lucas.mendes@nexa.com', name: 'Lucas Mendes', role: 'doctor', allowedSectors: ['medica'], primaryUnit: 'betim', allowedUnits: ['betim'], status: 'active', crm: '45892/MG', specialty: 'Nefrologia', contractType: 'PJ', pixKey: '45892000182@pix.bcb.gov.br', bank: 'Banco do Brasil (001) Ag 1234-5 CC 45892-1' },
+  { uid: 'doc-mariana-uid', email: 'mariana.ribeiro@nexa.com', name: 'Mariana Ribeiro', role: 'doctor', allowedSectors: ['medica'], primaryUnit: 'betim', allowedUnits: ['betim'], status: 'active', crm: '51204/MG', specialty: 'Nefrologia', contractType: 'PJ', pixKey: 'mariana.med@gmail.com', bank: 'Itaú (341) Ag 0891 CC 32104-9' },
+  { uid: 'doc-roberto-uid', email: 'roberto.carvalho@nexa.com', name: 'Roberto Carvalho', role: 'doctor', allowedSectors: ['medica'], primaryUnit: 'betim', allowedUnits: ['betim'], status: 'active', crm: '39812/MG', specialty: 'Nefrologia', contractType: 'PJ', pixKey: '39812984000192', bank: 'Santander (033) Ag 2201 CC 98120-4' },
+  { uid: 'doc-camila-uid', email: 'camila.albuquerque@nexa.com', name: 'Camila Albuquerque', role: 'doctor', allowedSectors: ['medica'], primaryUnit: 'betim', allowedUnits: ['betim'], status: 'active', crm: '48920/MG', specialty: 'Nefrologia', contractType: 'CLT', pixKey: 'camila.albuquerque@pix.com', bank: 'Bradesco (237) Ag 1402 CC 89201-3' },
+  { uid: 'doc-fernando-uid', email: 'fernando.vasconcelos@nexa.com', name: 'Fernando Vasconcelos', role: 'doctor', allowedSectors: ['medica'], primaryUnit: 'betim', allowedUnits: ['betim'], status: 'active', crm: '55431/MG', specialty: 'Nefrologia', contractType: 'PJ', pixKey: '5543189000109', bank: 'Sicoob (756) Ag 4120 CC 55431-0' },
+  { uid: 'anacg-uid', email: 'anacg@nexa.com', name: 'Ana Carolina Cerqueira Gonzaga', role: 'rh', allowedSectors: ['rh'], allowedUnits: ['betim'], primaryUnit: 'betim', status: 'active' },
+  { uid: 'jsoares-uid', email: 'jsoares@nexa.com', name: 'J. Soares', role: 'rh', allowedSectors: ['rh'], allowedUnits: ['betim'], primaryUnit: 'betim', status: 'active' },
+  { uid: 'daliam-uid', email: 'daliam@nexa.com', name: 'Dália Moraes', role: 'financial', allowedSectors: ['faturamento', 'finance', 'compras', 'qualidade', 'recepcao'], allowedUnits: ['all', 'betim', 'taguatinga'], primaryUnit: 'betim', status: 'active' },
+  { uid: 'taguatinga-fin-uid', email: 'financeiro.taguatinga@nexa.com', name: 'Operadora Financeira', role: 'financial', allowedSectors: ['faturamento', 'finance', 'estoque', 'compras'], allowedUnits: ['taguatinga'], primaryUnit: 'taguatinga', status: 'active' },
+  { uid: 'roseannefa-uid', email: 'roseannefa@nexa.com', name: 'Roseanne Faria', role: 'sesmt', allowedSectors: ['sesmt'], allowedUnits: ['betim'], primaryUnit: 'betim', status: 'active' },
+  { uid: 'marcelar-uid', email: 'marcelar@nexa.com', name: 'Marcela Rodrigues', role: 'commission', allowedSectors: ['enfermagem', 'commissions'], allowedUnits: ['betim'], primaryUnit: 'betim', status: 'active' }
+];
+
 const isRealPersonName = (val, cleanEmail = '') => {
   const s = String(val || '').trim();
   if (!s) return false;
@@ -122,6 +137,10 @@ const resolveFirestoreUserProfile = async (db, authUid, cleanEmail, fallbackDisp
       initialRole = 'sesmt';
       initialSectors = ['sesmt'];
       initialName = 'Roseanne Faria';
+    } else if (cleanEmail === 'marcelar@nexa.com') {
+      initialRole = 'commission';
+      initialSectors = ['enfermagem', 'commissions'];
+      initialName = 'Marcela Rodrigues';
     }
 
     resolved = {
@@ -274,15 +293,28 @@ export const login = async (email, password) => {
       console.warn("Firebase Auth sign-in failed:", err.code, err.message);
       const isTooManyRequests = err.code === 'auth/too-many-requests';
       const isInvalidCred = err.code === 'auth/invalid-credential' || err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || isTooManyRequests;
-      const allowedEmails = ['contato@techcosta.net', 'anacg@nexa.com', 'jsoares@nexa.com', 'daliam@nexa.com', 'roseannefa@nexa.com'];
+      const allowedEmails = ['contato@techcosta.net', 'anacg@nexa.com', 'jsoares@nexa.com', 'daliam@nexa.com', 'roseannefa@nexa.com', 'marcelar@nexa.com'];
 
       if (isInvalidCred) {
         try {
-          const { collection, getDocs } = await import('firebase/firestore');
+          const { collection, getDocs, doc, setDoc } = await import('firebase/firestore');
           const snap = await getDocs(collection(db, 'users'));
-          const matchingDocs = snap.docs
+          let matchingDocs = snap.docs
             .filter(d => (d.data().email || '').trim().toLowerCase() === cleanEmail)
             .map(d => ({ _docId: d.id, ...d.data() }));
+
+          // Se o usuário padrão ainda não tiver documento criado no Firestore (ex: login antes do admin abrir Configurações), cria na hora
+          if (matchingDocs.length === 0) {
+            const defMatch = DEFAULT_SYSTEM_USERS.find(u => u.email.toLowerCase() === cleanEmail);
+            if (defMatch) {
+              const seededPayload = {
+                ...defMatch,
+                createdAt: new Date().toISOString()
+              };
+              await setDoc(doc(db, 'users', defMatch.uid), seededPayload, { merge: true }).catch(() => {});
+              matchingDocs = [{ _docId: defMatch.uid, ...seededPayload }];
+            }
+          }
 
           if (matchingDocs.length > 0) {
             const uData = mergeCandidateUserDocs(matchingDocs, cleanEmail);
@@ -292,7 +324,20 @@ export const login = async (email, password) => {
             const defaultPasses = [storedPass, `${base}123`, 'dalia123', 'daliam123', '123456', 'admin123'].filter(Boolean);
 
             if (storedPass === password || defaultPasses.includes(password) || isTooManyRequests || allowedEmails.includes(cleanEmail)) {
-              const finalUser = await resolveFirestoreUserProfile(db, targetDocId, cleanEmail, uData.name || '');
+              let resolvedUid = targetDocId;
+              // Tenta criar a conta nativa no Firebase Auth no primeiro login para garantir request.auth != null nas regras do Firestore
+              if (allowedEmails.includes(cleanEmail) && (storedPass === password || defaultPasses.includes(password)) && password && password.length >= 6) {
+                try {
+                  const { createUserWithEmailAndPassword } = await import('firebase/auth');
+                  const createdCred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+                  if (createdCred?.user?.uid) {
+                    resolvedUid = createdCred.user.uid;
+                  }
+                } catch (_) {
+                  // Conta já existia no Firebase Auth com outra senha; segue fallback
+                }
+              }
+              const finalUser = await resolveFirestoreUserProfile(db, resolvedUid, cleanEmail, uData.name || '');
               localStorage.setItem('nexa_custom_session', JSON.stringify(finalUser));
               return { user: finalUser };
             }
@@ -420,20 +465,7 @@ export const createUser = async (email, name, role, allowedSectors = [], primary
   };
 
 export const getUsers = async () => {
-    const allSectors = ['enfermagem', 'medica', 'qualidade', 'faturamento', 'psicologia', 'nutricao', 'rh', 'recepcao', 'estoque', 'compras'];
-    const defaultUsers = [
-      { uid: 'techcosta-admin-uid', email: 'contato@techcosta.net', name: 'TechCosta', role: 'admin', allowedSectors: allSectors, allowedUnits: ['all', 'betim', 'taguatinga'], primaryUnit: 'betim', status: 'active', crm: '45892/MG', specialty: 'Nefrologia' },
-      { uid: 'doc-lucas-uid', email: 'lucas.mendes@nexa.com', name: 'Lucas Mendes', role: 'doctor', allowedSectors: ['medica'], primaryUnit: 'betim', allowedUnits: ['betim'], status: 'active', crm: '45892/MG', specialty: 'Nefrologia', contractType: 'PJ', pixKey: '45892000182@pix.bcb.gov.br', bank: 'Banco do Brasil (001) Ag 1234-5 CC 45892-1' },
-      { uid: 'doc-mariana-uid', email: 'mariana.ribeiro@nexa.com', name: 'Mariana Ribeiro', role: 'doctor', allowedSectors: ['medica'], primaryUnit: 'betim', allowedUnits: ['betim'], status: 'active', crm: '51204/MG', specialty: 'Nefrologia', contractType: 'PJ', pixKey: 'mariana.med@gmail.com', bank: 'Itaú (341) Ag 0891 CC 32104-9' },
-      { uid: 'doc-roberto-uid', email: 'roberto.carvalho@nexa.com', name: 'Roberto Carvalho', role: 'doctor', allowedSectors: ['medica'], primaryUnit: 'betim', allowedUnits: ['betim'], status: 'active', crm: '39812/MG', specialty: 'Nefrologia', contractType: 'PJ', pixKey: '39812984000192', bank: 'Santander (033) Ag 2201 CC 98120-4' },
-      { uid: 'doc-camila-uid', email: 'camila.albuquerque@nexa.com', name: 'Camila Albuquerque', role: 'doctor', allowedSectors: ['medica'], primaryUnit: 'betim', allowedUnits: ['betim'], status: 'active', crm: '48920/MG', specialty: 'Nefrologia', contractType: 'CLT', pixKey: 'camila.albuquerque@pix.com', bank: 'Bradesco (237) Ag 1402 CC 89201-3' },
-      { uid: 'doc-fernando-uid', email: 'fernando.vasconcelos@nexa.com', name: 'Fernando Vasconcelos', role: 'doctor', allowedSectors: ['medica'], primaryUnit: 'betim', allowedUnits: ['betim'], status: 'active', crm: '55431/MG', specialty: 'Nefrologia', contractType: 'PJ', pixKey: '5543189000109', bank: 'Sicoob (756) Ag 4120 CC 55431-0' },
-      { uid: 'anacg-uid', email: 'anacg@nexa.com', name: 'Ana Carolina Cerqueira Gonzaga', role: 'rh', allowedSectors: ['rh'], allowedUnits: ['betim'], primaryUnit: 'betim', status: 'active' },
-      { uid: 'jsoares-uid', email: 'jsoares@nexa.com', name: 'J. Soares', role: 'rh', allowedSectors: ['rh'], allowedUnits: ['betim'], primaryUnit: 'betim', status: 'active' },
-      { uid: 'daliam-uid', email: 'daliam@nexa.com', name: 'Dália Moraes', role: 'financial', allowedSectors: ['faturamento', 'finance', 'compras', 'qualidade', 'recepcao'], allowedUnits: ['all', 'betim', 'taguatinga'], primaryUnit: 'betim', status: 'active' },
-      { uid: 'taguatinga-fin-uid', email: 'financeiro.taguatinga@nexa.com', name: 'Operadora Financeira', role: 'financial', allowedSectors: ['faturamento', 'finance', 'estoque', 'compras'], allowedUnits: ['taguatinga'], primaryUnit: 'taguatinga', status: 'active' },
-      { uid: 'roseannefa-uid', email: 'roseannefa@nexa.com', name: 'Roseanne Faria', role: 'sesmt', allowedSectors: ['sesmt'], allowedUnits: ['betim'], primaryUnit: 'betim', status: 'active' }
-    ];
+    const defaultUsers = DEFAULT_SYSTEM_USERS;
 
     if (USE_MOCK) {
       const mockList = await mockFirestore.getUsers();
@@ -765,8 +797,9 @@ export const deleteUser = async (uid) => {
 
 export const DEFAULT_USER_PROFILES = [
   { id: 'admin', name: 'Administrador', permissions: { assist: 'write', medical: 'write', index: 'write', reception: 'write', clinical: 'write', multi: 'write', calendar: 'write', stock: 'write', maintenance: 'write', purchasing: 'write', requisitions: 'write', commissions: 'write', apac: 'write', finance: 'write', hr: 'write', sesmt: 'write', config: 'write' } },
-  { id: 'nursing', name: 'Enfermagem', permissions: { assist: 'write', medical: 'read', index: 'read', reception: 'read', clinical: 'write', multi: 'read', calendar: 'write', stock: 'read', maintenance: 'write', purchasing: 'none', requisitions: 'write', commissions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
-  { id: 'nurse_tech', name: 'Técnico de Enfermagem', permissions: { assist: 'read', medical: 'none', index: 'read', reception: 'none', clinical: 'read', multi: 'none', calendar: 'none', stock: 'read', maintenance: 'write', purchasing: 'none', requisitions: 'write', commissions: 'read', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
+  { id: 'nursing', name: 'Enfermagem', permissions: { assist: 'write', medical: 'read', index: 'read', reception: 'read', clinical: 'write', multi: 'read', calendar: 'write', stock: 'read', maintenance: 'write', purchasing: 'none', requisitions: 'write', commissions: 'none', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
+  { id: 'commission', name: 'Comissão', permissions: { assist: 'write', medical: 'read', index: 'read', reception: 'read', clinical: 'write', multi: 'read', calendar: 'write', stock: 'read', maintenance: 'write', purchasing: 'none', requisitions: 'write', commissions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
+  { id: 'nurse_tech', name: 'Técnico de Enfermagem', permissions: { assist: 'read', medical: 'none', index: 'read', reception: 'none', clinical: 'read', multi: 'none', calendar: 'none', stock: 'read', maintenance: 'write', purchasing: 'none', requisitions: 'write', commissions: 'none', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
   { id: 'doctor', name: 'Médico / Corpo Clínico', permissions: { assist: 'write', medical: 'write', index: 'read', reception: 'read', clinical: 'write', multi: 'read', calendar: 'write', stock: 'read', maintenance: 'read', purchasing: 'none', requisitions: 'read', commissions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
   { id: 'clinical', name: 'Equipe Multiprofissional', permissions: { assist: 'write', medical: 'read', index: 'read', reception: 'read', clinical: 'write', multi: 'write', calendar: 'read', stock: 'read', maintenance: 'read', purchasing: 'none', requisitions: 'write', commissions: 'read', apac: 'none', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
   { id: 'reception', name: 'Recepção / Atendimento', permissions: { assist: 'read', medical: 'none', index: 'read', reception: 'write', clinical: 'none', multi: 'none', calendar: 'write', stock: 'none', maintenance: 'read', purchasing: 'none', requisitions: 'none', commissions: 'none', apac: 'read', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
@@ -833,6 +866,41 @@ export const getUserProfiles = async () => {
         }
       } catch (multiMigErr) {
         console.warn('Aviso na migração de permissão MULTI:', multiMigErr.message);
+      }
+
+      // Migração única: garante perfil "Comissão" com mesmas permissões da Enfermagem + módulo Comissões (write)
+      try {
+        const commSentinelRef = doc(db, 'settings', 'commissions_profile_permission_v1');
+        const commSentinelSnap = await getDoc(commSentinelRef);
+        if (!commSentinelSnap.exists()) {
+          const liveNursing = existingProfiles.find(p => p.id === 'nursing');
+          const nursingPerms = liveNursing?.permissions || DEFAULT_USER_PROFILES.find(d => d.id === 'nursing')?.permissions || {};
+          const commissionPerms = { ...nursingPerms, commissions: 'write' };
+
+          const commIdx = existingProfiles.findIndex(p => p.id === 'commission');
+          await setDoc(doc(db, 'user_profiles', 'commission'), {
+            name: 'Comissão',
+            permissions: commissionPerms
+          }, { merge: true });
+          if (commIdx >= 0) {
+            existingProfiles[commIdx] = { ...existingProfiles[commIdx], name: 'Comissão', permissions: commissionPerms };
+          } else {
+            existingProfiles.push({ id: 'commission', name: 'Comissão', permissions: commissionPerms });
+          }
+
+          for (let i = 0; i < existingProfiles.length; i++) {
+            const prof = existingProfiles[i];
+            if (prof?.permissions?.commissions !== undefined) continue;
+            const defMatch = DEFAULT_USER_PROFILES.find(d => d.id === prof.id);
+            const defaultComm = defMatch?.permissions?.commissions || 'none';
+            const updatedPerms = { ...(prof.permissions || {}), commissions: defaultComm };
+            await setDoc(doc(db, 'user_profiles', prof.id), { permissions: updatedPerms }, { merge: true });
+            existingProfiles[i] = { ...prof, permissions: updatedPerms };
+          }
+          await setDoc(commSentinelRef, { completedAt: new Date().toISOString() });
+        }
+      } catch (commMigErr) {
+        console.warn('Aviso na migração de permissão Comissão:', commMigErr.message);
       }
 
       return existingProfiles;
