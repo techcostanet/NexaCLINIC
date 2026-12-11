@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.103',
+      date: '10/12/2026',
+      title: 'Nex-Ai CLINIC (.STOCK — Entradas) — Espaço de Aprendizado de Modelos (NF & Boletos), OCR Visual & Conferência NF × Boleto',
+      description: 'Criado o espaço "Modelos" na aba Entradas para ensinar e gravar modelos de Notas Fiscais em PDF e Boletos Bancários no banco de dados. Integrado motor híbrido (QR Code fiscal + Código de Barras ITF-25 + OCR Visual em português) capaz de extrair 100% dos campos e observações mesmo em PDFs vetorizados ("Microsoft Print to PDF"), com conferência automática de Valor e CNPJ entre Nota e Boleto.',
+      changes: [
+        { type: 'Espaço Modelos', text: 'Novo modal "Modelos" (Aprender & Catálogo) para ensinar layouts de Notas Fiscais PDF e Boletos, já pré-gravado com os modelos DANFSe v2.0 Nacional e Boleto Itaú do Instituto Ramacrisna.' },
+        { type: 'OCR + QR Fiscal', text: 'Extração completa de PDFs sem texto selecionável: Fornecedor, CNPJ, Endereço, Contato, Nota, Série, DPS, Competência, Valor, Serviço e Observações/Informações Complementares.' },
+        { type: 'Conferência Boleto', text: 'Importação integral do boleto (Beneficiário, Agência/Conta, Carteira, Nº Doc, Nosso Nº e Instruções de juros/multa) com comparativo automático Valor do Boleto × Valor da Nota e sincronização ao Contas a Pagar.' }
+      ]
+    },
+    {
       version: 'v5.0.102',
       date: '10/12/2026',
       title: 'Nex-Ai CLINIC (.STOCK & .FINANCE) — Leitura Visual de Boletos Itaú (ITF-25) & Etapas Clicáveis na Entrada',

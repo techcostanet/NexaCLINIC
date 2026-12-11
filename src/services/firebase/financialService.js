@@ -405,6 +405,10 @@ export const createPurchaseInvoice = async (invoiceData) => {
         const instBoletoFileName = inst.boletoFileName || (idx === 0 ? rootBoletoFileName : '');
         const instDigitableLine = inst.digitableLine || (idx === 0 ? rootDigitableLine : '');
         const instNumLabel = inst.installmentNumber || `${idx + 1}/${instList.length}`;
+        const combinedNotes = [
+          cleanInvoiceData.notes ? `NF: ${cleanInvoiceData.notes}` : '',
+          inst.boletoInstructions ? `Boleto: ${inst.boletoInstructions}` : ''
+        ].filter(Boolean).join(' | ');
 
         await addDoc(collection(db, 'accounts_payable'), {
           supplier: cleanInvoiceData.supplierName || cleanInvoiceData.supplier || 'Fornecedor NF-e',
@@ -414,6 +418,8 @@ export const createPurchaseInvoice = async (invoiceData) => {
           dueDate: finalDueDate,
           category: cleanInvoiceData.serviceCategory || (isService ? 'Serviço/Utilidades' : 'Insumo Clínico'),
           invoiceNumber: cleanInvoiceData.number,
+          series: cleanInvoiceData.series || '',
+          competence: cleanInvoiceData.competence || '',
           accessKey: cleanInvoiceData.accessKey || '',
           documentType: isService ? 'NFS-e' : 'NF-e',
           installmentInfo: instNumLabel,
@@ -426,6 +432,15 @@ export const createPurchaseInvoice = async (invoiceData) => {
           boletoFileName: instBoletoFileName,
           digitableLine: instDigitableLine,
           hasBoleto: Boolean(instBoletoUrl || instDigitableLine),
+          bankName: inst.bankName || '',
+          bankCode: inst.bankCode || '',
+          agencyCode: inst.agencyCode || '',
+          wallet: inst.wallet || '',
+          nossoNumero: inst.nossoNumero || '',
+          boletoDocumentNumber: inst.documentNumber || '',
+          boletoInstructions: inst.boletoInstructions || '',
+          invoiceNotes: cleanInvoiceData.notes || '',
+          notes: combinedNotes,
           createdAt: new Date().toISOString()
         });
       }

@@ -1259,10 +1259,20 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
       if (parsed.dueDate) patch.dueDate = parsed.dueDate;
       if (parsed.amount) patch.amount = String(parsed.amount);
 
+      const enrichTarget = (prev) => {
+        const next = { ...prev, ...patch };
+        if (!next.supplier && parsed.beneficiaryName) next.supplier = parsed.beneficiaryName;
+        if (!next.cnpj && parsed.beneficiaryCnpj) next.cnpj = parsed.beneficiaryCnpj;
+        if (parsed.instructions && (!next.notes || !next.notes.includes(parsed.instructions))) {
+          next.notes = next.notes ? `${next.notes} | ${parsed.instructions}` : parsed.instructions;
+        }
+        return next;
+      };
+
       if (editingPayable) {
-        setEditingPayable(prev => ({ ...prev, ...patch }));
+        setEditingPayable(prev => enrichTarget(prev));
       } else {
-        setNewPayable(prev => ({ ...prev, ...patch, paymentMethod: 'Boleto Bancário' }));
+        setNewPayable(prev => ({ ...enrichTarget(prev), paymentMethod: 'Boleto Bancário' }));
       }
       const boletoParts = [];
       if (parsed.bankName) boletoParts.push(parsed.bankName);

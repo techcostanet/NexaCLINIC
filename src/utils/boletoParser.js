@@ -5,6 +5,16 @@
  * conversão 44 <-> 47/48 dígitos FEBRABAN, validação Mod-10/Mod-11 e cálculo de vencimento/valor.
  */
 import * as pdfjsLib from 'pdfjs-dist';
+import {
+  isClinicCnpj,
+  renderPdfPageToCanvas,
+  recognizeVisualTextOcr
+} from './pdfVisualExtractor';
+import {
+  decodeFebrabanFreeField,
+  applyLearnedBoletoModels,
+  normalizeTextToken
+} from './documentModelsEngine';
 
 // Configuração do worker remoto seguro para PDF.js
 try {
@@ -254,19 +264,22 @@ export function extractAmountFromDigitableLine(digitsOrLine) {
 export function extractBankMetadata(digitsOrLine) {
   const barcode = digitableLineToBarcode44(digitsOrLine);
   if (barcode.length !== 44 || barcode.startsWith('8')) {
-    return { barcode, bankCode: '', bankName: '', nossoNumero: '' };
+    return { barcode, bankCode: '', bankName: '', nossoNumero: '', agencyCode: '', wallet: '', accountSignature: '' };
   }
 
   const bankCode = barcode.slice(0, 3);
   const bankName = KNOWN_BANKS[bankCode] || `Banco ${bankCode}`;
-  let nossoNumero = '';
+  const free = decodeFebrabanFreeField(barcode);
 
-  // Padrão Banco Itaú (341): posições 19..21 = carteira (3), 22..29 = Nosso Número (8 dígitos)
-  if (bankCode === '341') {
-    nossoNumero = barcode.slice(22, 30);
-  }
-
-  return { barcode, bankCode, bankName, nossoNumero };
+  return {
+    barcode,
+    bankCode,
+    bankName,
+    nossoNumero: free.nossoNumero || (bankCode === '341' ? barcode.slice(22, 30) : ''),
+    agencyCode: free.agencyCode || '',
+    wallet: free.wallet || '',
+    accountSignature: free.accountSignature || ''
+  };
 }
 
 // =========================================================================
@@ -537,7 +550,182 @@ async function extractBarcodeFromPdfPageVisuals(page) {
   return '';
 }
 
-function buildParsedBoletoResult({ digitableLine = '', barcode = '', dueDate = null, amount = null, rawText = '' }) {
+function brDateToIsoBoleto(str) {
+  if (!str) return '';
+  const parts = String(str).replace(/[.-]/g, '/').split('/');
+  if (parts.length === 3 && parts[2].length === 4) {
+    const y = parseInt(parts[2], 10);
+    if (y >= 2020 && y <= 2036) {
+      return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+    }
+  }
+  return '';
+}
+
+/**
+ * Extrai campos cadastrais, documentais e instruções/observações do texto (nativo ou OCR) do boleto
+ */
+export function extractStructuredBoletoTextFields(fullText = '', lines = []) {
+  const fields = {
+    beneficiaryName: '',
+    beneficiaryCnpj: '',
+    agencyCode: '',
+    documentDate: '',
+    processingDate: '',
+    documentNumber: '',
+    especieDoc: '',
+    wallet: '',
+    nossoNumero: '',
+    instructions: ''
+  };
+
+  if (!fullText && (!lines || lines.length === 0)) return fields;
+
+  const effectiveLines = (lines && lines.length > 0)
+    ? lines
+    : fullText.split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+
+  // Isola a 1ª via / seção antes do Pagador para capturar Beneficiário e Instruções sem duplicar as 2 vias
+  const firstPagadorIdx = effectiveLines.findIndex(l =>
+    /^(?:NOME\s+DO\s+)?PAGADOR\b|^SACADO\b/i.test(l.trim())
+  );
+  const topSlipLines = firstPagadorIdx > 0 ? effectiveLines.slice(0, firstPagadorIdx) : effectiveLines;
+  const topSlipText = topSlipLines.join('\n');
+
+  // 1. CNPJ do Beneficiário (exclui qualquer CNPJ da clínica pagadora)
+  const cnpjMatches = (topSlipText.match(/\d{2}\.?\d{3}\.?\d{3}\/\d{4}-\d{2}/g) || [])
+    .map(c => c.replace(/\D/g, ''))
+    .filter(c => c.length === 14 && !isClinicCnpj(c));
+  if (cnpjMatches.length > 0) {
+    fields.beneficiaryCnpj = cnpjMatches[0];
+  } else {
+    const anyCnpjs = (fullText.match(/\d{2}\.?\d{3}\.?\d{3}\/\d{4}-\d{2}/g) || [])
+      .map(c => c.replace(/\D/g, ''))
+      .filter(c => c.length === 14 && !isClinicCnpj(c));
+    if (anyCnpjs.length > 0) fields.beneficiaryCnpj = anyCnpjs[0];
+  }
+
+  // 2. Nome do Beneficiário
+  for (let i = 0; i < topSlipLines.length; i++) {
+    const ln = topSlipLines[i];
+    if (/BENEFICI[ÁA]RIO|CEDENTE/i.test(ln) && !/AG[ÊE]NCIA|C[ÓO]DIGO/i.test(ln)) {
+      // Pode estar na mesma linha após ":" ou na linha imediatamente abaixo
+      const inline = ln.replace(/^.*?(?:ENDERE[ÇC]O|BENEFICI[ÁA]RIO|CEDENTE)[:\s/-]*/i, '').trim();
+      const candidateRaw = (inline && inline.length > 3 && !/AG[ÊE]NCIA|C[ÓO]DIGO|CNPJ\s*\/\s*CPF/i.test(inline))
+        ? inline
+        : (topSlipLines[i + 1] || '');
+      if (candidateRaw) {
+        const cleaned = candidateRaw
+          .replace(/\s*[-–]?\s*(?:CPF\/)?CNPJ[:\s]*\d{2}\.?\d{3}\.?\d{3}\/\d{4}-\d{2}.*$/i, '')
+          .replace(/\s+\d{3,5}\s*\/\s*\d{3,8}\s*-?\s*\d.*$/, '')
+          .replace(/AG[ÊE]NCIA.*$/i, '')
+          .trim();
+        if (cleaned.length >= 3 && !/DIALIZE|PAG[ÁA]VEL\s+EM\s+QUALQUER\s+BANCO|DATA\s+DO\s+DOCUMENTO/i.test(cleaned)) {
+          fields.beneficiaryName = cleaned;
+          break;
+        }
+      }
+    }
+  }
+
+  if (!fields.beneficiaryName) {
+    const benefWithCnpj = topSlipLines.find(l =>
+      /\d{2}\.?\d{3}\.?\d{3}\/\d{4}-\d{2}/.test(l) && !/DIALIZE|PAGADOR/i.test(l)
+    );
+    if (benefWithCnpj) {
+      const cleaned = benefWithCnpj
+        .replace(/\s*[-–]?\s*(?:CPF\/)?CNPJ.*$/i, '')
+        .replace(/\d{2}\.?\d{3}\.?\d{3}\/\d{4}-\d{2}.*$/, '')
+        .trim();
+      if (cleaned.length >= 3) fields.beneficiaryName = cleaned;
+    }
+  }
+
+  // 3. Agência / Código Beneficiário (ex: 6505/15142 - 0)
+  const agMatch = topSlipText.match(/\b(\d{4}\s*\/\s*\d{4,8}\s*-\s*\d)\b/);
+  if (agMatch) {
+    fields.agencyCode = agMatch[1].replace(/\s+/g, '');
+  }
+
+  // 4. Linha tabular padrão FEBRABAN: "30/11/2026 63547 DM N 03/12/2026 00063547"
+  for (let i = 0; i < topSlipLines.length; i++) {
+    const ln = topSlipLines[i];
+    const tabMatch = ln.match(/(\d{2}\/\d{2}\/\d{4})\s+([A-Z0-9\-/]{1,18})\s+(DM|DS|NP|RC|NF|ND|OU|SERV|FAT)\b(?:\s+[SN])?(?:\s+(\d{2}\/\d{2}\/\d{4}))?(?:\s+([0-9\-/]{4,20}))?/i);
+    if (tabMatch) {
+      fields.documentDate = brDateToIsoBoleto(tabMatch[1]);
+      fields.documentNumber = tabMatch[2].trim();
+      fields.especieDoc = tabMatch[3].toUpperCase();
+      if (tabMatch[4]) fields.processingDate = brDateToIsoBoleto(tabMatch[4]);
+      if (tabMatch[5]) fields.nossoNumero = tabMatch[5].trim();
+      break;
+    }
+  }
+
+  if (!fields.documentDate) {
+    const docDateIdx = topSlipLines.findIndex(l => /DATA\s+DO\s+DOCUMENTO/i.test(l));
+    if (docDateIdx >= 0 && topSlipLines[docDateIdx + 1]) {
+      const nextLn = topSlipLines[docDateIdx + 1];
+      const dates = nextLn.match(/(\d{2}\/\d{2}\/\d{4})/g) || [];
+      if (dates[0]) fields.documentDate = brDateToIsoBoleto(dates[0]);
+      if (dates[1]) fields.processingDate = brDateToIsoBoleto(dates[1]);
+      const tokens = nextLn.replace(/\d{2}\/\d{2}\/\d{4}/g, ' ').trim().split(/\s+/).filter(Boolean);
+      if (tokens[0] && /^\d{2,15}$/.test(tokens[0]) && !fields.documentNumber) {
+        fields.documentNumber = tokens[0];
+      }
+    }
+  }
+
+  // 5. Carteira (linha abaixo de Uso do Banco | Carteira | Espécie)
+  const cartIdx = topSlipLines.findIndex(l => /\bCARTEIRA\b/i.test(l));
+  if (cartIdx >= 0 && topSlipLines[cartIdx + 1]) {
+    const cMatch = topSlipLines[cartIdx + 1].match(/\b(\d{2,3})\b/);
+    if (cMatch) fields.wallet = cMatch[1];
+  }
+
+  // 6. Instruções / Observações do Boleto (remove rótulos das caixas laterais direitas e deduplica)
+  const instIdx = topSlipLines.findIndex(l => /\bINSTRU[ÇC][ÕO]ES\b/i.test(l));
+  if (instIdx >= 0) {
+    const collected = [];
+    const seenNorm = new Set();
+    for (let k = instIdx + 1; k < Math.min(instIdx + 10, topSlipLines.length); k++) {
+      let row = topSlipLines[k]
+        .replace(/\([-+*=]\)\s*(?:Descontos\s*\/?\s*Abatimentos|Outras\s*Dedu[çc][õo]es|Juros\s*\/?\s*Multa|Mora\s*\/?\s*Multa|Outros\s*Acr[ée]scimos|Valor\s*Cobrado|Valor\s*Pago|Valor\s*do\s*Documento)/gi, '')
+        .replace(/^[\s.—–\-+*=|_~]+|[\s.—–\-+*=|_~]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      if (!row) continue;
+      if (/^(?:NOME\s+DO\s+)?PAGADOR\b|^SACADOR\b|^ENDERE[ÇC]O:/i.test(row)) break;
+
+      const norm = normalizeTextToken(row);
+      if (
+        norm.length >= 4 &&
+        !seenNorm.has(norm) &&
+        norm !== 'DESCONTOS ABATIMENTOS' &&
+        norm !== 'JUROS MULTA' &&
+        norm !== 'VALOR PAGO'
+      ) {
+        seenNorm.add(norm);
+        collected.push(row);
+      }
+    }
+    if (collected.length > 0) {
+      fields.instructions = collected.join(' | ');
+    }
+  }
+
+  return fields;
+}
+
+function buildParsedBoletoResult({
+  digitableLine = '',
+  barcode = '',
+  dueDate = null,
+  amount = null,
+  rawText = '',
+  rawLines = [],
+  usedOcr = false
+}) {
   let finalLine = cleanDigitableLine(digitableLine);
   let finalBarcode = cleanDigitableLine(barcode);
 
@@ -550,8 +738,9 @@ function buildParsedBoletoResult({ digitableLine = '', barcode = '', dueDate = n
   const lineDueDate = extractDueDateFromDigitableLine(finalLine || finalBarcode);
   const lineAmount = extractAmountFromDigitableLine(finalLine || finalBarcode);
   const meta = extractBankMetadata(finalLine || finalBarcode);
+  const textFields = extractStructuredBoletoTextFields(rawText, rawLines);
 
-  return {
+  const baseResult = {
     digitableLine: finalLine,
     formattedLine: formatDigitableLine(finalLine),
     barcode: finalBarcode || meta.barcode || '',
@@ -559,9 +748,25 @@ function buildParsedBoletoResult({ digitableLine = '', barcode = '', dueDate = n
     amount: (amount && amount > 0) ? amount : (lineAmount || null),
     bankCode: meta.bankCode,
     bankName: meta.bankName,
-    nossoNumero: meta.nossoNumero,
-    rawText
+    nossoNumero: textFields.nossoNumero || meta.nossoNumero || '',
+    agencyCode: textFields.agencyCode || meta.agencyCode || '',
+    wallet: textFields.wallet || meta.wallet || '',
+    barcodeAccountSignature: meta.accountSignature || '',
+    beneficiaryName: textFields.beneficiaryName || '',
+    beneficiaryCnpj: textFields.beneficiaryCnpj || '',
+    documentDate: textFields.documentDate || '',
+    processingDate: textFields.processingDate || '',
+    documentNumber: textFields.documentNumber || '',
+    especieDoc: textFields.especieDoc || '',
+    instructions: textFields.instructions || '',
+    usedOcr,
+    rawLines,
+    rawText,
+    matchedModelId: '',
+    matchedModelName: ''
   };
+
+  return applyLearnedBoletoModels(baseResult, rawLines, rawText);
 }
 
 /**
@@ -573,35 +778,75 @@ export async function parseBoletoPdf(arrayBuffer) {
   try {
     let fullText = '';
     const textItems = [];
+    const lines = [];
+    let usedOcr = false;
     let pdfDoc = null;
 
-    // 1. Extração via PDF.js com timeout de 5 segundos
+    const safeCopy = arrayBuffer.slice ? arrayBuffer.slice(0) : arrayBuffer;
+
+    // 1. Extração via PDF.js com timeout de 6 segundos
     try {
       const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Timeout no PDF.js')), 5000)
+        setTimeout(() => reject(new Error('Timeout no PDF.js')), 6000)
       );
 
-      const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+      const loadingTask = pdfjsLib.getDocument({ data: safeCopy });
       pdfDoc = await Promise.race([loadingTask.promise, timeoutPromise]);
 
       for (let i = 1; i <= pdfDoc.numPages; i++) {
         const page = await pdfDoc.getPage(i);
         const textContent = await page.getTextContent();
-        const pageItems = textContent.items || [];
+        const pageItems = (textContent.items || [])
+          .map(it => ({
+            str: (it.str || '').trim(),
+            x: Math.round(it.transform?.[4] || 0),
+            y: Math.round(it.transform?.[5] || 0)
+          }))
+          .filter(it => it.str.length > 0);
 
+        pageItems.sort((a, b) => (Math.abs(b.y - a.y) > 4 ? b.y - a.y : a.x - b.x));
+
+        let lastY = null;
+        let curRow = [];
         for (const item of pageItems) {
-          if (item.str) {
-            textItems.push(item.str.trim());
+          textItems.push(item.str);
+          if (lastY === null || Math.abs(item.y - lastY) <= 4) {
+            curRow.push(item.str);
+          } else {
+            if (curRow.length > 0) lines.push(curRow.join(' '));
+            curRow = [item.str];
           }
+          lastY = item.y;
         }
+        if (curRow.length > 0) lines.push(curRow.join(' '));
 
-        const pageText = pageItems.map(item => item.str).join(' ');
-        fullText += '\n' + pageText;
+        if (pageItems.length > 0) {
+          fullText += '\n' + pageItems.map(item => item.str).join(' ');
+        }
       }
     } catch (pdfErr) {
       console.warn('PDF.js falhou ou deu timeout, usando fallback de texto puro para boleto:', pdfErr);
       const decoder = new TextDecoder('utf-8', { fatal: false });
       fullText = decoder.decode(arrayBuffer);
+    }
+
+    // 1.5 Se o PDF for vetorizado ("Microsoft Print to PDF") ou digitalizado (sem texto selecionável),
+    // executa OCR visual na 1ª página para capturar Beneficiário, CNPJ, Nº Documento e Instruções/Observações!
+    if (textItems.length < 10 && pdfDoc && typeof document !== 'undefined') {
+      try {
+        const firstPage = await pdfDoc.getPage(1);
+        const canvas = await renderPdfPageToCanvas(firstPage, 2.05);
+        if (canvas) {
+          const ocrRes = await recognizeVisualTextOcr(canvas);
+          if (ocrRes.text) {
+            usedOcr = true;
+            fullText += '\n' + ocrRes.text;
+            lines.push(...ocrRes.lines);
+          }
+        }
+      } catch (ocrErr) {
+        console.warn('OCR visual do boleto ignorado:', ocrErr);
+      }
     }
 
     // 1. Busca por Linha Digitável no texto
@@ -669,10 +914,11 @@ export async function parseBoletoPdf(arrayBuffer) {
       }
     }
 
-    // 2. Fallback Visual (ITF-25 em imagem embutida ou renderização da página):
-    // Essencial para boletos com fontes convertidas em curvas/vetores (ex: Banco Itaú S.A.) ou PDFs digitalizados
+    // 2. Decodificação Visual Matemática (ITF-25 em imagem XObject embutida ou Canvas):
+    // Sempre priorizada sobre OCR textual pois possui validação de checksum Mod-11/Mod-10 FEBRABAN!
     let decodedBarcode = '';
-    if (!digitableLine && pdfDoc) {
+    const isTextLineChecksumValid = digitableLine && isValidBarcode44(digitableLineToBarcode44(digitableLine));
+    if ((!isTextLineChecksumValid || usedOcr) && pdfDoc) {
       for (let i = 1; i <= pdfDoc.numPages; i++) {
         const page = await pdfDoc.getPage(i);
         const visualCode = await extractBarcodeFromPdfPageVisuals(page);
@@ -688,18 +934,27 @@ export async function parseBoletoPdf(arrayBuffer) {
       }
     }
 
-    // 3. Busca por Data de Vencimento (prioriza rótulo explícito ou fator de vencimento FEBRABAN)
+    // 3. Busca por Data de Vencimento (prioriza fator FEBRABAN validado por checksum, depois rótulo explícito)
     let dueDate = '';
-    const explicitDueMatch =
-      fullText.match(/(?:vencimento|data\s+de\s+vencimento|venc)[:\s]*([0-9]{2}[\/\.-][0-9]{2}[\/\.-][0-9]{4})/i) ||
-      fullText.match(/vencimento\s+em\s+([0-9]{2}[\/\.-][0-9]{2}[\/\.-][0-9]{4})/i) ||
-      fullText.match(/(?:vencimento|data\s+de\s+vencimento|venc)[\s\S]{1,40}?([0-9]{2}[\/\.-][0-9]{2}[\/\.-][0-9]{4})/i);
+    const hasVerifiedBarcode = Boolean(
+      decodedBarcode || (digitableLine && isValidBarcode44(digitableLineToBarcode44(digitableLine)))
+    );
+    if (hasVerifiedBarcode && digitableLine) {
+      dueDate = extractDueDateFromDigitableLine(digitableLine) || '';
+    }
 
-    if (explicitDueMatch) {
-      const rawDate = explicitDueMatch[1].replace(/[\.-]/g, '/');
-      const parts = rawDate.split('/');
-      if (parts.length === 3 && parts[2].length === 4) {
-        dueDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+    if (!dueDate) {
+      const explicitDueMatch =
+        fullText.match(/(?:data\s+de\s+vencimento|vencimento)[:\s]*([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{4})/i) ||
+        fullText.match(/vencimento\s+em\s+([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{4})/i) ||
+        fullText.match(/data\s+de\s+vencimento[\s\S]{1,45}?([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{4})/i);
+
+      if (explicitDueMatch) {
+        const rawDate = explicitDueMatch[1].replace(/[.-]/g, '/');
+        const parts = rawDate.split('/');
+        if (parts.length === 3 && parts[2].length === 4) {
+          dueDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        }
       }
     }
 
@@ -734,12 +989,22 @@ export async function parseBoletoPdf(arrayBuffer) {
       }
     }
 
+    try {
+      if (pdfDoc && typeof pdfDoc.destroy === 'function') {
+        await pdfDoc.destroy();
+      }
+    } catch (_) {
+      // ignore
+    }
+
     return buildParsedBoletoResult({
       digitableLine,
       barcode: decodedBarcode,
       dueDate: dueDate || null,
       amount: amount || null,
-      rawText: fullText
+      rawText: fullText,
+      rawLines: lines,
+      usedOcr
     });
   } catch (error) {
     console.error('Erro ao processar boleto em PDF:', error);
@@ -752,6 +1017,15 @@ export async function parseBoletoPdf(arrayBuffer) {
       bankCode: '',
       bankName: '',
       nossoNumero: '',
+      agencyCode: '',
+      wallet: '',
+      beneficiaryName: '',
+      beneficiaryCnpj: '',
+      documentDate: '',
+      documentNumber: '',
+      especieDoc: '',
+      instructions: '',
+      rawLines: [],
       rawText: ''
     };
   }
@@ -764,20 +1038,20 @@ export async function parseBoletoPdf(arrayBuffer) {
  */
 export async function parseBoletoImage(imageFile) {
   try {
+    let detectedCode = '';
+    let ocrText = '';
+    let ocrLines = [];
+
     if (typeof window !== 'undefined') {
       const imageBitmap = await createImageBitmap(imageFile);
 
       // 1. BarcodeDetector nativo quando disponível
       const nativeHit = await detectBarcodeViaNativeApi(imageBitmap);
       if (nativeHit) {
-        const isCode44 = nativeHit.length === 44;
-        return buildParsedBoletoResult({
-          digitableLine: isCode44 ? '' : nativeHit,
-          barcode: isCode44 ? nativeHit : ''
-        });
+        detectedCode = nativeHit;
       }
 
-      // 2. Fallback em Canvas com decodificador ITF-25 puro em JavaScript
+      // 2. Fallback em Canvas com decodificador ITF-25 puro em JavaScript + OCR Visual das instruções e beneficiário
       if (typeof document !== 'undefined') {
         const canvas = document.createElement('canvas');
         canvas.width = imageBitmap.width;
@@ -785,16 +1059,32 @@ export async function parseBoletoImage(imageFile) {
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (ctx) {
           ctx.drawImage(imageBitmap, 0, 0);
-          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          const itfCode = decodeItfFromPixelBuffer(imgData.data, canvas.width, canvas.height, 3);
-          if (itfCode) {
-            return buildParsedBoletoResult({ barcode: itfCode });
+          if (!detectedCode) {
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const itfCode = decodeItfFromPixelBuffer(imgData.data, canvas.width, canvas.height, 3);
+            if (itfCode) detectedCode = itfCode;
+          }
+          const ocrRes = await recognizeVisualTextOcr(canvas);
+          if (ocrRes.text) {
+            ocrText = ocrRes.text;
+            ocrLines = ocrRes.lines;
           }
         }
       }
     }
+
+    if (detectedCode || ocrText) {
+      const isCode44 = detectedCode.length === 44;
+      return buildParsedBoletoResult({
+        digitableLine: isCode44 ? '' : detectedCode,
+        barcode: isCode44 ? detectedCode : '',
+        rawText: ocrText,
+        rawLines: ocrLines,
+        usedOcr: Boolean(ocrText)
+      });
+    }
   } catch (err) {
-    console.warn('Falha ao ler código de barras na imagem:', err);
+    console.warn('Falha ao ler código de barras/OCR na imagem:', err);
   }
 
   return {
@@ -805,6 +1095,14 @@ export async function parseBoletoImage(imageFile) {
     amount: null,
     bankCode: '',
     bankName: '',
-    nossoNumero: ''
+    nossoNumero: '',
+    agencyCode: '',
+    wallet: '',
+    beneficiaryName: '',
+    beneficiaryCnpj: '',
+    documentDate: '',
+    documentNumber: '',
+    especieDoc: '',
+    instructions: ''
   };
 }
