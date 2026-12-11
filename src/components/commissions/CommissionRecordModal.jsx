@@ -1,0 +1,631 @@
+import React, { useState, useMemo } from 'react';
+import { X, Save, UserPlus, CheckCircle2 } from 'lucide-react';
+import { normalizePatientKey } from '../../services/firebase/commissionsService';
+
+const MONTHS = [
+  { competence: '2026-01', label: 'Janeiro' },
+  { competence: '2026-02', label: 'Fevereiro' },
+  { competence: '2026-03', label: 'Março' },
+  { competence: '2026-04', label: 'Abril' },
+  { competence: '2026-05', label: 'Maio' },
+  { competence: '2026-06', label: 'Junho' },
+  { competence: '2026-07', label: 'Julho' },
+  { competence: '2026-08', label: 'Agosto' },
+  { competence: '2026-09', label: 'Setembro' },
+  { competence: '2026-10', label: 'Outubro' },
+  { competence: '2026-11', label: 'Novembro' },
+  { competence: '2026-12', label: 'Dezembro' }
+];
+
+/**
+ * Formulário unificado de criação/edição de registro de comissão com vínculo ao cadastro de pacientes
+ */
+export default function CommissionRecordModal({
+  domain,
+  initialRecord,
+  patients,
+  activeUnitId,
+  onSave,
+  onClose
+}) {
+  const isEditing = Boolean(initialRecord?.id);
+  const currentMonth = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+  const defaultMonth = MONTHS.find(m => m.competence === currentMonth) || MONTHS[11];
+
+  const [selectedDomain, setSelectedDomain] = useState(initialRecord?.domain || (domain && domain !== 'painel' ? domain : 'acesso'));
+  const [patientQuery, setPatientQuery] = useState(initialRecord?.patientName || '');
+  const [selectedPatientId, setSelectedPatientId] = useState(initialRecord?.patientId || '');
+  const [showDropdown, setShowDropdown] = useState(false);
+
+  const [competence, setCompetence] = useState(initialRecord?.competence || defaultMonth.competence);
+  const [room, setRoom] = useState(initialRecord?.room || '');
+  const [shift, setShift] = useState(initialRecord?.shift || '');
+  const [doctor, setDoctor] = useState(initialRecord?.doctor || initialRecord?.doctorCrm || '');
+
+  // Campos de Acesso (CDL / Permcath)
+  const [accessCategory, setAccessCategory] = useState(initialRecord?.accessCategory || 'CDL');
+  const [admissionDate, setAdmissionDate] = useState(initialRecord?.admissionDate || '');
+  const [implantDate, setImplantDate] = useState(initialRecord?.implantDate || '');
+  const [removalInfo, setRemovalInfo] = useState(initialRecord?.removalInfo || '');
+  const [reason, setReason] = useState(initialRecord?.reason || initialRecord?.cause || initialRecord?.cultureOrReason || '');
+  const [history, setHistory] = useState(initialRecord?.history || '');
+  const [status, setStatus] = useState(initialRecord?.status || '');
+
+  // Campos de Infecção
+  const [eventDate, setEventDate] = useState(initialRecord?.eventDate || '');
+  const [accessType, setAccessType] = useState(initialRecord?.accessType || 'PERMCATH');
+  const [bloodCultureCollected, setBloodCultureCollected] = useState(initialRecord?.bloodCultureCollected || 'SIM');
+  const [antibiotic, setAntibiotic] = useState(initialRecord?.antibiotic || '');
+  const [vancomycin, setVancomycin] = useState(initialRecord?.vancomycin || 'NÃO');
+  const [antibioticPeriod, setAntibioticPeriod] = useState(initialRecord?.antibioticPeriod || '');
+  const [causeAnalysis, setCauseAnalysis] = useState(initialRecord?.causeAnalysis || '');
+  const [cultureResult, setCultureResult] = useState(initialRecord?.cultureResult || initialRecord?.latestResult || '');
+  const [observations, setObservations] = useState(initialRecord?.observations || initialRecord?.latestConduct || '');
+
+  // Campos de Precaução
+  const [isolation, setIsolation] = useState(initialRecord?.isolation || 'SIM');
+  const [collectionDate, setCollectionDate] = useState(initialRecord?.collectionDate || '');
+  const [nasalSwab, setNasalSwab] = useState(initialRecord?.nasalSwab || '');
+  const [perianalSwab, setPerianalSwab] = useState(initialRecord?.perianalSwab || '');
+
+  // Campos de Hospitalização
+  const [dischargeDate, setDischargeDate] = useState(initialRecord?.dischargeDate || '');
+  const [hospital, setHospital] = useState(initialRecord?.hospital || 'HPRB');
+  const [transport, setTransport] = useState(initialRecord?.transport || 'MEIOS PROPRIOS');
+  const [dialysisRelated, setDialysisRelated] = useState(initialRecord?.dialysisRelated || 'SIM');
+  const [outcome, setOutcome] = useState(initialRecord?.outcome || 'INTERNADO');
+
+  // Campos de Óbito
+  const [birthDate, setBirthDate] = useState(initialRecord?.birthDate || '');
+  const [treatmentStartDate, setTreatmentStartDate] = useState(initialRecord?.treatmentStartDate || '');
+  const [deathDate, setDeathDate] = useState(initialRecord?.deathDate || '');
+  const [prevalentOrIncident, setPrevalentOrIncident] = useState(initialRecord?.prevalentOrIncident || 'PREVALENTE');
+  const [classification, setClassification] = useState(initialRecord?.classification || 'ESCLARECIDA');
+  const [location, setLocation] = useState(initialRecord?.location || 'HPRB');
+  const [deathCertificate, setDeathCertificate] = useState(initialRecord?.deathCertificate || 'SIM');
+
+  const [saving, setSaving] = useState(false);
+
+  const filteredPatients = useMemo(() => {
+    const q = normalizePatientKey(patientQuery);
+    if (!q) return (patients || []).slice(0, 12);
+    return (patients || [])
+      .filter(p => normalizePatientKey(p.name).includes(q))
+      .slice(0, 12);
+  }, [patientQuery, patients]);
+
+  const matchedExactPatient = useMemo(() => {
+    const norm = normalizePatientKey(patientQuery);
+    if (!norm) return null;
+    return (patients || []).find(p => p.id === selectedPatientId || normalizePatientKey(p.name) === norm) || null;
+  }, [patientQuery, selectedPatientId, patients]);
+
+  const handleSelectPatient = (pat) => {
+    setSelectedPatientId(pat.id);
+    setPatientQuery(pat.name);
+    if (!room && pat.room) setRoom(pat.room);
+    if (!shift && pat.shift) setShift(pat.shift);
+    if (!birthDate && pat.birthDate) setBirthDate(pat.birthDate);
+    if (!treatmentStartDate && pat.treatmentStartDate) setTreatmentStartDate(pat.treatmentStartDate);
+    setShowDropdown(false);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!patientQuery.trim()) return;
+    setSaving(true);
+    try {
+      const monthInfo = MONTHS.find(m => m.competence === competence) || { label: competence };
+      const unitId = initialRecord?.unitId || (activeUnitId === 'all' ? 'betim' : activeUnitId);
+
+      const base = {
+        ...(initialRecord || {}),
+        domain: selectedDomain,
+        unitId,
+        unit: unitId === 'taguatinga' ? 'Taguatinga' : 'Betim',
+        competence,
+        monthLabel: monthInfo.label,
+        year: 2026,
+        patientId: matchedExactPatient?.id || selectedPatientId || '',
+        patientName: matchedExactPatient?.name || patientQuery.trim().toUpperCase(),
+        room,
+        shift
+      };
+
+      if (selectedDomain === 'acesso') {
+        Object.assign(base, {
+          accessCategory,
+          doctor,
+          admissionDate,
+          implantDate,
+          removalInfo,
+          reason,
+          history,
+          status
+        });
+      } else if (selectedDomain === 'infeccao') {
+        Object.assign(base, {
+          subType: 'mensal',
+          eventDate,
+          accessType,
+          doctor,
+          reason,
+          bloodCultureCollected,
+          antibiotic,
+          vancomycin,
+          antibioticPeriod,
+          causeAnalysis,
+          cultureResult,
+          observations
+        });
+      } else if (selectedDomain === 'precaucao') {
+        Object.assign(base, {
+          isolation,
+          collectionDate,
+          cultureOrReason: reason,
+          nasalSwab,
+          perianalSwab,
+          status,
+          latestResult: cultureResult,
+          latestConduct: observations
+        });
+      } else if (selectedDomain === 'hospitalizacao') {
+        let daysCount = null;
+        if (admissionDate && dischargeDate) {
+          const diff = Math.round((new Date(dischargeDate) - new Date(admissionDate)) / 86400000);
+          if (!isNaN(diff) && diff >= 0) daysCount = diff;
+        }
+        Object.assign(base, {
+          admissionDate,
+          dischargeDate,
+          reason,
+          hospital,
+          transport,
+          dialysisRelated,
+          daysCount,
+          outcome
+        });
+      } else if (selectedDomain === 'obito') {
+        Object.assign(base, {
+          birthDate,
+          treatmentStartDate,
+          deathDate,
+          prevalentOrIncident,
+          classification,
+          location,
+          cause: reason,
+          dialysisRelated,
+          deathCertificate,
+          doctorCrm: doctor
+        });
+      }
+
+      await onSave(base, !matchedExactPatient);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={styles.overlay}>
+      <div style={styles.modal}>
+        <div style={styles.header}>
+          <h3 style={{ margin: 0, fontSize: '1.05rem' }}>{isEditing ? 'Editar' : 'Novo'}</h3>
+          <button type="button" onClick={onClose} style={styles.closeBtn}><X size={18} /></button>
+        </div>
+
+        <form onSubmit={handleSubmit} style={styles.form}>
+          <div style={styles.grid}>
+            {!isEditing && (
+              <div style={styles.field}>
+                <label style={styles.label}>Comissão</label>
+                <select value={selectedDomain} onChange={e => setSelectedDomain(e.target.value)} style={styles.input}>
+                  <option value="acesso">Acesso</option>
+                  <option value="infeccao">Infecções</option>
+                  <option value="precaucao">Precauções</option>
+                  <option value="hospitalizacao">Internações</option>
+                  <option value="obito">Óbitos</option>
+                </select>
+              </div>
+            )}
+
+            <div style={styles.field}>
+              <label style={styles.label}>Mês</label>
+              <select value={competence} onChange={e => setCompetence(e.target.value)} style={styles.input}>
+                {MONTHS.map(m => <option key={m.competence} value={m.competence}>{m.label}</option>)}
+              </select>
+            </div>
+
+            <div style={{ ...styles.field, gridColumn: '1 / -1', position: 'relative' }}>
+              <label style={styles.label}>Paciente</label>
+              <input
+                type="text"
+                required
+                value={patientQuery}
+                onFocus={() => setShowDropdown(true)}
+                onChange={e => {
+                  setPatientQuery(e.target.value);
+                  setSelectedPatientId('');
+                  setShowDropdown(true);
+                }}
+                placeholder="Digite o nome do paciente..."
+                style={styles.input}
+              />
+              {patientQuery.trim() && (
+                <div style={{ marginTop: '0.25rem', fontSize: '0.73rem', display: 'flex', alignItems: 'center', gap: '0.35rem', color: matchedExactPatient ? '#166534' : '#b45309' }}>
+                  {matchedExactPatient ? (
+                    <><CheckCircle2 size={13} /> Vínculo existente: {matchedExactPatient.name}</>
+                  ) : (
+                    <><UserPlus size={13} /> Paciente será criado automaticamente no cadastro ao salvar</>
+                  )}
+                </div>
+              )}
+
+              {showDropdown && filteredPatients.length > 0 && (
+                <div style={styles.dropdown}>
+                  {filteredPatients.map(p => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleSelectPatient(p)}
+                      style={styles.dropdownItem}
+                    >
+                      <span style={{ fontWeight: '600' }}>{p.name}</span>
+                      <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                        {[p.room, p.shift, p.treatmentStatus].filter(Boolean).join(' • ')}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div style={styles.field}>
+              <label style={styles.label}>Salão</label>
+              <input type="text" value={room} onChange={e => setRoom(e.target.value)} placeholder="Salão 01" style={styles.input} />
+            </div>
+
+            <div style={styles.field}>
+              <label style={styles.label}>Turno</label>
+              <input type="text" value={shift} onChange={e => setShift(e.target.value)} placeholder="1º SQS" style={styles.input} />
+            </div>
+
+            {selectedDomain === 'acesso' && (
+              <>
+                <div style={styles.field}>
+                  <label style={styles.label}>Tipo</label>
+                  <select value={accessCategory} onChange={e => setAccessCategory(e.target.value)} style={styles.input}>
+                    <option value="CDL">CDL</option>
+                    <option value="PERMCATH">Permcath</option>
+                  </select>
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Médico</label>
+                  <input type="text" value={doctor} onChange={e => setDoctor(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Admissão</label>
+                  <input type="date" value={admissionDate} onChange={e => setAdmissionDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Implante</label>
+                  <input type="date" value={implantDate} onChange={e => setImplantDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Retirada</label>
+                  <input type="text" value={removalInfo} onChange={e => setRemovalInfo(e.target.value)} placeholder="Data ou status" style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Status</label>
+                  <input type="text" value={status} onChange={e => setStatus(e.target.value)} placeholder="Aguardando maturação FAV..." style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Motivo</label>
+                  <input type="text" value={reason} onChange={e => setReason(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Histórico</label>
+                  <textarea rows={3} value={history} onChange={e => setHistory(e.target.value)} style={styles.input} />
+                </div>
+              </>
+            )}
+
+            {selectedDomain === 'infeccao' && (
+              <>
+                <div style={styles.field}>
+                  <label style={styles.label}>Data</label>
+                  <input type="date" value={eventDate} onChange={e => setEventDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Acesso</label>
+                  <input type="text" value={accessType} onChange={e => setAccessType(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Médico</label>
+                  <input type="text" value={doctor} onChange={e => setDoctor(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Hemocultura</label>
+                  <select value={bloodCultureCollected} onChange={e => setBloodCultureCollected(e.target.value)} style={styles.input}>
+                    <option value="SIM">Sim</option>
+                    <option value="NÃO">Não</option>
+                  </select>
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Vancomicina</label>
+                  <select value={vancomycin} onChange={e => setVancomycin(e.target.value)} style={styles.input}>
+                    <option value="SIM">Sim</option>
+                    <option value="NÃO">Não</option>
+                  </select>
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Período</label>
+                  <input type="text" value={antibioticPeriod} onChange={e => setAntibioticPeriod(e.target.value)} placeholder="14 DIAS" style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Motivo</label>
+                  <input type="text" value={reason} onChange={e => setReason(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Antibiótico</label>
+                  <input type="text" value={antibiotic} onChange={e => setAntibiotic(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Causa</label>
+                  <textarea rows={2} value={causeAnalysis} onChange={e => setCauseAnalysis(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Resultado</label>
+                  <textarea rows={2} value={cultureResult} onChange={e => setCultureResult(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Observações</label>
+                  <input type="text" value={observations} onChange={e => setObservations(e.target.value)} style={styles.input} />
+                </div>
+              </>
+            )}
+
+            {selectedDomain === 'precaucao' && (
+              <>
+                <div style={styles.field}>
+                  <label style={styles.label}>Isolamento</label>
+                  <select value={isolation} onChange={e => setIsolation(e.target.value)} style={styles.input}>
+                    <option value="SIM">Sim</option>
+                    <option value="NÃO">Não</option>
+                  </select>
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Coleta</label>
+                  <input type="date" value={collectionDate} onChange={e => setCollectionDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Nasal</label>
+                  <input type="text" value={nasalSwab} onChange={e => setNasalSwab(e.target.value)} placeholder="X" style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Perianal</label>
+                  <input type="text" value={perianalSwab} onChange={e => setPerianalSwab(e.target.value)} placeholder="X" style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Cultura</label>
+                  <input type="text" value={reason} onChange={e => setReason(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Status</label>
+                  <input type="text" value={status} onChange={e => setStatus(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Resultado</label>
+                  <input type="text" value={cultureResult} onChange={e => setCultureResult(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Conduta</label>
+                  <input type="text" value={observations} onChange={e => setObservations(e.target.value)} style={styles.input} />
+                </div>
+              </>
+            )}
+
+            {selectedDomain === 'hospitalizacao' && (
+              <>
+                <div style={styles.field}>
+                  <label style={styles.label}>Internação</label>
+                  <input type="date" value={admissionDate} onChange={e => setAdmissionDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Alta</label>
+                  <input type="date" value={dischargeDate} onChange={e => setDischargeDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Local</label>
+                  <input type="text" value={hospital} onChange={e => setHospital(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Condução</label>
+                  <input type="text" value={transport} onChange={e => setTransport(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Diálise</label>
+                  <select value={dialysisRelated} onChange={e => setDialysisRelated(e.target.value)} style={styles.input}>
+                    <option value="SIM">Sim</option>
+                    <option value="NÃO">Não</option>
+                  </select>
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Desfecho</label>
+                  <input type="text" value={outcome} onChange={e => setOutcome(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Motivo</label>
+                  <input type="text" value={reason} onChange={e => setReason(e.target.value)} style={styles.input} />
+                </div>
+              </>
+            )}
+
+            {selectedDomain === 'obito' && (
+              <>
+                <div style={styles.field}>
+                  <label style={styles.label}>Nascimento</label>
+                  <input type="date" value={birthDate} onChange={e => setBirthDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Tratamento</label>
+                  <input type="date" value={treatmentStartDate} onChange={e => setTreatmentStartDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Óbito</label>
+                  <input type="date" value={deathDate} onChange={e => setDeathDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Modalidade</label>
+                  <select value={prevalentOrIncident} onChange={e => setPrevalentOrIncident(e.target.value)} style={styles.input}>
+                    <option value="PREVALENTE">Prevalente</option>
+                    <option value="INCIDENTE">Incidente</option>
+                  </select>
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Classificação</label>
+                  <select value={classification} onChange={e => setClassification(e.target.value)} style={styles.input}>
+                    <option value="ESCLARECIDA">Esclarecida</option>
+                    <option value="INCONCLUSIVO">Inconclusivo</option>
+                    <option value="A ESCLARECER">A Esclarecer</option>
+                  </select>
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Local</label>
+                  <input type="text" value={location} onChange={e => setLocation(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Diálise</label>
+                  <select value={dialysisRelated} onChange={e => setDialysisRelated(e.target.value)} style={styles.input}>
+                    <option value="SIM">Sim</option>
+                    <option value="NÃO">Não</option>
+                  </select>
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>D.O.</label>
+                  <input type="text" value={deathCertificate} onChange={e => setDeathCertificate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>Causa</label>
+                  <textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} style={styles.input} />
+                </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <label style={styles.label}>CRM</label>
+                  <input type="text" value={doctor} onChange={e => setDoctor(e.target.value)} style={styles.input} />
+                </div>
+              </>
+            )}
+          </div>
+
+          <div style={styles.footer}>
+            <button type="button" onClick={onClose} className="btn btn-secondary">Cancelar</button>
+            <button type="submit" disabled={saving} className="btn btn-primary" style={{ backgroundColor: '#e11d48', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Save size={15} /> {saving ? 'Salvando...' : 'Salvar'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+const styles = {
+  overlay: {
+    position: 'fixed',
+    inset: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1100,
+    padding: '1rem'
+  },
+  modal: {
+    backgroundColor: 'var(--card-bg, #ffffff)',
+    borderRadius: '14px',
+    width: '100%',
+    maxWidth: '720px',
+    maxHeight: '90vh',
+    display: 'flex',
+    flexDirection: 'column',
+    boxShadow: '0 24px 48px rgba(0, 0, 0, 0.22)',
+    overflow: 'hidden'
+  },
+  header: {
+    padding: '1rem 1.35rem',
+    borderBottom: '1px solid var(--border-color)',
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center'
+  },
+  closeBtn: {
+    background: 'none',
+    border: 'none',
+    cursor: 'pointer',
+    color: 'var(--text-muted)'
+  },
+  form: {
+    padding: '1.25rem 1.35rem',
+    overflowY: 'auto',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '1rem'
+  },
+  grid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+    gap: '0.85rem'
+  },
+  field: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.25rem'
+  },
+  label: {
+    fontSize: '0.75rem',
+    fontWeight: '700',
+    color: 'var(--text-secondary)'
+  },
+  input: {
+    padding: '0.45rem 0.65rem',
+    borderRadius: '7px',
+    border: '1px solid var(--border-color)',
+    fontSize: '0.84rem',
+    width: '100%'
+  },
+  dropdown: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    backgroundColor: '#fff',
+    border: '1px solid var(--border-color)',
+    borderRadius: '8px',
+    boxShadow: '0 10px 24px rgba(0,0,0,0.12)',
+    maxHeight: '210px',
+    overflowY: 'auto'
+  },
+  dropdownItem: {
+    width: '100%',
+    textAlign: 'left',
+    padding: '0.5rem 0.75rem',
+    border: 'none',
+    borderBottom: '1px solid #f1f5f9',
+    backgroundColor: '#fff',
+    cursor: 'pointer',
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    fontSize: '0.8rem'
+  },
+  footer: {
+    display: 'flex',
+    justifyContent: 'flex-end',
+    gap: '0.6rem',
+    paddingTop: '0.5rem',
+    borderTop: '1px solid var(--border-color)'
+  }
+};
+

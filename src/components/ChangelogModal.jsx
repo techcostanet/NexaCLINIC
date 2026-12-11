@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.103',
+      date: '11/12/2026',
+      title: 'Nex-Ai CLINIC (.COMMISSIONS) — Novo Módulo de Comissões de Enfermagem',
+      description: 'Lançado o módulo .COMMISSIONS com importação integral dos 3.513 registros das 6 planilhas de vigilância de enfermagem de 2026 (CDL e Permcath unificados na aba Acesso, Infecções, Precauções, Hospitalização e Óbitos), vinculados aos pacientes existentes e com criação automática dos pacientes ausentes.',
+      changes: [
+        { type: 'Aba Acesso (CDL + Permcath)', text: 'Consolidação das planilhas de CDL e Permcath (2.312 registros mensais) com filtros por tipo, competência e status de FAV.' },
+        { type: 'Infecções, Precauções, Internações & Óbitos', text: 'Importação completa com gráficos mensais, microrganismos, uso de Vancomicina, swabs, internações e óbitos.' },
+        { type: 'Vínculo de Pacientes & Relatórios', text: 'Prontuário 360° clicando no nome do paciente, cadastro vinculado e exportação de relatórios em PDF e Excel.' }
+      ]
+    },
+    {
       version: 'v5.0.102',
       date: '10/12/2026',
       title: 'Nex-Ai CLINIC (.STOCK & .FINANCE) — Leitura Visual de Boletos Itaú (ITF-25) & Etapas Clicáveis na Entrada',

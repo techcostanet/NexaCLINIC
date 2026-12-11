@@ -3747,6 +3747,72 @@ export const MODULE_GUIDES = {
         resposta: 'O motor de busca é integrado à base consolidada de pacientes da clínica. Ao abrir a avaliação nutricional, os pacientes cadastrados já são listados imediatamente para seleção. A busca é tolerante a acentos e permite localizar qualquer paciente por nome completo, nome social, CPF, número de prontuário, turno ou tipo de acesso vascular (FAV/CDL), carregando automaticamente os dados antropométricos e exames laboratoriais mais recentes.'
       }
     ]
+  },
+  commissions: {
+    moduleTitle: 'Comissões de Enfermagem (.COMMISSIONS)',
+    moduleSubtitle: 'Vigilância clínica integrada de acessos vasculares (CDL e Permcath), infecções, precauções, hospitalizações e óbitos.',
+    recursos: [
+      {
+        title: 'Base Histórica Importada e Vinculada aos Pacientes',
+        desc: 'Importação integral dos 3.513 registros das 6 planilhas oficiais de 2026 (CDL, Permcath, Infecções, Precauções, Hospitalização e Óbitos), vinculando automaticamente aos pacientes cadastrados e criando automaticamente os pacientes ainda ausentes na base.'
+      },
+      {
+        title: 'Aba Acesso Unificada (CDL + Permcath)',
+        desc: 'Consolida o acompanhamento mensal de pacientes em uso de Cateter Duplo Lúmen (CDL) e Permcath com filtros por tipo, competência, histórico de acessos, motivo de implante e pendências de FAV.'
+      },
+      {
+        title: 'Infecções, Hemoculturas & Antibióticos',
+        desc: 'Controle completo dos episódios infecciosos mensais, microrganismos isolados, uso de Vancomicina, sensibilidade/resistência em hemoculturas e radar automático de pacientes com infecções recorrentes.'
+      },
+      {
+        title: 'Precauções, Internações & Óbitos',
+        desc: 'Acompanhamento de swabs nasal/perianal e recoletas (Precauções), controle de dias de internação, hospital e desfecho (Internações), além do registro estruturado de óbitos com modalidade, causa e CRM.'
+      },
+      {
+        title: 'Prontuário 360° do Paciente & Relatórios PDF/Excel',
+        desc: 'Ao clicar no nome de qualquer paciente, o sistema abre seu histórico consolidado nas 5 comissões, além de permitir inclusão manual, edição e exportação em PDF paisagem ou Excel (.xlsx).'
+      }
+    ],
+    tutorial: [
+      {
+        title: 'Como Consultar e Filtrar uma Comissão',
+        steps: [
+          'Acesse o portal "Comissões de Enfermagem (.COMMISSIONS)".',
+          'No painel inicial ("Painel"), visualize os indicadores gerais, gráficos mensais e os pacientes com maior recorrência de infecções.',
+          'Clique na aba desejada ("Acesso", "Infecções", "Precauções", "Internações" ou "Óbitos").',
+          'Use o filtro de "Mês", seletores específicos (ex.: Tipo CDL/Permcath na aba Acesso) ou a barra de pesquisa para localizar qualquer registro.'
+        ]
+      },
+      {
+        title: 'Como Visualizar o Histórico Completo de um Paciente',
+        steps: [
+          'Em qualquer tabela ou no card de recorrência do Painel, clique diretamente sobre o nome do paciente.',
+          'A janela consolidada exibirá os dados cadastrais do paciente e abas com todos os registros dele em Acesso, Infecções, Precauções, Internações e Óbitos.'
+        ]
+      },
+      {
+        title: 'Como Cadastrar um Novo Registro Vinculado ao Paciente',
+        steps: [
+          'Clique em "+ Novo" no canto superior direito do módulo.',
+          'Escolha a comissão e o mês, digite o nome do paciente e selecione o vínculo sugerido (ou informe um novo nome para criação automática no cadastro de pacientes).',
+          'Preencha os campos clínicos da comissão e clique em "Salvar".'
+        ]
+      }
+    ],
+    duvidas: [
+      {
+        pergunta: 'Onde ficam os dados das planilhas CDL e Permcath?',
+        resposta: 'As duas planilhas foram unificadas na aba "Acesso", onde é possível filtrar entre "Todos", "CDL" ou "Permcath" e por mês de referência.'
+      },
+      {
+        pergunta: 'Pacientes das planilhas que não estavam no cadastro foram criados?',
+        resposta: 'Sim. Todos os registros foram vinculados aos pacientes já existentes na clínica (incluindo detecção inteligente de abreviações e acentos) e os pacientes ausentes foram criados com salão, turno, datas, tipo de acesso e status encontrados nas planilhas.'
+      },
+      {
+        pergunta: 'Posso exportar relatórios para reunião de comissão?',
+        resposta: 'Sim. Clique em "Relatórios" na barra superior para gerar PDF paisagem ou Excel filtrados por comissão e competência, ou clique em "Exportar" no cabeçalho do módulo.'
+      }
+    ]
   }
 };
 

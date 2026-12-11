@@ -1,3 +1,14 @@
+## [v5.0.103] - 11 de Dezembro, 2026
+### Nex-Ai CLINIC (.COMMISSIONS) — Novo Módulo de Comissões de Enfermagem & Importação Integral 2026
+- **Novo Portal `.COMMISSIONS` (`CommissionsPanel.jsx`, `commissionsService.js`, `PatientCommissionsModal.jsx`, `CommissionRecordModal.jsx`, `CommissionReportsModal.jsx`):**
+  - Criado módulo completo de vigilância e comissões de enfermagem com 6 abas estruturadas (`Painel`, `Acesso`, `Infecções`, `Precauções`, `Internações` e `Óbitos`), gráficos mensais em Recharts, radar de infecções recorrentes, prontuário 360° por paciente e central de relatórios (PDF paisagem e Excel).
+  - **Aba `Acesso` unificada:** Consolidação integral das planilhas **`PLANILHA CDL.xlsx`** e **`PACIENTES COM PERMCATH.xlsx`** com filtro por tipo (`CDL` / `Permcath`), mês, histórico de acessos, implante e pendências de FAV.
+- **Importação Total das 6 Planilhas & Vínculo Automático de Pacientes (`initialCommissionsData.json`):**
+  - Extraídos **3.513 registros** de todas as abas das 6 planilhas de `docs/COMISSAO` (`acesso`: 2.312, `infeccao`: 517, `precaucao`: 435, `hospitalizacao`: 153, `obito`: 96).
+  - Vinculação automática com os pacientes já cadastrados na clínica e criação automática e idempotente dos **79 pacientes** ausentes na base (`patients` e `nursing_commissions` no Firestore).
+- **Governança RBAC, Regras Firestore & Manual:**
+  - Adicionadas permissões RBAC para `commissions` em `authService.js` / `ConfigPanel.jsx`, regra da coleção `nursing_commissions` em `firestore.rules` e guia completo em `moduleGuidesData.js`.
+
 ## [v5.0.102] - 10 de Dezembro, 2026
 ### Nex-Ai CLINIC (.STOCK & .FINANCE) — Leitor Visual de Boletos Itaú (ITF-25) & Etapas Clicáveis no Assistente de Entradas
 - **Leitor Universal de Boletos PDF/Imagem (`src/utils/boletoParser.js`, `useStockLogic.jsx`, `FinancePanel.jsx`):**

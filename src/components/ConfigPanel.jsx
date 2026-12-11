@@ -1525,6 +1525,7 @@ export default function ConfigPanel() {
               { key: 'maintenance', label: 'Manutenção' },
               { key: 'purchasing', label: 'Compras' },
               { key: 'requisitions', label: 'Enfermagem' },
+              { key: 'commissions', label: 'Comissões' },
               { key: 'apac', label: 'Faturamento' },
               { key: 'finance', label: 'Financeiro' },
               { key: 'hr', label: 'RH' },
