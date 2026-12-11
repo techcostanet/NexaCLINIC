@@ -5,11 +5,12 @@ import {
   X, FileText, UploadCloud, Briefcase, Warehouse,
   CheckCircle2, AlertTriangle, AlertCircle, ArrowUpRight, ArrowDownLeft, Trash2, Edit, Edit2, Check,
   ArrowUpDown, ArrowUp, ArrowDown, RefreshCw, Send, ClipboardList, Repeat,
-  AlignJustify, Table, LayoutGrid, Building2, ShoppingCart, Layers, DollarSign, Eye
+  AlignJustify, Table, LayoutGrid, Building2, ShoppingCart, Layers, DollarSign, Eye, Sparkles
 } from 'lucide-react';
 
 import { useStockLogic } from './Stock/hooks/useStockLogic';
 import StockReportsModal from './StockReportsModal';
+import DocumentModelTrainerModal from './Stock/DocumentModelTrainerModal';
 import ModuleHeader from './common/ModuleHeader';
 import { formatDateBR, getLocalDateString } from '../utils/dateUtils';
 
@@ -234,6 +235,12 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
     setSelectedInvoiceDetail,
     showInvoiceDetailModal,
     setShowInvoiceDetailModal,
+    showModelTrainerModal,
+    setShowModelTrainerModal,
+    documentModels,
+    handleSaveLearnedModel,
+    handleDeleteLearnedModel,
+    handleImportLearnedInvoice,
     boletoData,
     boletoLoading,
     boletoError,
@@ -594,6 +601,15 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                   </button>
                 </div>
 
+                <button
+                  type="button"
+                  onClick={() => setShowModelTrainerModal(true)}
+                  className="btn btn-secondary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', backgroundColor: '#fffbeb', color: '#b45309', border: '1px solid #fcd34d', fontWeight: 700 }}
+                  title="Aprender e gerenciar modelos de Notas Fiscais em PDF e Boletos Bancários"
+                >
+                  <Sparkles size={16} /> Modelos ({documentModels?.length || 0})
+                </button>
                 <button 
                   onClick={handleStartImportWizard} 
                   className="btn btn-primary" 
@@ -3689,9 +3705,20 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                         id="xml-file-upload-input" 
                         style={{ display: 'none' }} 
                       />
-                      <label htmlFor="xml-file-upload-input" className="btn btn-primary" style={{ backgroundColor: '#f59e0b', cursor: 'pointer', padding: '0.6rem 1.5rem', fontWeight: '700' }}>
-                        {actionLoading ? 'Processando Arquivo...' : 'Escolher Arquivo (XML ou PDF)'}
-                      </label>
+                      <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                        <label htmlFor="xml-file-upload-input" className="btn btn-primary" style={{ backgroundColor: '#f59e0b', cursor: 'pointer', padding: '0.6rem 1.5rem', fontWeight: '700' }}>
+                          {actionLoading ? 'Lendo PDF / OCR...' : 'Selecionar'}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowModelTrainerModal(true)}
+                          className="btn btn-secondary"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', backgroundColor: '#fffbeb', color: '#b45309', border: '1px solid #fcd34d', fontWeight: '700', padding: '0.6rem 1.1rem' }}
+                          title="Ensinar um novo modelo de Nota Fiscal PDF ou Boleto ao sistema"
+                        >
+                          <Sparkles size={16} /> Modelos
+                        </button>
+                      </div>
 
                       {xmlError && (
                         <div style={{ ...styles.alert, marginTop: '1rem', backgroundColor: 'var(--danger-light)', border: '1px solid var(--danger-color)', color: 'var(--danger-color)' }}>
@@ -3951,62 +3978,246 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                 </div>
               )}
 
-              {/* STEP 2: Supplier Mapping */}
+              {/* STEP 2: Supplier Mapping & Complete Invoice Fields */}
               {xmlWizardStep === 2 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                  <div style={styles.infoSummaryBox}>
-                    <h4>Dados do Documento ({xmlData?.invoiceType === 'service' ? 'NFS-e de Serviços' : 'NF-e de Produtos'})</h4>
-                    <p>Nota: <strong>{xmlData?.number}</strong></p>
-                    <p>Emissão: <strong>{formatDateBR(xmlData?.issueDate)}</strong> &nbsp;|&nbsp; Entrada: <strong>{formatDateBR(xmlData?.entryDate)}</strong></p>
-                    <p>Código: <strong>{xmlData?.accessKey || 'Não informado'}</strong></p>
-                    <p>Valor: <strong>R$ {xmlData?.totalValue ? parseFloat(xmlData.totalValue).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '0,00'}</strong></p>
-                    {xmlData?.invoiceType === 'service' && xmlData?.serviceDescription && (
-                      <p>Serviço: <strong>{xmlData.serviceDescription}</strong></p>
+                  {(xmlData?.matchedModelName || xmlData?.usedOcr) && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', padding: '0.6rem 0.9rem', borderRadius: '8px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#166534', fontSize: '0.8rem', fontWeight: 700 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                        <Sparkles size={16} color="#059669" />
+                        <span>
+                          {xmlData?.matchedModelName
+                            ? `Modelo reconhecido: ${xmlData.matchedModelName}`
+                            : 'Extração concluída via OCR Visual + Leitura Estrutural'}
+                        </span>
+                      </div>
+                      {xmlData?.usedOcr && (
+                        <span style={{ fontSize: '0.7rem', padding: '0.12rem 0.5rem', borderRadius: '999px', backgroundColor: '#ede9fe', color: '#6d28d9' }}>
+                          OCR Visual
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <div style={{ ...styles.infoSummaryBox, backgroundColor: '#ffffff', border: '1px solid var(--border-color)' }}>
+                    <h4 style={{ marginTop: 0, marginBottom: '0.75rem' }}>
+                      Documento ({xmlData?.invoiceType === 'service' ? 'NFS-e' : 'NF-e'})
+                    </h4>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '0.65rem', marginBottom: '0.65rem' }}>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Nota *</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={xmlData?.number || ''}
+                          onChange={e => setXmlData(prev => ({ ...prev, number: e.target.value }))}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Série</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={xmlData?.series || ''}
+                          onChange={e => setXmlData(prev => ({ ...prev, series: e.target.value }))}
+                          placeholder="-"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>DPS</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={xmlData?.dpsNumber || ''}
+                          onChange={e => setXmlData(prev => ({ ...prev, dpsNumber: e.target.value }))}
+                          placeholder="-"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Competência</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={xmlData?.competence || ''}
+                          onChange={e => setXmlData(prev => ({ ...prev, competence: e.target.value }))}
+                          placeholder="MM/AAAA"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Emissão *</label>
+                        <input
+                          type="date"
+                          className="form-control"
+                          value={xmlData?.issueDate || ''}
+                          onChange={e => setXmlData(prev => ({ ...prev, issueDate: e.target.value }))}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Entrada *</label>
+                        <input
+                          type="date"
+                          className="form-control"
+                          value={xmlData?.entryDate || ''}
+                          onChange={e => setXmlData(prev => ({ ...prev, entryDate: e.target.value }))}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Valor *</label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          className="form-control"
+                          style={{ fontWeight: 700, color: '#0369a1' }}
+                          value={xmlData?.totalValue ?? ''}
+                          onChange={e => {
+                            const raw = e.target.value;
+                            const num = parseFloat(raw) || 0;
+                            setXmlData(prev => {
+                              const insts = [...(prev?.installments || [])];
+                              if (insts.length === 1) insts[0] = { ...insts[0], amount: num };
+                              return { ...prev, totalValue: raw, installments: insts };
+                            });
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="form-group" style={{ marginBottom: '0.65rem' }}>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Chave</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        style={{ fontFamily: 'monospace', fontSize: '0.78rem' }}
+                        value={xmlData?.accessKey || ''}
+                        onChange={e => setXmlData(prev => ({ ...prev, accessKey: e.target.value }))}
+                        placeholder="Chave de acesso (50/44 dígitos) ou código de verificação"
+                      />
+                    </div>
+
+                    {xmlData?.invoiceType === 'service' && (
+                      <div className="form-group" style={{ marginBottom: '0.65rem' }}>
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Serviço</label>
+                        <textarea
+                          rows={2}
+                          className="form-control"
+                          value={xmlData?.serviceDescription || ''}
+                          onChange={e => setXmlData(prev => ({ ...prev, serviceDescription: e.target.value }))}
+                          placeholder="Discriminação completa do serviço prestado"
+                        />
+                      </div>
                     )}
-                    {xmlData?.invoiceType !== 'service' && (
-                      <p>Itens: <strong>{itemMappings.length}</strong></p>
-                    )}
+
+                    <div className="form-group">
+                      <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Observações</label>
+                      <textarea
+                        rows={2}
+                        className="form-control"
+                        value={xmlData?.notes || ''}
+                        onChange={e => setXmlData(prev => ({ ...prev, notes: e.target.value }))}
+                        placeholder="Informações complementares, tributos, isenções ou observações da nota fiscal"
+                      />
+                    </div>
                   </div>
                   
                   <div style={styles.mappingCard}>
-                    <h3>{xmlData?.invoiceType === 'service' ? 'Prestador de Serviços' : 'Emitente da Nota (Fornecedor)'}</h3>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Nome no Documento: <strong>{xmlData?.supplierName || supplierMapping.name}</strong></p>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>CNPJ: <strong>{formatCnpj(xmlData?.supplierCnpj || supplierMapping.cnpj)}</strong></p>
-                    {(supplierMapping.phone || supplierMapping.email) && (
-                      <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                        {supplierMapping.phone ? `Telefone: ${supplierMapping.phone}` : ''}
-                        {supplierMapping.phone && supplierMapping.email ? '  |  ' : ''}
-                        {supplierMapping.email ? `E-mail: ${supplierMapping.email}` : ''}
-                      </p>
-                    )}
-                    
-                    {supplierMapping.exists ? (
-                      <div style={{ ...styles.alert, backgroundColor: 'var(--success-light)', color: 'var(--success-color)', border: '1px solid var(--success-color)', marginTop: '0.75rem' }}>
-                        <CheckCircle2 size={18} />
-                        <span>Fornecedor vinculado: <strong>{supplierMapping.name}</strong></span>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.65rem' }}>
+                      <h3 style={{ margin: 0 }}>Fornecedor</h3>
+                      {supplierMapping.exists ? (
+                        <span style={{ fontSize: '0.76rem', fontWeight: 700, padding: '0.2rem 0.6rem', borderRadius: '999px', backgroundColor: '#dcfce7', color: '#166534', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <CheckCircle2 size={14} /> Cadastrado
+                        </span>
+                      ) : (
+                        <span style={{ fontSize: '0.76rem', fontWeight: 700, padding: '0.2rem 0.6rem', borderRadius: '999px', backgroundColor: '#fef3c7', color: '#b45309' }}>
+                          Novo Cadastro Automático
+                        </span>
+                      )}
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.65rem' }}>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Nome *</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={supplierMapping.name || xmlData?.supplierName || ''}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSupplierMapping(prev => ({ ...prev, name: val }));
+                            setXmlData(prev => ({ ...prev, supplierName: val }));
+                          }}
+                        />
                       </div>
-                    ) : (
-                      <div style={{ marginTop: '1rem', border: '1px solid #f59e0b', padding: '1rem', borderRadius: 'var(--border-radius-sm)', backgroundColor: 'rgba(245, 158, 11, 0.03)' }}>
-                        <h4 style={{ color: '#f59e0b', marginBottom: '0.5rem' }}>Fornecedor Novo</h4>
-                        <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.75rem' }}>O fornecedor não está cadastrado. Confirme os dados abaixo para cadastrá-lo automaticamente:</p>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                          <div className="form-group">
-                            <label>Nome</label>
-                            <input 
-                              type="text" className="form-control" 
-                              value={supplierMapping.name} onChange={e => setSupplierMapping({ ...supplierMapping, name: e.target.value })}
-                            />
-                          </div>
-                          <div className="form-group">
-                            <label>CNPJ</label>
-                            <input 
-                              type="text" className="form-control"
-                              value={supplierMapping.cnpj} onChange={e => setSupplierMapping({ ...supplierMapping, cnpj: e.target.value })}
-                            />
-                          </div>
-                        </div>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>CNPJ *</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={supplierMapping.cnpj || formatCnpj(xmlData?.supplierCnpj || '')}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSupplierMapping(prev => ({ ...prev, cnpj: val }));
+                            setXmlData(prev => ({ ...prev, supplierCnpj: cleanCnpj(val) }));
+                          }}
+                        />
                       </div>
-                    )}
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Telefone</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={supplierMapping.phone || xmlData?.supplierPhone || ''}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSupplierMapping(prev => ({ ...prev, phone: val }));
+                            setXmlData(prev => ({ ...prev, supplierPhone: val }));
+                          }}
+                          placeholder="(00) 0000-0000"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>E-mail</label>
+                        <input
+                          type="email"
+                          className="form-control"
+                          value={supplierMapping.email || xmlData?.supplierEmail || ''}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSupplierMapping(prev => ({ ...prev, email: val }));
+                            setXmlData(prev => ({ ...prev, supplierEmail: val }));
+                          }}
+                          placeholder="financeiro@fornecedor.com.br"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Endereço</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={supplierMapping.address || xmlData?.supplierAddress || ''}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSupplierMapping(prev => ({ ...prev, address: val }));
+                            setXmlData(prev => ({ ...prev, supplierAddress: val }));
+                          }}
+                          placeholder="Rua, número, bairro"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Cidade</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={supplierMapping.city || xmlData?.supplierCity || ''}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setSupplierMapping(prev => ({ ...prev, city: val }));
+                            setXmlData(prev => ({ ...prev, supplierCity: val }));
+                          }}
+                          placeholder="Município / UF"
+                        />
+                      </div>
+                    </div>
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem' }}>
@@ -4306,6 +4517,137 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                           )}
                         </div>
                       </div>
+
+                      {/* Painel Completo dos Boletos Importados + Conferência Automática Nota × Boleto */}
+                      {installmentsList.some(inst => inst.boletoUrl || inst.digitableLine || inst.boletoExtractedAmount || inst.boletoInstructions) && (
+                        <div style={{ marginTop: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                          {installmentsList.map((inst, idx) => {
+                            const hasBoletoInfo = Boolean(inst.boletoUrl || inst.digitableLine || inst.boletoExtractedAmount || inst.boletoInstructions);
+                            if (!hasBoletoInfo) return null;
+
+                            const instVal = parseFloat(inst.amount) || 0;
+                            const bolVal = parseFloat(inst.boletoExtractedAmount) || 0;
+                            const hasAmountCheck = bolVal > 0 && instVal > 0;
+                            const isAmountEqual = hasAmountCheck && Math.abs(bolVal - instVal) <= 0.02;
+
+                            const invCnpjClean = cleanCnpj(supplierMapping.cnpj || xmlData?.supplierCnpj || '');
+                            const bolCnpjClean = cleanCnpj(inst.beneficiaryCnpj || '');
+                            const hasCnpjCheck = invCnpjClean.length === 14 && bolCnpjClean.length === 14;
+                            const isCnpjEqual = hasCnpjCheck && invCnpjClean === bolCnpjClean;
+
+                            return (
+                              <div key={`bol-detail-${idx}`} style={{ border: '1px solid #bae6fd', backgroundColor: '#f0f9ff', borderRadius: '8px', padding: '0.85rem' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.6rem' }}>
+                                  <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#0369a1' }}>
+                                    Boleto — Parcela {inst.installmentNumber || (idx + 1)} {inst.bankName ? `• ${inst.bankName}` : ''}
+                                  </div>
+                                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                                    {hasAmountCheck && (
+                                      isAmountEqual ? (
+                                        <span style={{ fontSize: '0.73rem', fontWeight: 700, padding: '0.18rem 0.55rem', borderRadius: '999px', backgroundColor: '#dcfce7', color: '#166534', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                          <CheckCircle2 size={13} /> Valor confere com a Nota (R$ {bolVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
+                                        </span>
+                                      ) : (
+                                        <span style={{ fontSize: '0.73rem', fontWeight: 700, padding: '0.18rem 0.55rem', borderRadius: '999px', backgroundColor: '#fef3c7', color: '#b45309', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                          <AlertTriangle size={13} /> Boleto R$ {bolVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ≠ Nota R$ {instVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                          <button
+                                            type="button"
+                                            onClick={() => handleUpdateInstallment(idx, 'amount', bolVal)}
+                                            style={{ padding: '0.1rem 0.4rem', borderRadius: '4px', border: '1px solid #d97706', backgroundColor: '#fff', color: '#b45309', fontWeight: 700, fontSize: '0.68rem', cursor: 'pointer' }}
+                                          >
+                                            Aplicar
+                                          </button>
+                                        </span>
+                                      )
+                                    )}
+                                    {hasCnpjCheck && (
+                                      isCnpjEqual ? (
+                                        <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '0.18rem 0.55rem', borderRadius: '999px', backgroundColor: '#dcfce7', color: '#166534' }}>
+                                          ✓ CNPJ confere
+                                        </span>
+                                      ) : (
+                                        <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '0.18rem 0.55rem', borderRadius: '999px', backgroundColor: '#fee2e2', color: '#991b1b' }}>
+                                          ⚠️ CNPJ do boleto ({formatCnpj(bolCnpjClean)}) difere da Nota
+                                        </span>
+                                      )
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '0.55rem', marginBottom: '0.55rem' }}>
+                                  <div>
+                                    <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#334155', display: 'block' }}>Beneficiário</label>
+                                    <input
+                                      type="text"
+                                      className="form-control"
+                                      style={{ fontSize: '0.78rem', padding: '0.28rem 0.45rem' }}
+                                      value={inst.beneficiaryName || ''}
+                                      onChange={e => handleUpdateInstallment(idx, 'beneficiaryName', e.target.value)}
+                                      placeholder="Beneficiário"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#334155', display: 'block' }}>Agência</label>
+                                    <input
+                                      type="text"
+                                      className="form-control"
+                                      style={{ fontSize: '0.78rem', padding: '0.28rem 0.45rem' }}
+                                      value={inst.agencyCode || ''}
+                                      onChange={e => handleUpdateInstallment(idx, 'agencyCode', e.target.value)}
+                                      placeholder="Agência/Conta"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#334155', display: 'block' }}>Documento</label>
+                                    <input
+                                      type="text"
+                                      className="form-control"
+                                      style={{ fontSize: '0.78rem', padding: '0.28rem 0.45rem' }}
+                                      value={inst.documentNumber || ''}
+                                      onChange={e => handleUpdateInstallment(idx, 'documentNumber', e.target.value)}
+                                      placeholder="Nº Doc"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#334155', display: 'block' }}>NossoNº</label>
+                                    <input
+                                      type="text"
+                                      className="form-control"
+                                      style={{ fontSize: '0.78rem', padding: '0.28rem 0.45rem' }}
+                                      value={inst.nossoNumero || ''}
+                                      onChange={e => handleUpdateInstallment(idx, 'nossoNumero', e.target.value)}
+                                      placeholder="Nosso Número"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#334155', display: 'block' }}>Carteira</label>
+                                    <input
+                                      type="text"
+                                      className="form-control"
+                                      style={{ fontSize: '0.78rem', padding: '0.28rem 0.45rem' }}
+                                      value={inst.wallet || ''}
+                                      onChange={e => handleUpdateInstallment(idx, 'wallet', e.target.value)}
+                                      placeholder="109"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <label style={{ fontSize: '0.7rem', fontWeight: 700, color: '#334155', display: 'block' }}>Instruções</label>
+                                  <input
+                                    type="text"
+                                    className="form-control"
+                                    style={{ fontSize: '0.78rem', padding: '0.32rem 0.5rem', backgroundColor: '#ffffff' }}
+                                    value={inst.boletoInstructions || ''}
+                                    onChange={e => handleUpdateInstallment(idx, 'boletoInstructions', e.target.value)}
+                                    placeholder="Observações / instruções impressas no boleto (juros, multa, descontos...)"
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
 
                     {/* Bloco de Serviço embutido para NFS-e */}
@@ -4696,6 +5038,16 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                         ))}
                       </div>
                     )}
+                    {xmlData?.notes && (
+                      <div style={{ marginTop: '0.5rem', padding: '0.55rem 0.7rem', borderRadius: '6px', backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#334155' }}>
+                        <strong>Observações da Nota:</strong> {xmlData.notes}
+                      </div>
+                    )}
+                    {xmlData?.installments && xmlData.installments.some(i => i.boletoInstructions) && (
+                      <div style={{ marginTop: '0.45rem', padding: '0.55rem 0.7rem', borderRadius: '6px', backgroundColor: '#f0f9ff', border: '1px solid #bae6fd', fontSize: '0.78rem', color: '#0369a1' }}>
+                        <strong>Instruções do Boleto:</strong> {xmlData.installments.map(i => i.boletoInstructions).filter(Boolean).join(' | ')}
+                      </div>
+                    )}
                   </div>
 
                   {xmlData?.invoiceType === 'service' ? (
@@ -4855,6 +5207,13 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                     </div>
                   </div>
                 </div>
+
+                {selectedInvoiceDetail.notes && (
+                  <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', padding: '0.75rem', borderRadius: '6px', fontSize: '0.8rem', color: '#92400e' }}>
+                    <strong style={{ display: 'block', marginBottom: '0.2rem' }}>Observações</strong>
+                    <span>{selectedInvoiceDetail.notes}</span>
+                  </div>
+                )}
 
                 {selectedInvoiceDetail.accessKey && (
                   <div style={{ backgroundColor: '#fff', border: '1px solid var(--border-color)', padding: '0.75rem', borderRadius: '6px' }}>
@@ -5408,6 +5767,16 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
           </div>
         </div>
       )}
+
+      {/* Espaço de Aprendizado de Modelos (Notas Fiscais PDF & Boletos) */}
+      <DocumentModelTrainerModal
+        isOpen={showModelTrainerModal}
+        onClose={() => setShowModelTrainerModal(false)}
+        models={documentModels}
+        onSaveModel={handleSaveLearnedModel}
+        onDeleteModel={handleDeleteLearnedModel}
+        onImportInvoice={handleImportLearnedInvoice}
+      />
 
       {/* Stock Reports Modal */}
       {isReportsOpen && (

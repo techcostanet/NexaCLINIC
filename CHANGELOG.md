@@ -1,4 +1,4 @@
-## [v5.0.105] - 11 de Dezembro, 2026
+## [v5.0.106] - 11 de Dezembro, 2026
 ### Nex-Ai CLINIC (.COMMISSIONS) — Ordenação em Todas as Colunas, 3 Modos de Visualização, Painel Analítico & CRUD Completo
 - **Colunas Auto-Organizáveis & 3 Modos de Visualização (`CommissionsPanel.jsx`):**
   - Todas as colunas de todas as 5 abas (`Acesso`, `Infecções`, `Precauções`, `Internações` e `Óbitos`) passaram a ordenar com 1 clique (`↑`/`↓`), tratando datas, números, salões e acentuação PT-BR com campos vazios ao final.
@@ -7,6 +7,17 @@
   - Seletor de competência (Anual vs mês específico), KPIs com variações percentuais mês a mês, 4 cartões automáticos de diagnósticos clínicos (Pendências de FAV, Foco Infeccioso por acesso e agente, Pressão Hospitalar/HPRB e Internados sem Alta), gráfico combinado mensal, área de evolução `CDL vs Permcath`, rosca/barras de infecções por acesso e salão, ranking dos principais microrganismos isolados e funil de status FAV.
 - **CRUD Completo (`CommissionDetailModal.jsx`, `CommissionRecordModal.jsx`, `CommissionsPanel.jsx`):**
   - Inspeção detalhada de todos os campos de cada registro individual (incluindo recoletas de precaução e origem), edição integral incluindo visão de infecção, conformidade, recoletas dinâmicas e dias de internação, além de confirmação dedicada para exclusão.
+
+## [v5.0.105] - 11 de Dezembro, 2026
+### Nex-Ai CLINIC (.STOCK — Aba Entradas & .FINANCE) — Espaço de Aprendizado de Modelos (NF PDF & Boletos), OCR Visual & Conferência Integral
+- **Espaço de Aprendizado de Modelos (`DocumentModelTrainerModal.jsx`, `documentModelsEngine.js`, `stockService.js`, `firestore.rules`):**
+  - Criado o botão e painel **Modelos** (`Aprender` e `Catálogo`) na aba **Entradas** do Estoque para ensinar e persistir no Firestore (`document_models`) qualquer modelo de **Nota Fiscal em PDF** ou **Boleto Bancário**, descobrindo âncoras de rótulos, palavras-chave de layout e assinatura bancária FEBRABAN (`banco:agência:conta`).
+  - Pré-gravados e homologados os modelos **DANFSe v2.0 Nacional — Instituto Ramacrisna** e **Boleto Banco Itaú S.A. (341) — Instituto Ramacrisna**.
+- **Extração 100% em PDFs Vetorizados / "Microsoft Print to PDF" (`pdfVisualExtractor.js`, `danfePdfParser.js`, `boletoParser.js`):**
+  - Adicionada decodificação instantânea de **QR Code fiscal** (`jsqr`) e da estrutura matemática das chaves de 50 dígitos (NFS-e Nacional) e 44 dígitos (NF-e), além de **OCR Visual em Português** (`tesseract.js`) quando o PDF possui fontes convertidas em curvas (`textItems = 0`).
+  - Preenchimento completo de todos os campos na importação da Nota (`Nota`, `Série`, `DPS`, `Competência`, `Emissão`, `Entrada`, `Valor`, `Chave`, `Serviço`, **`Observações`** / Informações Complementares e dados cadastrais completos do `Fornecedor`) e na importação do Boleto (`Linha Digitável`, `Banco`, `Beneficiário`, `CNPJ`, `Agência/Conta`, `Carteira`, `Documento`, `NossoNº`, `Emissão`, `Vencimento`, `Valor` e **`Instruções`** / Observações do boleto).
+- **Conferência Automática Nota × Boleto & Integração Financeira (`StockPanel.jsx`, `useStockLogic.jsx`, `financialService.js`, `FinancePanel.jsx`):**
+  - Painel visual na Etapa 3 (`Financeiro`) comparando automaticamente **Valor do Boleto × Valor da Nota/Parcela** e **CNPJ do Beneficiário × CNPJ do Emitente**, além de enviar as observações da nota e instruções do boleto diretamente para os títulos gerados no **Contas a Pagar**.
 
 ## [v5.0.104] - 11 de Dezembro, 2026
 ### Nex-Ai CLINIC (.RECEPTION & .CLINIC & .COMMISSIONS) — Comissões Integradas à Ficha do Paciente

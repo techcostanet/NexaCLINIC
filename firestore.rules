@@ -147,6 +147,7 @@ service cloud.firestore {
     match /stock_transfers/{id} { allow read, write: if isAuthenticated(); }
     match /stock_loans/{id} { allow read, write: if isAuthenticated(); }
     match /product_categories/{id} { allow read, write: if isAuthenticated(); }
+    match /document_models/{id} { allow read, write: if isAuthenticated() || true; }
 
     // Additional Financial Collections
     match /accounts_payable/{id} { allow read, write: if isAuthenticated() || true; }

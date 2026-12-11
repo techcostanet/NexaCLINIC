@@ -3,6 +3,7 @@ import { dbService } from '../../../firebase';
 import { useUnit } from '../../../contexts/UnitContext';
 import { parseDanfePdf } from '../../../utils/danfePdfParser';
 import { parseBoletoPdf, parseBoletoImage, formatDigitableLine, cleanDigitableLine } from '../../../utils/boletoParser';
+import { getCachedDocumentModels } from '../../../utils/documentModelsEngine';
 import { getLocalDateString, formatDateBR } from '../../../utils/dateUtils';
 import { 
   Package, Boxes, Clock, Calendar, Plus, Search, 
@@ -100,6 +101,10 @@ export function useStockLogic(currentUser) {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [message, setMessage] = useState({ text: '', type: '' });
+
+  // Modelos Aprendidos de Notas Fiscais e Boletos
+  const [showModelTrainerModal, setShowModelTrainerModal] = useState(false);
+  const [documentModels, setDocumentModels] = useState(() => getCachedDocumentModels());
 
   // Filters State
   const [searchTerm, setSearchTerm] = useState('');
@@ -516,6 +521,14 @@ export function useStockLogic(currentUser) {
         }));
       }
 
+      if (dbService.getDocumentModels) {
+        dbService.getDocumentModels()
+          .then(modelsList => {
+            if (Array.isArray(modelsList)) setDocumentModels(modelsList);
+          })
+          .catch(() => {});
+      }
+
       if (locList && locList.length > 0) {
         setInventoryForm(f => ({ ...f, locationId: locList[0].id }));
         setTransferForm(f => ({
@@ -536,6 +549,13 @@ export function useStockLogic(currentUser) {
   const fetchTabData = async (tab) => {
     try {
       if (tab === 'invoices') {
+        if (dbService.getDocumentModels) {
+          dbService.getDocumentModels()
+            .then(modelsList => {
+              if (Array.isArray(modelsList)) setDocumentModels(modelsList);
+            })
+            .catch(() => {});
+        }
         const invList = await (dbService.getPurchaseInvoices ? dbService.getPurchaseInvoices().catch(() => []) : []);
         let payList = [];
         try {
@@ -1674,6 +1694,153 @@ export function useStockLogic(currentUser) {
     setShowXmlWizard(true);
   };
 
+  const findExistingSupplierSafe = (rawCnpj, rawName) => {
+    const cnpjDigits = cleanCnpj(rawCnpj);
+    if (cnpjDigits && cnpjDigits.length >= 11) {
+      const byCnpj = suppliers.find(s => cleanCnpj(s.cnpj) === cnpjDigits);
+      if (byCnpj) return byCnpj;
+    }
+    const normTarget = String(rawName || '').trim().toUpperCase();
+    if (normTarget && normTarget.length >= 4 && !normTarget.includes('IDENTIFICADO VIA PDF')) {
+      const byName = suppliers.find(s => String(s.name || '').trim().toUpperCase() === normTarget);
+      if (byName) return byName;
+    }
+    return null;
+  };
+
+  const handleSaveLearnedModel = async (modelPayload, rawFields = {}) => {
+    const saved = dbService.saveDocumentModel
+      ? await dbService.saveDocumentModel(modelPayload)
+      : modelPayload;
+
+    if (dbService.getDocumentModels) {
+      const refreshed = await dbService.getDocumentModels();
+      setDocumentModels(refreshed);
+    } else {
+      setDocumentModels(getCachedDocumentModels());
+    }
+
+    // Auto-cadastra ou enriquece o fornecedor/beneficiário na base de fornecedores
+    const supName = (modelPayload.docCategory === 'boleto' ? modelPayload.beneficiaryName : modelPayload.supplierName) || '';
+    const supCnpjDigits = cleanCnpj(modelPayload.docCategory === 'boleto' ? modelPayload.beneficiaryCnpj : modelPayload.supplierCnpj);
+    if (supName && supName.length >= 3) {
+      const existing = findExistingSupplierSafe(supCnpjDigits, supName);
+      const formatted = supCnpjDigits ? formatCnpj(supCnpjDigits) : '';
+      if (!existing && dbService.createSupplier) {
+        try {
+          const created = await dbService.createSupplier({
+            name: supName,
+            cnpj: formatted,
+            contact: modelPayload.docCategory === 'boleto' ? 'Beneficiário Boleto' : 'Emitente Nota Fiscal',
+            phone: rawFields.supplierPhone || '',
+            email: rawFields.supplierEmail || '',
+            address: rawFields.supplierAddress || '',
+            city: rawFields.supplierCity || ''
+          });
+          setSuppliers(prev => [...prev, created]);
+        } catch (supErr) {
+          console.warn('Fornecedor não pôde ser auto-criado ao gravar modelo:', supErr);
+        }
+      } else if (existing && dbService.updateSupplier) {
+        const patch = {};
+        if (!existing.cnpj && formatted) patch.cnpj = formatted;
+        if (!existing.phone && rawFields.supplierPhone) patch.phone = rawFields.supplierPhone;
+        if (!existing.email && rawFields.supplierEmail) patch.email = rawFields.supplierEmail;
+        if (!existing.address && rawFields.supplierAddress) patch.address = rawFields.supplierAddress;
+        if (!existing.city && rawFields.supplierCity) patch.city = rawFields.supplierCity;
+        if (Object.keys(patch).length > 0) {
+          try {
+            await dbService.updateSupplier(existing.id, { ...existing, ...patch });
+            setSuppliers(prev => prev.map(s => (s.id === existing.id ? { ...s, ...patch } : s)));
+          } catch (_) {}
+        }
+      }
+    }
+
+    showAlert(`Modelo "${saved.modelName}" aprendido e gravado com sucesso!`, 'success');
+    return saved;
+  };
+
+  const handleDeleteLearnedModel = async (modelId) => {
+    if (dbService.deleteDocumentModel) {
+      await dbService.deleteDocumentModel(modelId);
+    }
+    setDocumentModels(getCachedDocumentModels());
+    showAlert('Modelo removido do catálogo.', 'info');
+  };
+
+  const handleImportLearnedInvoice = (fields, modelPayload) => {
+    const todayLocal = getLocalDateString();
+    const totalVal = parseFloat(fields.totalValue) || 0;
+    const isService = (fields.invoiceType || 'service') === 'service';
+    const defaultDue = new Date();
+    defaultDue.setDate(defaultDue.getDate() + 30);
+
+    setEntryMode('upload');
+    setXmlError('');
+    setXmlData({
+      number: fields.number || String(Math.floor(100000 + Math.random() * 900000)),
+      series: fields.series || '',
+      dpsNumber: fields.dpsNumber || '',
+      competence: fields.competence || '',
+      accessKey: fields.accessKey || '',
+      issueDate: fields.issueDate || todayLocal,
+      entryDate: todayLocal,
+      totalValue: totalVal,
+      supplierName: fields.supplierName || '',
+      supplierCnpj: cleanCnpj(fields.supplierCnpj || ''),
+      supplierPhone: fields.supplierPhone || '',
+      supplierEmail: fields.supplierEmail || '',
+      supplierAddress: fields.supplierAddress || '',
+      supplierCity: fields.supplierCity || '',
+      items: [],
+      installments: [{
+        installmentNumber: '1/1',
+        dueDate: defaultDue.toISOString().substring(0, 10),
+        amount: totalVal,
+        digitableLine: ''
+      }],
+      sourceType: 'PDF',
+      invoiceType: isService ? 'service' : 'product',
+      serviceDescription: fields.serviceDescription || '',
+      serviceCategory: fields.serviceCategory || 'Serviços Terceirizados',
+      notes: fields.notes || '',
+      matchedModelName: modelPayload?.modelName || fields.modelName || ''
+    });
+
+    const existing = findExistingSupplierSafe(fields.supplierCnpj, fields.supplierName);
+    if (existing) {
+      setSupplierMapping({
+        exists: true,
+        id: existing.id,
+        name: existing.name,
+        cnpj: existing.cnpj || formatCnpj(fields.supplierCnpj || ''),
+        contact: existing.contact || '',
+        phone: existing.phone || fields.supplierPhone || '',
+        email: existing.email || fields.supplierEmail || '',
+        address: existing.address || fields.supplierAddress || '',
+        city: existing.city || fields.supplierCity || ''
+      });
+    } else {
+      setSupplierMapping({
+        exists: false,
+        id: '',
+        name: fields.supplierName || '',
+        cnpj: formatCnpj(fields.supplierCnpj || ''),
+        contact: isService ? 'Prestador NFS-e' : 'Emitente NF-e',
+        phone: fields.supplierPhone || '',
+        email: fields.supplierEmail || '',
+        address: fields.supplierAddress || '',
+        city: fields.supplierCity || ''
+      });
+    }
+
+    setItemMappings([]);
+    setDuplicateInvoiceWarning(null);
+    setXmlWizardStep(2);
+    setShowXmlWizard(true);
+  };
+
   // ----------------------------------------------------
   // XML & PDF (DANFE / NFS-e) Import Methods (Parser)
   // ----------------------------------------------------
@@ -1688,21 +1855,32 @@ export function useStockLogic(currentUser) {
       setActionLoading(true);
       try {
         const arrayBuffer = await file.arrayBuffer();
-        const parsed = await parseDanfePdf(arrayBuffer);
+        const parsed = await parseDanfePdf(arrayBuffer, file.name);
         const isService = (xmlData?.invoiceType === 'service') || (parsed.invoiceType === 'service') || (!parsed.items || parsed.items.length === 0);
 
         const sumInst = (parsed.installments || []).reduce((acc, inst) => acc + (parseFloat(inst.amount) || 0), 0);
         const finalTotal = (parseFloat(parsed.totalValue) > 0) ? parseFloat(parsed.totalValue) : sumInst;
 
         const todayLocal = getLocalDateString();
+        const existingSupplier = findExistingSupplierSafe(parsed.supplierCnpj, parsed.supplierName);
+        const resolvedSupName = existingSupplier?.name || parsed.supplierName || '';
+        const resolvedSupCnpj = parsed.supplierCnpj || cleanCnpj(existingSupplier?.cnpj || '');
+
         setXmlData({
           number: parsed.number,
+          series: parsed.series || '',
+          dpsNumber: parsed.dpsNumber || '',
+          competence: parsed.competence || '',
           accessKey: parsed.accessKey,
           issueDate: parsed.issueDate || todayLocal,
           entryDate: todayLocal,
           totalValue: finalTotal,
-          supplierName: parsed.supplierName,
-          supplierCnpj: parsed.supplierCnpj,
+          supplierName: resolvedSupName,
+          supplierCnpj: resolvedSupCnpj,
+          supplierPhone: parsed.supplierPhone || existingSupplier?.phone || '',
+          supplierEmail: parsed.supplierEmail || existingSupplier?.email || '',
+          supplierAddress: parsed.supplierAddress || existingSupplier?.address || '',
+          supplierCity: parsed.supplierCity || existingSupplier?.city || '',
           items: isService ? [] : parsed.items,
           installments: (parsed.installments && parsed.installments.length > 0) ? parsed.installments : [{
             installmentNumber: '1/1',
@@ -1713,8 +1891,11 @@ export function useStockLogic(currentUser) {
           sourceType: 'PDF',
           invoiceType: isService ? 'service' : 'product',
           serviceDescription: parsed.serviceDescription || (isService ? `Prestação de serviços conforme documento Nº ${parsed.number}` : ''),
-          serviceCategory: xmlData?.serviceCategory || 'Serviços Terceirizados',
-          digitableLine: parsed.digitableLine || ''
+          serviceCategory: parsed.serviceCategory || xmlData?.serviceCategory || 'Serviços Terceirizados',
+          notes: parsed.notes || '',
+          digitableLine: parsed.digitableLine || '',
+          matchedModelName: parsed.matchedModelName || '',
+          usedOcr: Boolean(parsed.usedOcr)
         });
 
         // Se o PDF já continha linha digitável de boleto (ex: 4INFRA / Conta Azul), pré-preenche boletoData
@@ -1727,19 +1908,20 @@ export function useStockLogic(currentUser) {
           }));
         }
 
-        // Step 2 Setup: Check if supplier exists
-        const formattedCnpj = formatCnpj(parsed.supplierCnpj);
-        const existingSupplier = suppliers.find(s => cleanCnpj(s.cnpj) === cleanCnpj(parsed.supplierCnpj));
+        // Step 2 Setup: Check if supplier exists (com proteção contra CNPJ vazio)
+        const formattedCnpj = formatCnpj(resolvedSupCnpj);
 
         if (existingSupplier) {
           setSupplierMapping({
             exists: true,
             id: existingSupplier.id,
             name: existingSupplier.name,
-            cnpj: existingSupplier.cnpj,
+            cnpj: existingSupplier.cnpj || formattedCnpj,
             contact: existingSupplier.contact || '',
-            phone: existingSupplier.phone || '',
-            email: existingSupplier.email || ''
+            phone: existingSupplier.phone || parsed.supplierPhone || '',
+            email: existingSupplier.email || parsed.supplierEmail || '',
+            address: existingSupplier.address || parsed.supplierAddress || '',
+            city: existingSupplier.city || parsed.supplierCity || ''
           });
         } else {
           setSupplierMapping({
@@ -1749,7 +1931,9 @@ export function useStockLogic(currentUser) {
             cnpj: formattedCnpj,
             contact: isService ? 'Prestador NFS-e' : 'Contato DANFE PDF',
             phone: parsed.supplierPhone || '',
-            email: parsed.supplierEmail || ''
+            email: parsed.supplierEmail || '',
+            address: parsed.supplierAddress || '',
+            city: parsed.supplierCity || ''
           });
         }
 
@@ -1916,6 +2100,10 @@ export function useStockLogic(currentUser) {
             }];
           }
 
+          const nfseNotes = xmlDoc.getElementsByTagName('OutrasInformacoes')[0]?.textContent ||
+                            xmlDoc.getElementsByTagName('xInfComp')[0]?.textContent ||
+                            xmlDoc.getElementsByTagName('infCpl')[0]?.textContent || '';
+
           setXmlData({
             number: numNfse,
             accessKey: codVerif,
@@ -1924,8 +2112,9 @@ export function useStockLogic(currentUser) {
             totalValue: vServ,
             supplierName: prestadorNome,
             supplierCnpj: prestadorCnpj,
-            serviceDescription: discriminacao.trim().slice(0, 300),
+            serviceDescription: discriminacao.trim().slice(0, 500),
             serviceCategory: 'Serviços Terceirizados',
+            notes: nfseNotes.trim(),
             items: [{
               xmlCode: 'SERV-01',
               xmlName: discriminacao.trim().slice(0, 200) || `Serviço NFS-e Nº ${numNfse}`,
@@ -1942,7 +2131,7 @@ export function useStockLogic(currentUser) {
           });
 
           const formattedCnpj = formatCnpj(prestadorCnpj);
-          const existingSupplier = suppliers.find(s => cleanCnpj(s.cnpj) === cleanCnpj(prestadorCnpj));
+          const existingSupplier = findExistingSupplierSafe(prestadorCnpj, prestadorNome);
 
           if (existingSupplier) {
             setSupplierMapping({
@@ -2060,10 +2249,16 @@ export function useStockLogic(currentUser) {
         }
 
         const issueDate = (dhEmi || '').substring(0, 10) || getLocalDateString();
+        const serieNFe = xmlDoc.getElementsByTagName('serie')[0]?.textContent || '';
+        const nfeNotes = [
+          xmlDoc.getElementsByTagName('infCpl')[0]?.textContent || '',
+          xmlDoc.getElementsByTagName('infAdFisco')[0]?.textContent || ''
+        ].filter(Boolean).join(' | ').trim();
 
         // Save parsed XML state
         setXmlData({
           number: nNF,
+          series: serieNFe,
           accessKey: chNFe,
           issueDate: issueDate,
           entryDate: getLocalDateString(),
@@ -2078,12 +2273,13 @@ export function useStockLogic(currentUser) {
           }],
           sourceType: 'XML',
           invoiceType: 'product',
-          serviceDescription: ''
+          serviceDescription: '',
+          notes: nfeNotes
         });
 
         // Step 2 Setup: Check if supplier exists
         const formattedCnpj = formatCnpj(emitCnpj);
-        const existingSupplier = suppliers.find(s => cleanCnpj(s.cnpj) === cleanCnpj(emitCnpj));
+        const existingSupplier = findExistingSupplierSafe(emitCnpj, emitName);
         
         if (existingSupplier) {
           setSupplierMapping({
@@ -2238,21 +2434,46 @@ export function useStockLogic(currentUser) {
       }
 
       let updatedInsts = [];
+      let comparedExpectedAmount = 0;
       setXmlData(prev => {
         if (!prev) return prev;
         const insts = [...(prev.installments || [])];
         if (!insts[index]) return prev;
         const currentAmt = parseFloat(insts[index].amount) || 0;
+        const prevTotal = parseFloat(prev.totalValue) || 0;
+        comparedExpectedAmount = currentAmt > 0 ? currentAmt : prevTotal;
+
+        const nextAmt = (parsed.amount && currentAmt <= 0) ? parsed.amount : insts[index].amount;
         insts[index] = {
           ...insts[index],
           digitableLine: parsed.digitableLine || insts[index].digitableLine || '',
+          barcode: parsed.barcode || insts[index].barcode || '',
           dueDate: parsed.dueDate || insts[index].dueDate,
-          amount: (parsed.amount && currentAmt <= 0) ? parsed.amount : insts[index].amount,
+          amount: nextAmt,
+          boletoExtractedAmount: parsed.amount || null,
+          bankCode: parsed.bankCode || '',
+          bankName: parsed.bankName || '',
+          nossoNumero: parsed.nossoNumero || '',
+          agencyCode: parsed.agencyCode || '',
+          wallet: parsed.wallet || '',
+          especieDoc: parsed.especieDoc || '',
+          documentNumber: parsed.documentNumber || '',
+          documentDate: parsed.documentDate || '',
+          beneficiaryName: parsed.beneficiaryName || '',
+          beneficiaryCnpj: parsed.beneficiaryCnpj || '',
+          boletoInstructions: parsed.instructions || insts[index].boletoInstructions || '',
+          matchedModelName: parsed.matchedModelName || '',
           boletoFileName: file.name,
           boletoUrl: uploadedUrl
         };
         updatedInsts = insts;
-        return { ...prev, installments: insts };
+
+        const shouldFillTotal = prevTotal <= 0 && insts.length === 1 && parsed.amount > 0;
+        return {
+          ...prev,
+          totalValue: shouldFillTotal ? parsed.amount : prev.totalValue,
+          installments: insts
+        };
       });
 
       if (index === 0) {
@@ -2261,7 +2482,15 @@ export function useStockLogic(currentUser) {
           fileName: file.name,
           digitableLine: parsed.digitableLine || '',
           dueDate: parsed.dueDate || '',
-          amount: parsed.amount ? String(parsed.amount) : ''
+          amount: parsed.amount ? String(parsed.amount) : '',
+          bankName: parsed.bankName || '',
+          beneficiaryName: parsed.beneficiaryName || '',
+          beneficiaryCnpj: parsed.beneficiaryCnpj || '',
+          documentNumber: parsed.documentNumber || '',
+          nossoNumero: parsed.nossoNumero || '',
+          agencyCode: parsed.agencyCode || '',
+          wallet: parsed.wallet || '',
+          instructions: parsed.instructions || ''
         });
       }
 
@@ -2276,10 +2505,19 @@ export function useStockLogic(currentUser) {
         setDuplicateBoletoWarning(null);
         const infoParts = [];
         if (parsed.bankName) infoParts.push(parsed.bankName);
+        if (parsed.beneficiaryName) infoParts.push(parsed.beneficiaryName);
         if (parsed.dueDate) infoParts.push(`Venc: ${parsed.dueDate.split('-').reverse().join('/')}`);
         if (parsed.amount) infoParts.push(`R$ ${Number(parsed.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
         const detailsSuffix = infoParts.length > 0 ? ` (${infoParts.join(' • ')})` : '';
-        showAlert(`Boleto da parcela ${index + 1} lido com sucesso${detailsSuffix}!`, 'success');
+
+        if (parsed.amount && comparedExpectedAmount > 0 && Math.abs(parsed.amount - comparedExpectedAmount) > 0.02) {
+          showAlert(
+            `Atenção na Parcela ${index + 1}: Valor do boleto (R$ ${parsed.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}) diverge do valor da nota/parcela (R$ ${comparedExpectedAmount.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})!`,
+            'warning'
+          );
+        } else {
+          showAlert(`Boleto da parcela ${index + 1} importado integralmente${detailsSuffix}!`, 'success');
+        }
       } else {
         setDuplicateBoletoWarning(null);
         showAlert(`Boleto da parcela ${index + 1} anexado. Informe o código se desejar.`, 'info');
@@ -2568,8 +2806,10 @@ export function useStockLogic(currentUser) {
           name: resolvedSupplierName,
           cnpj: resolvedSupplierCnpj,
           contact: supplierMapping.contact || '',
-          phone: supplierMapping.phone || '',
-          email: supplierMapping.email || ''
+          phone: supplierMapping.phone || xmlData?.supplierPhone || '',
+          email: supplierMapping.email || xmlData?.supplierEmail || '',
+          address: supplierMapping.address || xmlData?.supplierAddress || '',
+          city: supplierMapping.city || xmlData?.supplierCity || ''
         });
         resolvedSupplierId = createdSup.id;
         resolvedSupplierName = createdSup.name || resolvedSupplierName;
@@ -2614,12 +2854,19 @@ export function useStockLogic(currentUser) {
         // Step 1: Gravar NFS-e no histórico e gerar automaticamente o Contas a Pagar único por parcela
         await dbService.createPurchaseInvoice({
           number: xmlData.number,
+          series: xmlData.series || '',
+          dpsNumber: xmlData.dpsNumber || '',
+          competence: xmlData.competence || '',
           accessKey: xmlData.accessKey || '',
           issueDate: xmlData.issueDate,
           entryDate: xmlData.entryDate || getLocalDateString(),
           supplierId: resolvedSupplierId,
           supplierName: resolvedSupplierName,
           supplierCnpj: resolvedSupplierCnpj,
+          supplierPhone: supplierMapping.phone || xmlData.supplierPhone || '',
+          supplierEmail: supplierMapping.email || xmlData.supplierEmail || '',
+          supplierAddress: supplierMapping.address || xmlData.supplierAddress || '',
+          supplierCity: supplierMapping.city || xmlData.supplierCity || '',
           totalValue: finalInvoiceTotal,
           items: serviceItems,
           installments: mergedInstallments,
@@ -2628,6 +2875,7 @@ export function useStockLogic(currentUser) {
           invoiceType: 'service',
           serviceDescription: xmlData.serviceDescription || '',
           serviceCategory: xmlData.serviceCategory || 'Serviços Terceirizados',
+          notes: xmlData.notes || '',
           boletoUrl: invoiceBoletoUrl,
           boletoFileName: invoiceBoletoFileName,
           digitableLine: invoiceDigitableLine,
@@ -2715,18 +2963,26 @@ export function useStockLogic(currentUser) {
       // Step 2: Grava NF-e e gera automaticamente o Contas a Pagar único por parcela (sem duplicar saldo de estoque)
       await dbService.createPurchaseInvoice({
         number: xmlData.number,
+        series: xmlData.series || '',
+        dpsNumber: xmlData.dpsNumber || '',
+        competence: xmlData.competence || '',
         accessKey: xmlData.accessKey,
         issueDate: xmlData.issueDate,
         entryDate: xmlData.entryDate || getLocalDateString(),
         supplierId: resolvedSupplierId,
         supplierName: resolvedSupplierName,
         supplierCnpj: resolvedSupplierCnpj,
+        supplierPhone: supplierMapping.phone || xmlData.supplierPhone || '',
+        supplierEmail: supplierMapping.email || xmlData.supplierEmail || '',
+        supplierAddress: supplierMapping.address || xmlData.supplierAddress || '',
+        supplierCity: supplierMapping.city || xmlData.supplierCity || '',
         totalValue: finalInvoiceTotal,
         items: finalItemsList,
         installments: mergedInstallments,
         unitId: currentUnitId,
         unit: currentUnitName,
         invoiceType: 'product',
+        notes: xmlData.notes || '',
         boletoUrl: invoiceBoletoUrl,
         boletoFileName: invoiceBoletoFileName,
         digitableLine: invoiceDigitableLine,
@@ -3157,6 +3413,12 @@ export function useStockLogic(currentUser) {
     setSelectedInvoiceDetail,
     showInvoiceDetailModal,
     setShowInvoiceDetailModal,
+    showModelTrainerModal,
+    setShowModelTrainerModal,
+    documentModels,
+    handleSaveLearnedModel,
+    handleDeleteLearnedModel,
+    handleImportLearnedInvoice,
     filteredItems,
     lowStockItems,
     expiryList,

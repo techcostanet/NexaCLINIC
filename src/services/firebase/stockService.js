@@ -1066,5 +1066,60 @@ export const getBatchTraceability = async (searchTerm) => {
     }
   };
 
+export const getDocumentModels = async () => {
+  const { getCachedDocumentModels, setCachedDocumentModels } = await import('../../utils/documentModelsEngine');
+  if (USE_MOCK) return getCachedDocumentModels();
+  try {
+    const { getFirestore, collection, getDocs } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const snap = await getDocs(collection(db, 'document_models'));
+    const remote = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    return setCachedDocumentModels(remote);
+  } catch (e) {
+    console.warn('Aviso ao carregar modelos aprendidos do Firestore (usando cache local):', e);
+    return getCachedDocumentModels();
+  }
+};
+
+export const saveDocumentModel = async (modelData) => {
+  const { upsertLocalDocumentModel } = await import('../../utils/documentModelsEngine');
+  const id = modelData.id || `model-${Date.now()}`;
+  const payload = {
+    ...modelData,
+    id,
+    updatedAt: new Date().toISOString(),
+    createdAt: modelData.createdAt || new Date().toISOString()
+  };
+
+  upsertLocalDocumentModel(payload);
+
+  if (USE_MOCK) return payload;
+  try {
+    const { getFirestore, doc, setDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await setDoc(doc(db, 'document_models', id), payload, { merge: true });
+    return payload;
+  } catch (e) {
+    console.warn('Modelo gravado localmente (sincronização Firestore pendente):', e);
+    return payload;
+  }
+};
+
+export const deleteDocumentModel = async (modelId) => {
+  const { removeLocalDocumentModel } = await import('../../utils/documentModelsEngine');
+  removeLocalDocumentModel(modelId);
+  if (USE_MOCK) return true;
+  try {
+    const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await deleteDoc(doc(db, 'document_models', modelId));
+    return true;
+  } catch (e) {
+    console.warn('Erro ao remover modelo do Firestore:', e);
+    return false;
+  }
+};
+
+
 
 

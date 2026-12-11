@@ -586,8 +586,12 @@ export const MODULE_GUIDES = {
         desc: 'Coluna de status de boleto na listagem de notas arquivadas (Boleto anexado ou Pendente) e adição/remoção dinâmica de insumos no catálogo durante lançamentos manuais de produtos.'
       },
       {
+        title: 'Espaço de Aprendizado de Modelos (Notas Fiscais PDF & Boletos) + OCR Visual & QR Code',
+        desc: 'Botão "Modelos" na aba Entradas para ensinar e gravar no banco qualquer layout de Nota Fiscal em PDF ou Boleto Bancário (inclusive PDFs impressos via "Microsoft Print to PDF" sem texto selecionável, lidos por QR Code fiscal, código de barras ITF-25 e OCR Visual em português). Preenche 100% dos campos, observações da nota, instruções do boleto e compara automaticamente Valor e CNPJ entre Nota e Boleto.'
+      },
+      {
         title: 'Leitor Inteligente de Arquivos (XML & PDF DANFE / NFS-e / DANFSe v2.0 Nacional)',
-        desc: 'Importação com auto-reconhecimento de formato: XML SEFAZ para NF-e, XML ABRASF/Sistema Nacional NFS-e e PDFs oficiais (DANFE, espelhos municipais e DANFSe v2.0 Nacional com chave de 50 dígitos), extraindo número, prestador, CNPJ, contato, valor líquido, descrição do serviço e parcelas.'
+        desc: 'Importação com auto-reconhecimento de formato: XML SEFAZ para NF-e, XML ABRASF/Sistema Nacional NFS-e e PDFs oficiais (DANFE, espelhos municipais e DANFSe v2.0 Nacional com chave de 50 dígitos), extraindo número, série, DPS, competência, prestador, CNPJ, endereço, contato, valor líquido, descrição do serviço, observações complementares e parcelas.'
       },
       {
         title: 'Lançamento e Digitação Manual de Notas',
@@ -765,13 +769,23 @@ export const MODULE_GUIDES = {
         ]
       },
       {
+        title: 'Como Ensinar um Novo Modelo de Nota Fiscal ou Boleto ao Sistema',
+        steps: [
+          'No módulo Estoque (.STOCK), acesse a aba "Entradas" e clique no botão "Modelos".',
+          'Na aba "Aprender", escolha se deseja ensinar uma "Nota" (PDF de NF-e / NFS-e / DANFSe) ou um "Boleto" (PDF ou imagem).',
+          'Envie o arquivo de exemplo. O sistema exibirá a prévia visual da página, lerá QR Code, código de barras e OCR visual e preencherá todos os campos e observações.',
+          'Confira ou ajuste qualquer campo (Fornecedor, CNPJ, Valor, Serviço, Observações ou Instruções do Boleto) e clique em "Gravar" (ou em "Importar" para já lançar a nota imediatamente).',
+          'Nas próximas importações desse fornecedor ou layout, todos os campos serão reconhecidos e preenchidos automaticamente.'
+        ]
+      },
+      {
         title: 'Como Anexar e Ler o Boleto na Entrada da NF-e',
         steps: [
-          'Abra o assistente de importação de NF-e na aba "Entradas" do Estoque.',
-          'Carregue o arquivo XML ou DANFE em PDF da nota.',
-          'Na Etapa 3 (Financeiro), na seção "Boleto", selecione o arquivo PDF ou imagem do boleto.',
-          'O sistema lerá e preencherá automaticamente a Linha Digitável. Se desejar, faça ajustes manuais.',
-          'Conclua o assistente. O boleto e a linha digitável serão vinculados às contas a pagar geradas no Financeiro.'
+          'Abra o assistente de importação na aba "Entradas" do Estoque e carregue o XML ou PDF da nota.',
+          'Confira na Etapa 2 (Fornecedor) todos os campos preenchidos (Nota, Série, Competência, Emissão, Valor, Chave, Serviço, Observações e dados completos do Fornecedor).',
+          'Na Etapa 3 (Financeiro), clique em "Anexar" na parcela desejada para enviar o PDF ou imagem do boleto.',
+          'O sistema extrairá Linha Digitável, Vencimento, Valor, Beneficiário, CNPJ, Agência/Conta, Carteira, Nº Documento, Nosso Número e Instruções/Observações, exibindo o selo automático de conferência (Valor do Boleto × Valor da Nota e CNPJ).',
+          'Conclua o assistente. Todos os dados e observações da nota e do boleto serão gravados no histórico e enviados ao Contas a Pagar do Financeiro.'
         ]
       },
       {
