@@ -14,25 +14,23 @@ import {
   Trash2,
   Eye,
   CheckCircle2,
-  AlertTriangle
+  AlertTriangle,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+  List,
+  LayoutList,
+  LayoutGrid
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend
-} from 'recharts';
 import * as XLSX from 'xlsx';
 import ModuleHeader from '../common/ModuleHeader';
 import { useUnit } from '../../contexts/UnitContext';
 import { dbService } from '../../firebase';
 import { normalizePatientKey } from '../../services/firebase/commissionsService';
+import CommissionsDashboardTab from './CommissionsDashboardTab';
 import PatientCommissionsModal from './PatientCommissionsModal';
 import CommissionRecordModal from './CommissionRecordModal';
+import CommissionDetailModal from './CommissionDetailModal';
 import CommissionReportsModal from './CommissionReportsModal';
 
 const TABS = [
@@ -61,20 +59,74 @@ const MONTHS_OPTIONS = [
   { value: '2026-00', label: 'Consolidado' }
 ];
 
-const CHART_MONTHS = [
-  { competence: '2026-01', name: 'Jan' },
-  { competence: '2026-02', name: 'Fev' },
-  { competence: '2026-03', name: 'Mar' },
-  { competence: '2026-04', name: 'Abr' },
-  { competence: '2026-05', name: 'Mai' },
-  { competence: '2026-06', name: 'Jun' },
-  { competence: '2026-07', name: 'Jul' },
-  { competence: '2026-08', name: 'Ago' },
-  { competence: '2026-09', name: 'Set' },
-  { competence: '2026-10', name: 'Out' },
-  { competence: '2026-11', name: 'Nov' },
-  { competence: '2026-12', name: 'Dez' }
-];
+const SORT_COLUMNS_BY_TAB = {
+  acesso: [
+    { key: 'patientName', label: 'Paciente' },
+    { key: 'accessCategory', label: 'Tipo' },
+    { key: 'competence', label: 'Mês' },
+    { key: 'room', label: 'Salão' },
+    { key: 'shift', label: 'Turno' },
+    { key: 'doctor', label: 'Médico' },
+    { key: 'implantDate', label: 'Implante' },
+    { key: 'reason', label: 'Motivo' },
+    { key: 'history', label: 'Histórico' },
+    { key: 'status', label: 'Status' }
+  ],
+  infeccao: [
+    { key: 'patientName', label: 'Paciente' },
+    { key: 'competence', label: 'Mês' },
+    { key: 'eventDate', label: 'Data' },
+    { key: 'accessType', label: 'Acesso' },
+    { key: 'room', label: 'Salão' },
+    { key: 'reason', label: 'Motivo' },
+    { key: 'doctor', label: 'Médico' },
+    { key: 'antibiotic', label: 'Antibiótico' },
+    { key: 'vancomycin', label: 'Vancomicina' },
+    { key: 'cultureResult', label: 'Hemocultura' },
+    { key: 'observations', label: 'Observações' }
+  ],
+  precaucao: [
+    { key: 'patientName', label: 'Paciente' },
+    { key: 'competence', label: 'Mês' },
+    { key: 'room', label: 'Salão' },
+    { key: 'shift', label: 'Turno' },
+    { key: 'isolation', label: 'Isolamento' },
+    { key: 'collectionDate', label: 'Coleta' },
+    { key: 'cultureOrReason', label: 'Cultura' },
+    { key: 'nasalSwab', label: 'Nasal' },
+    { key: 'perianalSwab', label: 'Perianal' },
+    { key: 'status', label: 'Status' },
+    { key: 'latestConduct', label: 'Conduta' }
+  ],
+  hospitalizacao: [
+    { key: 'patientName', label: 'Paciente' },
+    { key: 'competence', label: 'Mês' },
+    { key: 'room', label: 'Salão' },
+    { key: 'shift', label: 'Turno' },
+    { key: 'admissionDate', label: 'Internação' },
+    { key: 'dischargeDate', label: 'Alta' },
+    { key: 'daysCount', label: 'Dias' },
+    { key: 'reason', label: 'Motivo' },
+    { key: 'hospital', label: 'Local' },
+    { key: 'transport', label: 'Condução' },
+    { key: 'dialysisRelated', label: 'Diálise' },
+    { key: 'outcome', label: 'Desfecho' }
+  ],
+  obito: [
+    { key: 'patientName', label: 'Paciente' },
+    { key: 'competence', label: 'Mês' },
+    { key: 'room', label: 'Salão' },
+    { key: 'shift', label: 'Turno' },
+    { key: 'birthDate', label: 'Nascimento' },
+    { key: 'deathDate', label: 'Óbito' },
+    { key: 'prevalentOrIncident', label: 'Modalidade' },
+    { key: 'classification', label: 'Classificação' },
+    { key: 'location', label: 'Local' },
+    { key: 'cause', label: 'Causa' },
+    { key: 'dialysisRelated', label: 'Diálise' },
+    { key: 'doctorCrm', label: 'CRM' }
+  ]
+};
 
 const PAGE_SIZE = 50;
 
@@ -88,6 +140,33 @@ function formatBrDate(val) {
   return s;
 }
 
+function isEmptySortVal(v) {
+  return v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '-';
+}
+
+function compareCommissionFields(recA, recB, sortConfig) {
+  const key = sortConfig?.key || 'competence';
+  const dir = sortConfig?.direction === 'asc' ? 1 : -1;
+
+  const aRaw = recA?.[key];
+  const bRaw = recB?.[key];
+  const aEmpty = isEmptySortVal(aRaw);
+  const bEmpty = isEmptySortVal(bRaw);
+
+  // Mantém campos vazios sempre ao final
+  if (aEmpty && bEmpty) return 0;
+  if (aEmpty) return 1;
+  if (bEmpty) return -1;
+
+  if (typeof aRaw === 'number' && typeof bRaw === 'number') {
+    return (aRaw - bRaw) * dir;
+  }
+
+  const aStr = String(aRaw).trim();
+  const bStr = String(bRaw).trim();
+  return aStr.localeCompare(bStr, 'pt-BR', { sensitivity: 'base', numeric: true }) * dir;
+}
+
 export default function CommissionsPanel({ currentUser, isReportsOpen, setIsReportsOpen }) {
   const { activeUnitId } = useUnit();
 
@@ -96,6 +175,18 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
   const [patients, setPatients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
+
+  // Visão dos dados (Compacto | Normal | Cards)
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      return localStorage.getItem('nexai_commissions_view_mode') || 'compact';
+    } catch {
+      return 'compact';
+    }
+  });
+
+  // Ordenação dinâmica por aba/coluna
+  const [sortConfig, setSortConfig] = useState({ key: 'competence', direction: 'desc' });
 
   // Filtros
   const [searchTerm, setSearchTerm] = useState('');
@@ -107,14 +198,24 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
   const [dialysisFilter, setDialysisFilter] = useState('all');
   const [page, setPage] = useState(1);
 
-  // Modais
+  // Modais CRUD
   const [inspectPatient, setInspectPatient] = useState(null);
+  const [detailRecord, setDetailRecord] = useState(null);
   const [editingRecord, setEditingRecord] = useState(null);
   const [showRecordModal, setShowRecordModal] = useState(false);
+  const [confirmDeleteRecord, setConfirmDeleteRecord] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 4000);
+  };
+
+  const handleChangeViewMode = (mode) => {
+    setViewMode(mode);
+    try {
+      localStorage.setItem('nexai_commissions_view_mode', mode);
+    } catch {}
   };
 
   const loadAll = useCallback(async () => {
@@ -140,7 +241,17 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
 
   useEffect(() => {
     setPage(1);
-  }, [activeTab, searchTerm, competenceFilter, accessCategoryFilter, infectionSubTypeFilter, vancomycinFilter, isolationFilter, dialysisFilter]);
+  }, [
+    activeTab,
+    searchTerm,
+    competenceFilter,
+    accessCategoryFilter,
+    infectionSubTypeFilter,
+    vancomycinFilter,
+    isolationFilter,
+    dialysisFilter,
+    sortConfig
+  ]);
 
   const patientLookup = useMemo(() => {
     const byId = new Map();
@@ -152,78 +263,13 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     return { byId, byName };
   }, [patients]);
 
-  const findLinkedPatient = (rec) => {
+  const findLinkedPatient = useCallback((rec) => {
     if (rec?.patientId && patientLookup.byId.has(rec.patientId)) {
       return patientLookup.byId.get(rec.patientId);
     }
     const norm = normalizePatientKey(rec?.patientName);
     return norm ? (patientLookup.byName.get(norm) || null) : null;
-  };
-
-  const kpis = useMemo(() => {
-    const acessoList = records.filter(r => r.domain === 'acesso');
-    const infList = records.filter(r => r.domain === 'infeccao');
-    const precList = records.filter(r => r.domain === 'precaucao');
-    const hospList = records.filter(r => r.domain === 'hospitalizacao');
-    const obitoList = records.filter(r => r.domain === 'obito');
-
-    const latestAcessoMonth = '2026-12';
-    const decCdl = acessoList.filter(r => r.competence === latestAcessoMonth && r.accessCategory === 'CDL').length;
-    const decPermcath = acessoList.filter(r => r.competence === latestAcessoMonth && r.accessCategory === 'PERMCATH').length;
-    const activePrecautionDec = precList.filter(r => r.competence === '2026-12' && String(r.isolation).toUpperCase() === 'SIM').length;
-    const uniquePatients = new Set(records.map(r => normalizePatientKey(r.patientName)).filter(Boolean)).size;
-
-    return {
-      acessoTotal: acessoList.length,
-      decCdl,
-      decPermcath,
-      infeccaoTotal: infList.filter(r => r.subType !== 'microrganismo' && r.subType !== 'recorrente').length,
-      vancoCount: infList.filter(r => String(r.vancomycin).toUpperCase() === 'SIM').length,
-      precaucaoTotal: precList.length,
-      activePrecautionDec,
-      hospTotal: hospList.length,
-      obitoTotal: obitoList.length,
-      uniquePatients
-    };
-  }, [records]);
-
-  const monthlyChartData = useMemo(() => {
-    return CHART_MONTHS.map(m => {
-      const mRecs = records.filter(r => r.competence === m.competence);
-      return {
-        name: m.name,
-        Infecções: mRecs.filter(r => r.domain === 'infeccao' && r.subType === 'mensal').length,
-        Precauções: mRecs.filter(r => r.domain === 'precaucao').length,
-        Internações: mRecs.filter(r => r.domain === 'hospitalizacao').length,
-        Óbitos: mRecs.filter(r => r.domain === 'obito').length
-      };
-    });
-  }, [records]);
-
-  const accessMonthlyChartData = useMemo(() => {
-    return CHART_MONTHS.map(m => {
-      const mAcc = records.filter(r => r.domain === 'acesso' && r.competence === m.competence);
-      return {
-        name: m.name,
-        CDL: mAcc.filter(r => r.accessCategory === 'CDL').length,
-        Permcath: mAcc.filter(r => r.accessCategory === 'PERMCATH').length
-      };
-    });
-  }, [records]);
-
-  const recurrentInfectionPatients = useMemo(() => {
-    const counts = new Map();
-    for (const r of records) {
-      if (r.domain !== 'infeccao' || r.subType !== 'mensal') continue;
-      const key = normalizePatientKey(r.patientName);
-      if (!key) continue;
-      const cur = counts.get(key) || { patientName: r.patientName, patientId: r.patientId, count: 0, lastDate: '' };
-      cur.count += 1;
-      if (r.eventDate && r.eventDate > cur.lastDate) cur.lastDate = r.eventDate;
-      counts.set(key, cur);
-    }
-    return [...counts.values()].filter(x => x.count >= 2).sort((a, b) => b.count - a.count).slice(0, 8);
-  }, [records]);
+  }, [patientLookup]);
 
   const filteredRecords = useMemo(() => {
     if (activeTab === 'painel') return [];
@@ -265,7 +311,7 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
         }
         return true;
       })
-      .sort((a, b) => String(b.competence || '').localeCompare(String(a.competence || '')));
+      .sort((a, b) => compareCommissionFields(a, b, sortConfig));
   }, [
     records,
     activeTab,
@@ -275,7 +321,8 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     vancomycinFilter,
     isolationFilter,
     dialysisFilter,
-    searchTerm
+    searchTerm,
+    sortConfig
   ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
@@ -326,11 +373,20 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     showToast('Registro salvo e vinculado ao paciente com sucesso!');
   };
 
-  const handleDeleteRecord = async (rec) => {
-    if (!window.confirm(`Excluir registro de ${rec.patientName} (${rec.monthLabel || rec.competence})?`)) return;
-    await dbService.deleteCommissionRecord(rec.id);
-    setRecords(prev => prev.filter(r => r.id !== rec.id));
-    showToast('Registro removido.');
+  const handleConfirmDelete = async () => {
+    if (!confirmDeleteRecord) return;
+    setDeleting(true);
+    try {
+      await dbService.deleteCommissionRecord(confirmDeleteRecord.id);
+      setRecords(prev => prev.filter(r => r.id !== confirmDeleteRecord.id));
+      setConfirmDeleteRecord(null);
+      showToast('Registro excluído com sucesso.');
+    } catch (err) {
+      console.error('Erro ao excluir registro:', err);
+      showToast('Falha ao excluir registro.', 'error');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleExportCurrentExcel = () => {
@@ -341,6 +397,54 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     XLSX.writeFile(wb, `comissoes_enfermagem_${activeTab}.xlsx`);
   };
 
+  const handleSelectTab = (tabId) => {
+    setActiveTab(tabId);
+    const validCols = SORT_COLUMNS_BY_TAB[tabId] || [];
+    if (validCols.length > 0 && !validCols.some(c => c.key === sortConfig.key)) {
+      setSortConfig({ key: 'competence', direction: 'desc' });
+    }
+  };
+
+  const handleToggleSort = (fieldKey) => {
+    setSortConfig(prev => ({
+      key: fieldKey,
+      direction: prev.key === fieldKey && prev.direction === 'asc' ? 'desc' : 'asc'
+    }));
+  };
+
+  const isCompact = viewMode === 'compact';
+  const cellPadStyle = isCompact
+    ? { padding: '0.35rem 0.5rem', fontSize: '0.73rem' }
+    : { padding: '0.68rem 0.85rem', fontSize: '0.8rem' };
+
+  const renderSortableHeader = (label, fieldKey, alignCenter = false) => {
+    const isActive = sortConfig.key === fieldKey;
+    return (
+      <th
+        key={fieldKey}
+        onClick={() => handleToggleSort(fieldKey)}
+        title={`Clique para ordenar por ${label}`}
+        style={{
+          padding: isCompact ? '0.45rem 0.5rem' : '0.75rem 0.85rem',
+          fontSize: isCompact ? '0.72rem' : '0.78rem',
+          cursor: 'pointer',
+          userSelect: 'none',
+          whiteSpace: 'nowrap',
+          textAlign: alignCenter ? 'center' : 'left'
+        }}
+      >
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          <span>{label}</span>
+          {isActive ? (
+            sortConfig.direction === 'asc' ? <ArrowUp size={13} color="#e11d48" /> : <ArrowDown size={13} color="#e11d48" />
+          ) : (
+            <ArrowUpDown size={12} color="#94a3b8" />
+          )}
+        </div>
+      </th>
+    );
+  };
+
   const renderPatientCell = (rec) => {
     const linked = findLinkedPatient(rec);
     return (
@@ -348,25 +452,27 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
         <button
           type="button"
           onClick={() => setInspectPatient({ name: rec.patientName, patientObj: linked })}
-          style={styles.patientLinkBtn}
+          style={{ ...styles.patientLinkBtn, fontSize: isCompact ? '0.76rem' : '0.82rem' }}
           title="Abrir prontuário consolidado nas comissões"
         >
           {rec.patientName}
         </button>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
-          {linked ? (
-            <span style={{ fontSize: '0.66rem', color: '#166534', backgroundColor: '#dcfce7', padding: '0.05rem 0.35rem', borderRadius: '4px', fontWeight: '700' }}>
-              Vinculado
-            </span>
-          ) : (
-            <span style={{ fontSize: '0.66rem', color: '#9a3412', backgroundColor: '#ffedd5', padding: '0.05rem 0.35rem', borderRadius: '4px', fontWeight: '700' }}>
-              Importado
-            </span>
-          )}
-          {rec.patientRawNote && (
-            <span style={{ fontSize: '0.66rem', color: '#64748b' }}>{rec.patientRawNote}</span>
-          )}
-        </div>
+        {!isCompact && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
+            {linked ? (
+              <span style={{ fontSize: '0.66rem', color: '#166534', backgroundColor: '#dcfce7', padding: '0.05rem 0.35rem', borderRadius: '4px', fontWeight: '700' }}>
+                Vinculado
+              </span>
+            ) : (
+              <span style={{ fontSize: '0.66rem', color: '#9a3412', backgroundColor: '#ffedd5', padding: '0.05rem 0.35rem', borderRadius: '4px', fontWeight: '700' }}>
+                Importado
+              </span>
+            )}
+            {rec.patientRawNote && (
+              <span style={{ fontSize: '0.66rem', color: '#64748b' }}>{rec.patientRawNote}</span>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -375,9 +481,9 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center' }}>
       <button
         type="button"
-        onClick={() => setInspectPatient({ name: rec.patientName, patientObj: findLinkedPatient(rec) })}
+        onClick={() => setDetailRecord(rec)}
         style={styles.iconActionBtn}
-        title="Visualizar paciente"
+        title="Visualizar detalhes"
       >
         <Eye size={14} />
       </button>
@@ -394,7 +500,7 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
       </button>
       <button
         type="button"
-        onClick={() => handleDeleteRecord(rec)}
+        onClick={() => setConfirmDeleteRecord(rec)}
         style={{ ...styles.iconActionBtn, color: '#dc2626' }}
         title="Excluir"
       >
@@ -402,6 +508,153 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
       </button>
     </div>
   );
+
+  const renderCardsView = () => {
+    if (paginatedRecords.length === 0) {
+      return (
+        <div style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
+          Nenhum registro encontrado para os filtros atuais.
+        </div>
+      );
+    }
+
+    const accentByDomain = {
+      acesso: '#0284c7',
+      infeccao: '#dc2626',
+      precaucao: '#d97706',
+      hospitalizacao: '#7c3aed',
+      obito: '#475569'
+    };
+
+    const accent = accentByDomain[activeTab] || '#e11d48';
+
+    return (
+      <div style={styles.cardsGrid}>
+        {paginatedRecords.map(rec => {
+          const linked = findLinkedPatient(rec);
+          return (
+            <div key={rec.id} style={{ ...styles.recordCard, borderTop: `3px solid ${accent}` }}>
+              <div style={styles.recordCardHeader}>
+                <div style={{ flex: 1 }}>
+                  <button
+                    type="button"
+                    onClick={() => setInspectPatient({ name: rec.patientName, patientObj: linked })}
+                    style={styles.patientLinkBtn}
+                    title="Abrir prontuário 360° do paciente"
+                  >
+                    {rec.patientName}
+                  </button>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
+                    {[rec.monthLabel, rec.room, rec.shift].filter(Boolean).join(' • ')}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.2rem' }}>
+                  {rec.accessCategory && (
+                    <span style={{
+                      fontSize: '0.68rem',
+                      fontWeight: '800',
+                      padding: '0.1rem 0.42rem',
+                      borderRadius: '4px',
+                      backgroundColor: rec.accessCategory === 'CDL' ? '#e0f2fe' : '#f3e8ff',
+                      color: rec.accessCategory === 'CDL' ? '#0369a1' : '#7e22ce'
+                    }}>
+                      {rec.accessCategory}
+                    </span>
+                  )}
+                  {activeTab === 'infeccao' && rec.vancomycin && (
+                    <span style={{
+                      fontSize: '0.68rem',
+                      fontWeight: '800',
+                      padding: '0.1rem 0.42rem',
+                      borderRadius: '4px',
+                      backgroundColor: String(rec.vancomycin).toUpperCase() === 'SIM' ? '#fee2e2' : '#f1f5f9',
+                      color: String(rec.vancomycin).toUpperCase() === 'SIM' ? '#b91c1c' : '#475569'
+                    }}>
+                      Vanco: {rec.vancomycin}
+                    </span>
+                  )}
+                  {activeTab === 'precaucao' && rec.isolation && (
+                    <span style={{
+                      fontSize: '0.68rem',
+                      fontWeight: '800',
+                      padding: '0.1rem 0.42rem',
+                      borderRadius: '4px',
+                      backgroundColor: String(rec.isolation).toUpperCase() === 'SIM' ? '#fef3c7' : '#dcfce7',
+                      color: String(rec.isolation).toUpperCase() === 'SIM' ? '#b45309' : '#166534'
+                    }}>
+                      Isol: {rec.isolation}
+                    </span>
+                  )}
+                  {activeTab === 'hospitalizacao' && rec.outcome && (
+                    <span style={{
+                      fontSize: '0.68rem',
+                      fontWeight: '800',
+                      padding: '0.1rem 0.42rem',
+                      borderRadius: '4px',
+                      backgroundColor: String(rec.outcome).includes('ÓBITO') ? '#e2e8f0' : (rec.outcome === 'INTERNADO' ? '#fef3c7' : '#dcfce7'),
+                      color: String(rec.outcome).includes('ÓBITO') ? '#334155' : (rec.outcome === 'INTERNADO' ? '#b45309' : '#166534')
+                    }}>
+                      {rec.outcome}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div style={styles.recordCardBody}>
+                {activeTab === 'acesso' && (
+                  <>
+                    <div><strong>Implante:</strong> {formatBrDate(rec.implantDate)} &nbsp;|&nbsp; <strong>Médico:</strong> {rec.doctor || '-'}</div>
+                    {rec.reason && <div><strong>Motivo:</strong> {rec.reason}</div>}
+                    {rec.history && <div style={styles.cardClamp}><strong>Histórico:</strong> {rec.history}</div>}
+                    {rec.status && <div><strong>Status:</strong> {rec.status}</div>}
+                  </>
+                )}
+                {activeTab === 'infeccao' && (
+                  <>
+                    <div><strong>Data:</strong> {formatBrDate(rec.eventDate)} &nbsp;|&nbsp; <strong>Acesso:</strong> {rec.accessType || '-'} &nbsp;|&nbsp; <strong>Médico:</strong> {rec.doctor || '-'}</div>
+                    {rec.reason && <div><strong>Motivo:</strong> {rec.reason}</div>}
+                    {rec.antibiotic && <div><strong>Antibiótico:</strong> {rec.antibiotic}</div>}
+                    {rec.cultureResult && <div style={styles.cardClamp}><strong>Hemocultura:</strong> {rec.cultureResult}</div>}
+                  </>
+                )}
+                {activeTab === 'precaucao' && (
+                  <>
+                    <div><strong>Coleta:</strong> {formatBrDate(rec.collectionDate)} &nbsp;|&nbsp; <strong>Nasal:</strong> {rec.nasalSwab || '-'} &nbsp;|&nbsp; <strong>Perianal:</strong> {rec.perianalSwab || '-'}</div>
+                    {rec.cultureOrReason && <div><strong>Cultura:</strong> {rec.cultureOrReason}</div>}
+                    {rec.status && <div><strong>Status:</strong> {rec.status}</div>}
+                    {rec.latestConduct && <div style={styles.cardClamp}><strong>Conduta:</strong> {rec.latestConduct}</div>}
+                  </>
+                )}
+                {activeTab === 'hospitalizacao' && (
+                  <>
+                    <div><strong>Internação:</strong> {formatBrDate(rec.admissionDate)} &nbsp;|&nbsp; <strong>Alta:</strong> {formatBrDate(rec.dischargeDate)} &nbsp;|&nbsp; <strong>Dias:</strong> {rec.daysCount ?? '-'}</div>
+                    <div><strong>Local:</strong> {rec.hospital || '-'} &nbsp;|&nbsp; <strong>Diálise:</strong> {rec.dialysisRelated || '-'}</div>
+                    {rec.reason && <div style={styles.cardClamp}><strong>Motivo:</strong> {rec.reason}</div>}
+                  </>
+                )}
+                {activeTab === 'obito' && (
+                  <>
+                    <div><strong>Óbito:</strong> {formatBrDate(rec.deathDate)} &nbsp;|&nbsp; <strong>Local:</strong> {rec.location || '-'} &nbsp;|&nbsp; <strong>Diálise:</strong> {rec.dialysisRelated || '-'}</div>
+                    <div><strong>Modalidade:</strong> {rec.prevalentOrIncident || '-'} &nbsp;|&nbsp; <strong>Classificação:</strong> {rec.classification || '-'}</div>
+                    {rec.cause && <div style={styles.cardClamp}><strong>Causa:</strong> {rec.cause}</div>}
+                  </>
+                )}
+              </div>
+
+              <div style={styles.recordCardFooter}>
+                <span style={{ fontSize: '0.68rem', fontWeight: '700', color: linked ? '#166534' : '#9a3412' }}>
+                  {linked ? '● Vinculado' : '● Importado'}
+                </span>
+                {renderActionsCell(rec)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const tabSortOptions = SORT_COLUMNS_BY_TAB[activeTab] || [];
 
   return (
     <div style={styles.container}>
@@ -458,7 +711,7 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleSelectTab(tab.id)}
               style={{
                 ...styles.tabButton,
                 backgroundColor: active ? '#e11d48' : 'var(--card-bg, #fff)',
@@ -491,113 +744,17 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
           </p>
         </div>
       ) : activeTab === 'painel' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          {/* KPIs */}
-          <div style={styles.kpiGrid}>
-            <div style={styles.kpiCard} onClick={() => setActiveTab('acesso')}>
-              <span style={styles.kpiLabel}>Acesso (Dez)</span>
-              <strong style={{ ...styles.kpiValue, color: '#0284c7' }}>{kpis.decCdl + kpis.decPermcath}</strong>
-              <span style={styles.kpiSub}>CDL: {kpis.decCdl} • Permcath: {kpis.decPermcath} ({kpis.acessoTotal} hist.)</span>
-            </div>
-            <div style={styles.kpiCard} onClick={() => setActiveTab('infeccao')}>
-              <span style={styles.kpiLabel}>Infecções</span>
-              <strong style={{ ...styles.kpiValue, color: '#dc2626' }}>{kpis.infeccaoTotal}</strong>
-              <span style={styles.kpiSub}>Uso de Vancomicina: {kpis.vancoCount}</span>
-            </div>
-            <div style={styles.kpiCard} onClick={() => setActiveTab('precaucao')}>
-              <span style={styles.kpiLabel}>Precauções</span>
-              <strong style={{ ...styles.kpiValue, color: '#d97706' }}>{kpis.activePrecautionDec}</strong>
-              <span style={styles.kpiSub}>Isolamento ativo Dez ({kpis.precaucaoTotal} regs.)</span>
-            </div>
-            <div style={styles.kpiCard} onClick={() => setActiveTab('hospitalizacao')}>
-              <span style={styles.kpiLabel}>Internações</span>
-              <strong style={{ ...styles.kpiValue, color: '#7c3aed' }}>{kpis.hospTotal}</strong>
-              <span style={styles.kpiSub}>Setembro a Dezembro 2026</span>
-            </div>
-            <div style={styles.kpiCard} onClick={() => setActiveTab('obito')}>
-              <span style={styles.kpiLabel}>Óbitos</span>
-              <strong style={{ ...styles.kpiValue, color: '#334155' }}>{kpis.obitoTotal}</strong>
-              <span style={styles.kpiSub}>Janeiro a Dezembro 2026</span>
-            </div>
-            <div style={styles.kpiCard}>
-              <span style={styles.kpiLabel}>Pacientes</span>
-              <strong style={{ ...styles.kpiValue, color: '#059669' }}>{kpis.uniquePatients}</strong>
-              <span style={styles.kpiSub}>Vinculados ao cadastro ({patients.length} base)</span>
-            </div>
-          </div>
-
-          {/* Gráficos */}
-          <div style={styles.chartsGrid}>
-            <div style={styles.chartCard}>
-              <h4 style={styles.chartTitle}>Vigilância Mensal (2026)</h4>
-              <div style={{ width: '100%', height: 270 }}>
-                <ResponsiveContainer>
-                  <BarChart data={monthlyChartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="name" fontSize={12} />
-                    <YAxis fontSize={12} />
-                    <Tooltip />
-                    <Legend />
-                    <Bar dataKey="Infecções" fill="#dc2626" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Precauções" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Internações" fill="#7c3aed" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Óbitos" fill="#475569" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div style={styles.chartCard}>
-              <h4 style={styles.chartTitle}>Acesso Vascular (CDL vs Permcath)</h4>
-              <div style={{ width: '100%', height: 270 }}>
-                <ResponsiveContainer>
-                  <BarChart data={accessMonthlyChartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="name" fontSize={12} />
-                    <YAxis fontSize={12} />
-                    <Tooltip />
-                    <Legend />
-                    <Bar dataKey="CDL" fill="#0284c7" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Permcath" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
-
-          {/* Infecções recorrentes */}
-          {recurrentInfectionPatients.length > 0 && (
-            <div style={styles.chartCard}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.75rem' }}>
-                <h4 style={{ ...styles.chartTitle, margin: 0 }}>Recorrência (Infecções 2026)</h4>
-                <button type="button" onClick={() => setActiveTab('infeccao')} style={styles.linkMoreBtn}>Ver todos</button>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.65rem' }}>
-                {recurrentInfectionPatients.map(item => (
-                  <button
-                    key={item.patientName}
-                    type="button"
-                    onClick={() => setInspectPatient({ name: item.patientName, patientObj: findLinkedPatient(item) })}
-                    style={styles.recurrentCard}
-                  >
-                    <div style={{ textAlign: 'left' }}>
-                      <div style={{ fontWeight: '700', fontSize: '0.82rem', color: 'var(--text-primary)' }}>{item.patientName}</div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Último: {formatBrDate(item.lastDate)}</div>
-                    </div>
-                    <span style={{ backgroundColor: '#fee2e2', color: '#b91c1c', fontWeight: '800', fontSize: '0.78rem', padding: '0.2rem 0.55rem', borderRadius: '999px' }}>
-                      {item.count}x
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+        <CommissionsDashboardTab
+          records={records}
+          patients={patients}
+          onSelectTab={(tab) => handleSelectTab(tab)}
+          onInspectPatient={(item) => setInspectPatient({ name: item.patientName, patientObj: findLinkedPatient(item) })}
+        />
       ) : (
-        /* Listagens operacionais das 5 comissões */
         <div style={styles.tableCard}>
+          {/* Filtros + Ordenação + Seletor de 3 Modos de Visualização */}
           <div style={styles.filtersBar}>
-            <div style={{ position: 'relative', flex: '1 1 250px' }}>
+            <div style={{ position: 'relative', flex: '1 1 220px' }}>
               <Search size={15} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
               <input
                 type="text"
@@ -669,230 +826,301 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
                 </select>
               </div>
             )}
+
+            {/* Controle de Ordenação sincronizado */}
+            <div style={styles.filterGroup}>
+              <label style={styles.filterLabel}>Ordenar</label>
+              <div style={{ display: 'flex', gap: '0.25rem' }}>
+                <select
+                  value={sortConfig.key}
+                  onChange={e => setSortConfig(prev => ({ ...prev, key: e.target.value }))}
+                  style={styles.filterInput}
+                >
+                  {tabSortOptions.map(opt => (
+                    <option key={opt.key} value={opt.key}>{opt.label}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setSortConfig(prev => ({ ...prev, direction: prev.direction === 'asc' ? 'desc' : 'asc' }))}
+                  style={styles.sortDirBtn}
+                  title={sortConfig.direction === 'asc' ? 'Ordem Crescente' : 'Ordem Decrescente'}
+                >
+                  {sortConfig.direction === 'asc' ? <ArrowUp size={14} color="#e11d48" /> : <ArrowDown size={14} color="#e11d48" />}
+                </button>
+              </div>
+            </div>
+
+            {/* Seletor de Visualização: Compacto / Normal / Cards */}
+            <div style={styles.filterGroup}>
+              <label style={styles.filterLabel}>Visualização</label>
+              <div style={styles.viewToggleGroup}>
+                <button
+                  type="button"
+                  onClick={() => handleChangeViewMode('compact')}
+                  style={{ ...styles.viewToggleBtn, ...(viewMode === 'compact' ? styles.viewToggleBtnActive : {}) }}
+                  title="Compacto"
+                >
+                  <List size={14} /> <span>Compacto</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeViewMode('normal')}
+                  style={{ ...styles.viewToggleBtn, ...(viewMode === 'normal' ? styles.viewToggleBtnActive : {}) }}
+                  title="Normal"
+                >
+                  <LayoutList size={14} /> <span>Normal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleChangeViewMode('cards')}
+                  style={{ ...styles.viewToggleBtn, ...(viewMode === 'cards' ? styles.viewToggleBtnActive : {}) }}
+                  title="Cards"
+                >
+                  <LayoutGrid size={14} /> <span>Cards</span>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
-            <table style={styles.table}>
-              <thead>
-                {activeTab === 'acesso' && (
-                  <tr>
-                    <th>Paciente</th>
-                    <th>Tipo</th>
-                    <th>Mês</th>
-                    <th>Salão</th>
-                    <th>Turno</th>
-                    <th>Implante</th>
-                    <th>Motivo</th>
-                    <th>Histórico</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'center' }}>Ações</th>
-                  </tr>
-                )}
-                {activeTab === 'infeccao' && (
-                  <tr>
-                    <th>Paciente</th>
-                    <th>Mês</th>
-                    <th>Data</th>
-                    <th>Acesso</th>
-                    <th>Motivo</th>
-                    <th>Médico</th>
-                    <th>Antibiótico</th>
-                    <th>Vancomicina</th>
-                    <th>Hemocultura</th>
-                    <th>Observações</th>
-                    <th style={{ textAlign: 'center' }}>Ações</th>
-                  </tr>
-                )}
-                {activeTab === 'precaucao' && (
-                  <tr>
-                    <th>Paciente</th>
-                    <th>Mês</th>
-                    <th>Salão</th>
-                    <th>Turno</th>
-                    <th>Isolamento</th>
-                    <th>Coleta</th>
-                    <th>Cultura</th>
-                    <th>Nasal</th>
-                    <th>Perianal</th>
-                    <th>Status</th>
-                    <th>Conduta</th>
-                    <th style={{ textAlign: 'center' }}>Ações</th>
-                  </tr>
-                )}
-                {activeTab === 'hospitalizacao' && (
-                  <tr>
-                    <th>Paciente</th>
-                    <th>Mês</th>
-                    <th>Salão</th>
-                    <th>Turno</th>
-                    <th>Internação</th>
-                    <th>Alta</th>
-                    <th>Dias</th>
-                    <th>Motivo</th>
-                    <th>Local</th>
-                    <th>Condução</th>
-                    <th>Diálise</th>
-                    <th>Desfecho</th>
-                    <th style={{ textAlign: 'center' }}>Ações</th>
-                  </tr>
-                )}
-                {activeTab === 'obito' && (
-                  <tr>
-                    <th>Paciente</th>
-                    <th>Mês</th>
-                    <th>Salão</th>
-                    <th>Óbito</th>
-                    <th>Modalidade</th>
-                    <th>Classificação</th>
-                    <th>Local</th>
-                    <th>Causa</th>
-                    <th>Diálise</th>
-                    <th>CRM</th>
-                    <th style={{ textAlign: 'center' }}>Ações</th>
-                  </tr>
-                )}
-              </thead>
-              <tbody>
-                {paginatedRecords.length === 0 ? (
-                  <tr>
-                    <td colSpan={13} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
-                      Nenhum registro encontrado para os filtros atuais.
-                    </td>
-                  </tr>
-                ) : paginatedRecords.map(rec => {
-                  if (activeTab === 'acesso') {
-                    return (
-                      <tr key={rec.id}>
-                        <td>{renderPatientCell(rec)}</td>
-                        <td>
-                          <span style={{
-                            padding: '0.15rem 0.45rem',
-                            borderRadius: '4px',
-                            fontSize: '0.72rem',
-                            fontWeight: '700',
-                            backgroundColor: rec.accessCategory === 'CDL' ? '#e0f2fe' : '#f3e8ff',
-                            color: rec.accessCategory === 'CDL' ? '#0369a1' : '#7e22ce'
-                          }}>
-                            {rec.accessCategory}
-                          </span>
-                        </td>
-                        <td>{rec.monthLabel}</td>
-                        <td>{rec.room || '-'}</td>
-                        <td>{rec.shift || '-'}</td>
-                        <td>{formatBrDate(rec.implantDate)}</td>
-                        <td style={styles.wrapCol}>{rec.reason || '-'}</td>
-                        <td style={styles.wrapCol}>{rec.history || '-'}</td>
-                        <td style={styles.wrapCol}>{rec.status || '-'}</td>
-                        <td>{renderActionsCell(rec)}</td>
-                      </tr>
-                    );
-                  }
-                  if (activeTab === 'infeccao') {
-                    return (
-                      <tr key={rec.id}>
-                        <td>{renderPatientCell(rec)}</td>
-                        <td>{rec.monthLabel}</td>
-                        <td>{formatBrDate(rec.eventDate)}</td>
-                        <td>{rec.accessType || '-'}</td>
-                        <td style={styles.wrapCol}>{rec.reason || '-'}</td>
-                        <td>{rec.doctor || '-'}</td>
-                        <td style={styles.wrapCol}>{rec.antibiotic || '-'}</td>
-                        <td>
-                          <span style={{
-                            padding: '0.12rem 0.45rem',
-                            borderRadius: '4px',
-                            fontSize: '0.72rem',
-                            fontWeight: '700',
-                            backgroundColor: String(rec.vancomycin).toUpperCase() === 'SIM' ? '#fee2e2' : '#f1f5f9',
-                            color: String(rec.vancomycin).toUpperCase() === 'SIM' ? '#b91c1c' : '#475569'
-                          }}>
-                            {rec.vancomycin || '-'}
-                          </span>
-                        </td>
-                        <td style={styles.wrapCol}>{rec.cultureResult || rec.bloodCultureCollected || '-'}</td>
-                        <td style={styles.wrapCol}>{rec.observations || '-'}</td>
-                        <td>{renderActionsCell(rec)}</td>
-                      </tr>
-                    );
-                  }
-                  if (activeTab === 'precaucao') {
-                    return (
-                      <tr key={rec.id}>
-                        <td>{renderPatientCell(rec)}</td>
-                        <td>{rec.monthLabel}</td>
-                        <td>{rec.room || '-'}</td>
-                        <td>{rec.shift || '-'}</td>
-                        <td>
-                          <span style={{
-                            padding: '0.12rem 0.45rem',
-                            borderRadius: '4px',
-                            fontSize: '0.72rem',
-                            fontWeight: '700',
-                            backgroundColor: String(rec.isolation).toUpperCase() === 'SIM' ? '#fef3c7' : '#dcfce7',
-                            color: String(rec.isolation).toUpperCase() === 'SIM' ? '#b45309' : '#166534'
-                          }}>
-                            {rec.isolation || '-'}
-                          </span>
-                        </td>
-                        <td>{formatBrDate(rec.collectionDate)}</td>
-                        <td style={styles.wrapCol}>{rec.cultureOrReason || '-'}</td>
-                        <td style={{ textAlign: 'center' }}>{rec.nasalSwab || '-'}</td>
-                        <td style={{ textAlign: 'center' }}>{rec.perianalSwab || '-'}</td>
-                        <td style={styles.wrapCol}>{rec.status || '-'}</td>
-                        <td style={styles.wrapCol}>{rec.latestConduct || rec.latestResult || '-'}</td>
-                        <td>{renderActionsCell(rec)}</td>
-                      </tr>
-                    );
-                  }
-                  if (activeTab === 'hospitalizacao') {
-                    return (
-                      <tr key={rec.id}>
-                        <td>{renderPatientCell(rec)}</td>
-                        <td>{rec.monthLabel}</td>
-                        <td>{rec.room || '-'}</td>
-                        <td>{rec.shift || '-'}</td>
-                        <td>{formatBrDate(rec.admissionDate)}</td>
-                        <td>{formatBrDate(rec.dischargeDate)}</td>
-                        <td style={{ fontWeight: '700' }}>{rec.daysCount ?? '-'}</td>
-                        <td style={styles.wrapCol}>{rec.reason || '-'}</td>
-                        <td>{rec.hospital || '-'}</td>
-                        <td>{rec.transport || '-'}</td>
-                        <td>{rec.dialysisRelated || '-'}</td>
-                        <td>
-                          <span style={{
-                            padding: '0.12rem 0.45rem',
-                            borderRadius: '4px',
-                            fontSize: '0.72rem',
-                            fontWeight: '700',
-                            backgroundColor: String(rec.outcome).includes('ÓBITO') ? '#e2e8f0' : (rec.outcome === 'INTERNADO' ? '#fef3c7' : '#dcfce7'),
-                            color: String(rec.outcome).includes('ÓBITO') ? '#334155' : (rec.outcome === 'INTERNADO' ? '#b45309' : '#166534')
-                          }}>
-                            {rec.outcome || '-'}
-                          </span>
-                        </td>
-                        <td>{renderActionsCell(rec)}</td>
-                      </tr>
-                    );
-                  }
-                  return (
-                    <tr key={rec.id}>
-                      <td>{renderPatientCell(rec)}</td>
-                      <td>{rec.monthLabel}</td>
-                      <td>{rec.room || '-'}</td>
-                      <td>{formatBrDate(rec.deathDate)}</td>
-                      <td>{rec.prevalentOrIncident || '-'}</td>
-                      <td>{rec.classification || '-'}</td>
-                      <td>{rec.location || '-'}</td>
-                      <td style={styles.wrapCol}>{rec.cause || '-'}</td>
-                      <td>{rec.dialysisRelated || '-'}</td>
-                      <td style={styles.wrapCol}>{rec.doctorCrm || '-'}</td>
-                      <td>{renderActionsCell(rec)}</td>
+          {viewMode === 'cards' ? (
+            renderCardsView()
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={styles.table}>
+                <thead>
+                  {activeTab === 'acesso' && (
+                    <tr>
+                      {renderSortableHeader('Paciente', 'patientName')}
+                      {renderSortableHeader('Tipo', 'accessCategory')}
+                      {renderSortableHeader('Mês', 'competence')}
+                      {renderSortableHeader('Salão', 'room')}
+                      {renderSortableHeader('Turno', 'shift')}
+                      {renderSortableHeader('Médico', 'doctor')}
+                      {renderSortableHeader('Implante', 'implantDate')}
+                      {renderSortableHeader('Motivo', 'reason')}
+                      {renderSortableHeader('Histórico', 'history')}
+                      {renderSortableHeader('Status', 'status')}
+                      <th style={{ padding: isCompact ? '0.45rem 0.5rem' : '0.75rem 0.85rem', textAlign: 'center', fontSize: isCompact ? '0.72rem' : '0.78rem' }}>Ações</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  )}
+                  {activeTab === 'infeccao' && (
+                    <tr>
+                      {renderSortableHeader('Paciente', 'patientName')}
+                      {renderSortableHeader('Mês', 'competence')}
+                      {renderSortableHeader('Data', 'eventDate')}
+                      {renderSortableHeader('Acesso', 'accessType')}
+                      {renderSortableHeader('Salão', 'room')}
+                      {renderSortableHeader('Motivo', 'reason')}
+                      {renderSortableHeader('Médico', 'doctor')}
+                      {renderSortableHeader('Antibiótico', 'antibiotic')}
+                      {renderSortableHeader('Vancomicina', 'vancomycin')}
+                      {renderSortableHeader('Hemocultura', 'cultureResult')}
+                      {renderSortableHeader('Observações', 'observations')}
+                      <th style={{ padding: isCompact ? '0.45rem 0.5rem' : '0.75rem 0.85rem', textAlign: 'center', fontSize: isCompact ? '0.72rem' : '0.78rem' }}>Ações</th>
+                    </tr>
+                  )}
+                  {activeTab === 'precaucao' && (
+                    <tr>
+                      {renderSortableHeader('Paciente', 'patientName')}
+                      {renderSortableHeader('Mês', 'competence')}
+                      {renderSortableHeader('Salão', 'room')}
+                      {renderSortableHeader('Turno', 'shift')}
+                      {renderSortableHeader('Isolamento', 'isolation')}
+                      {renderSortableHeader('Coleta', 'collectionDate')}
+                      {renderSortableHeader('Cultura', 'cultureOrReason')}
+                      {renderSortableHeader('Nasal', 'nasalSwab', true)}
+                      {renderSortableHeader('Perianal', 'perianalSwab', true)}
+                      {renderSortableHeader('Status', 'status')}
+                      {renderSortableHeader('Conduta', 'latestConduct')}
+                      <th style={{ padding: isCompact ? '0.45rem 0.5rem' : '0.75rem 0.85rem', textAlign: 'center', fontSize: isCompact ? '0.72rem' : '0.78rem' }}>Ações</th>
+                    </tr>
+                  )}
+                  {activeTab === 'hospitalizacao' && (
+                    <tr>
+                      {renderSortableHeader('Paciente', 'patientName')}
+                      {renderSortableHeader('Mês', 'competence')}
+                      {renderSortableHeader('Salão', 'room')}
+                      {renderSortableHeader('Turno', 'shift')}
+                      {renderSortableHeader('Internação', 'admissionDate')}
+                      {renderSortableHeader('Alta', 'dischargeDate')}
+                      {renderSortableHeader('Dias', 'daysCount')}
+                      {renderSortableHeader('Motivo', 'reason')}
+                      {renderSortableHeader('Local', 'hospital')}
+                      {renderSortableHeader('Condução', 'transport')}
+                      {renderSortableHeader('Diálise', 'dialysisRelated')}
+                      {renderSortableHeader('Desfecho', 'outcome')}
+                      <th style={{ padding: isCompact ? '0.45rem 0.5rem' : '0.75rem 0.85rem', textAlign: 'center', fontSize: isCompact ? '0.72rem' : '0.78rem' }}>Ações</th>
+                    </tr>
+                  )}
+                  {activeTab === 'obito' && (
+                    <tr>
+                      {renderSortableHeader('Paciente', 'patientName')}
+                      {renderSortableHeader('Mês', 'competence')}
+                      {renderSortableHeader('Salão', 'room')}
+                      {renderSortableHeader('Turno', 'shift')}
+                      {renderSortableHeader('Nascimento', 'birthDate')}
+                      {renderSortableHeader('Óbito', 'deathDate')}
+                      {renderSortableHeader('Modalidade', 'prevalentOrIncident')}
+                      {renderSortableHeader('Classificação', 'classification')}
+                      {renderSortableHeader('Local', 'location')}
+                      {renderSortableHeader('Causa', 'cause')}
+                      {renderSortableHeader('Diálise', 'dialysisRelated')}
+                      {renderSortableHeader('CRM', 'doctorCrm')}
+                      <th style={{ padding: isCompact ? '0.45rem 0.5rem' : '0.75rem 0.85rem', textAlign: 'center', fontSize: isCompact ? '0.72rem' : '0.78rem' }}>Ações</th>
+                    </tr>
+                  )}
+                </thead>
+                <tbody>
+                  {paginatedRecords.length === 0 ? (
+                    <tr>
+                      <td colSpan={14} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                        Nenhum registro encontrado para os filtros atuais.
+                      </td>
+                    </tr>
+                  ) : paginatedRecords.map(rec => {
+                    const textStyle = isCompact
+                      ? { ...cellPadStyle, ...styles.compactClampCol }
+                      : { ...cellPadStyle, ...styles.wrapCol };
+
+                    if (activeTab === 'acesso') {
+                      return (
+                        <tr key={rec.id}>
+                          <td style={cellPadStyle}>{renderPatientCell(rec)}</td>
+                          <td style={cellPadStyle}>
+                            <span style={{
+                              padding: '0.12rem 0.4rem',
+                              borderRadius: '4px',
+                              fontSize: '0.7rem',
+                              fontWeight: '700',
+                              backgroundColor: rec.accessCategory === 'CDL' ? '#e0f2fe' : '#f3e8ff',
+                              color: rec.accessCategory === 'CDL' ? '#0369a1' : '#7e22ce'
+                            }}>
+                              {rec.accessCategory}
+                            </span>
+                          </td>
+                          <td style={cellPadStyle}>{rec.monthLabel}</td>
+                          <td style={cellPadStyle}>{rec.room || '-'}</td>
+                          <td style={cellPadStyle}>{rec.shift || '-'}</td>
+                          <td style={cellPadStyle}>{rec.doctor || '-'}</td>
+                          <td style={cellPadStyle}>{formatBrDate(rec.implantDate)}</td>
+                          <td style={textStyle} title={rec.reason || ''}>{rec.reason || '-'}</td>
+                          <td style={textStyle} title={rec.history || ''}>{rec.history || '-'}</td>
+                          <td style={textStyle} title={rec.status || ''}>{rec.status || '-'}</td>
+                          <td style={cellPadStyle}>{renderActionsCell(rec)}</td>
+                        </tr>
+                      );
+                    }
+                    if (activeTab === 'infeccao') {
+                      return (
+                        <tr key={rec.id}>
+                          <td style={cellPadStyle}>{renderPatientCell(rec)}</td>
+                          <td style={cellPadStyle}>{rec.monthLabel}</td>
+                          <td style={cellPadStyle}>{formatBrDate(rec.eventDate)}</td>
+                          <td style={cellPadStyle}>{rec.accessType || '-'}</td>
+                          <td style={cellPadStyle}>{rec.room || '-'}</td>
+                          <td style={textStyle} title={rec.reason || ''}>{rec.reason || '-'}</td>
+                          <td style={cellPadStyle}>{rec.doctor || '-'}</td>
+                          <td style={textStyle} title={rec.antibiotic || ''}>{rec.antibiotic || '-'}</td>
+                          <td style={cellPadStyle}>
+                            <span style={{
+                              padding: '0.1rem 0.4rem',
+                              borderRadius: '4px',
+                              fontSize: '0.7rem',
+                              fontWeight: '700',
+                              backgroundColor: String(rec.vancomycin).toUpperCase() === 'SIM' ? '#fee2e2' : '#f1f5f9',
+                              color: String(rec.vancomycin).toUpperCase() === 'SIM' ? '#b91c1c' : '#475569'
+                            }}>
+                              {rec.vancomycin || '-'}
+                            </span>
+                          </td>
+                          <td style={textStyle} title={rec.cultureResult || ''}>{rec.cultureResult || rec.bloodCultureCollected || '-'}</td>
+                          <td style={textStyle} title={rec.observations || ''}>{rec.observations || '-'}</td>
+                          <td style={cellPadStyle}>{renderActionsCell(rec)}</td>
+                        </tr>
+                      );
+                    }
+                    if (activeTab === 'precaucao') {
+                      return (
+                        <tr key={rec.id}>
+                          <td style={cellPadStyle}>{renderPatientCell(rec)}</td>
+                          <td style={cellPadStyle}>{rec.monthLabel}</td>
+                          <td style={cellPadStyle}>{rec.room || '-'}</td>
+                          <td style={cellPadStyle}>{rec.shift || '-'}</td>
+                          <td style={cellPadStyle}>
+                            <span style={{
+                              padding: '0.1rem 0.4rem',
+                              borderRadius: '4px',
+                              fontSize: '0.7rem',
+                              fontWeight: '700',
+                              backgroundColor: String(rec.isolation).toUpperCase() === 'SIM' ? '#fef3c7' : '#dcfce7',
+                              color: String(rec.isolation).toUpperCase() === 'SIM' ? '#b45309' : '#166534'
+                            }}>
+                              {rec.isolation || '-'}
+                            </span>
+                          </td>
+                          <td style={cellPadStyle}>{formatBrDate(rec.collectionDate)}</td>
+                          <td style={textStyle} title={rec.cultureOrReason || ''}>{rec.cultureOrReason || '-'}</td>
+                          <td style={{ ...cellPadStyle, textAlign: 'center' }}>{rec.nasalSwab || '-'}</td>
+                          <td style={{ ...cellPadStyle, textAlign: 'center' }}>{rec.perianalSwab || '-'}</td>
+                          <td style={textStyle} title={rec.status || ''}>{rec.status || '-'}</td>
+                          <td style={textStyle} title={rec.latestConduct || rec.latestResult || ''}>{rec.latestConduct || rec.latestResult || '-'}</td>
+                          <td style={cellPadStyle}>{renderActionsCell(rec)}</td>
+                        </tr>
+                      );
+                    }
+                    if (activeTab === 'hospitalizacao') {
+                      return (
+                        <tr key={rec.id}>
+                          <td style={cellPadStyle}>{renderPatientCell(rec)}</td>
+                          <td style={cellPadStyle}>{rec.monthLabel}</td>
+                          <td style={cellPadStyle}>{rec.room || '-'}</td>
+                          <td style={cellPadStyle}>{rec.shift || '-'}</td>
+                          <td style={cellPadStyle}>{formatBrDate(rec.admissionDate)}</td>
+                          <td style={cellPadStyle}>{formatBrDate(rec.dischargeDate)}</td>
+                          <td style={{ ...cellPadStyle, fontWeight: '700' }}>{rec.daysCount ?? '-'}</td>
+                          <td style={textStyle} title={rec.reason || ''}>{rec.reason || '-'}</td>
+                          <td style={cellPadStyle}>{rec.hospital || '-'}</td>
+                          <td style={cellPadStyle}>{rec.transport || '-'}</td>
+                          <td style={cellPadStyle}>{rec.dialysisRelated || '-'}</td>
+                          <td style={cellPadStyle}>
+                            <span style={{
+                              padding: '0.1rem 0.4rem',
+                              borderRadius: '4px',
+                              fontSize: '0.7rem',
+                              fontWeight: '700',
+                              backgroundColor: String(rec.outcome).includes('ÓBITO') ? '#e2e8f0' : (rec.outcome === 'INTERNADO' ? '#fef3c7' : '#dcfce7'),
+                              color: String(rec.outcome).includes('ÓBITO') ? '#334155' : (rec.outcome === 'INTERNADO' ? '#b45309' : '#166534')
+                            }}>
+                              {rec.outcome || '-'}
+                            </span>
+                          </td>
+                          <td style={cellPadStyle}>{renderActionsCell(rec)}</td>
+                        </tr>
+                      );
+                    }
+                    return (
+                      <tr key={rec.id}>
+                        <td style={cellPadStyle}>{renderPatientCell(rec)}</td>
+                        <td style={cellPadStyle}>{rec.monthLabel}</td>
+                        <td style={cellPadStyle}>{rec.room || '-'}</td>
+                        <td style={cellPadStyle}>{rec.shift || '-'}</td>
+                        <td style={cellPadStyle}>{formatBrDate(rec.birthDate)}</td>
+                        <td style={cellPadStyle}>{formatBrDate(rec.deathDate)}</td>
+                        <td style={cellPadStyle}>{rec.prevalentOrIncident || '-'}</td>
+                        <td style={cellPadStyle}>{rec.classification || '-'}</td>
+                        <td style={cellPadStyle}>{rec.location || '-'}</td>
+                        <td style={textStyle} title={rec.cause || ''}>{rec.cause || '-'}</td>
+                        <td style={cellPadStyle}>{rec.dialysisRelated || '-'}</td>
+                        <td style={textStyle} title={rec.doctorCrm || ''}>{rec.doctorCrm || '-'}</td>
+                        <td style={cellPadStyle}>{renderActionsCell(rec)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
 
           <div style={styles.paginationBar}>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
@@ -931,6 +1159,19 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
         />
       )}
 
+      {detailRecord && (
+        <CommissionDetailModal
+          record={detailRecord}
+          onClose={() => setDetailRecord(null)}
+          onOpenPatient={() => setInspectPatient({ name: detailRecord.patientName, patientObj: findLinkedPatient(detailRecord) })}
+          onEdit={(rec) => {
+            setEditingRecord(rec);
+            setShowRecordModal(true);
+          }}
+          onDelete={(rec) => setConfirmDeleteRecord(rec)}
+        />
+      )}
+
       {showRecordModal && (
         <CommissionRecordModal
           domain={activeTab}
@@ -943,6 +1184,34 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
             setEditingRecord(null);
           }}
         />
+      )}
+
+      {confirmDeleteRecord && (
+        <div style={styles.confirmOverlay}>
+          <div style={styles.confirmBox}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#dc2626', marginBottom: '0.5rem' }}>
+              <AlertTriangle size={20} />
+              <h4 style={{ margin: 0, fontSize: '1rem' }}>Excluir</h4>
+            </div>
+            <p style={{ margin: '0 0 1rem 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+              Confirma a exclusão do registro de <strong>{confirmDeleteRecord.patientName}</strong> ({confirmDeleteRecord.monthLabel || confirmDeleteRecord.competence})?
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" disabled={deleting} onClick={() => setConfirmDeleteRecord(null)} className="btn btn-secondary">
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="btn btn-primary"
+                style={{ backgroundColor: '#dc2626' }}
+              >
+                {deleting ? 'Excluindo...' : 'Excluir'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <CommissionReportsModal
@@ -1006,70 +1275,6 @@ const styles = {
     borderRadius: '50%',
     animation: 'spin 1s linear infinite'
   },
-  kpiGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
-    gap: '0.9rem'
-  },
-  kpiCard: {
-    backgroundColor: 'var(--card-bg, #fff)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '12px',
-    padding: '1rem 1.15rem',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.25rem',
-    cursor: 'pointer'
-  },
-  kpiLabel: {
-    fontSize: '0.75rem',
-    fontWeight: '700',
-    color: 'var(--text-muted)',
-    textTransform: 'uppercase'
-  },
-  kpiValue: {
-    fontSize: '1.65rem',
-    fontWeight: '800',
-    lineHeight: 1.15
-  },
-  kpiSub: {
-    fontSize: '0.74rem',
-    color: 'var(--text-secondary)'
-  },
-  chartsGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
-    gap: '1rem'
-  },
-  chartCard: {
-    backgroundColor: 'var(--card-bg, #fff)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '12px',
-    padding: '1.1rem 1.25rem'
-  },
-  chartTitle: {
-    margin: '0 0 0.85rem 0',
-    fontSize: '0.95rem',
-    color: 'var(--text-primary)'
-  },
-  linkMoreBtn: {
-    background: 'none',
-    border: 'none',
-    color: '#e11d48',
-    fontWeight: '700',
-    fontSize: '0.8rem',
-    cursor: 'pointer'
-  },
-  recurrentCard: {
-    border: '1px solid var(--border-color)',
-    borderRadius: '10px',
-    padding: '0.65rem 0.85rem',
-    backgroundColor: '#fafafa',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    cursor: 'pointer'
-  },
   tableCard: {
     backgroundColor: 'var(--card-bg, #fff)',
     border: '1px solid var(--border-color)',
@@ -1102,15 +1307,53 @@ const styles = {
     fontSize: '0.82rem',
     backgroundColor: '#fff'
   },
+  sortDirBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '0 0.55rem',
+    borderRadius: '7px',
+    border: '1px solid var(--border-color)',
+    backgroundColor: '#fff',
+    cursor: 'pointer'
+  },
+  viewToggleGroup: {
+    display: 'inline-flex',
+    borderRadius: '7px',
+    border: '1px solid var(--border-color)',
+    overflow: 'hidden',
+    backgroundColor: '#fff'
+  },
+  viewToggleBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.3rem',
+    padding: '0.38rem 0.6rem',
+    border: 'none',
+    backgroundColor: 'transparent',
+    color: 'var(--text-secondary)',
+    fontSize: '0.76rem',
+    fontWeight: '700',
+    cursor: 'pointer'
+  },
+  viewToggleBtnActive: {
+    backgroundColor: '#ffe4e6',
+    color: '#be123c'
+  },
   table: {
     width: '100%',
-    borderCollapse: 'collapse',
-    fontSize: '0.8rem'
+    borderCollapse: 'collapse'
   },
   wrapCol: {
     maxWidth: '240px',
     whiteSpace: 'pre-line',
     wordBreak: 'break-word'
+  },
+  compactClampCol: {
+    maxWidth: '170px',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
   },
   patientLinkBtn: {
     background: 'none',
@@ -1126,11 +1369,56 @@ const styles = {
     background: '#f8fafc',
     border: '1px solid var(--border-color)',
     borderRadius: '6px',
-    padding: '0.28rem',
+    padding: '0.26rem',
     cursor: 'pointer',
     color: 'var(--text-secondary)',
     display: 'inline-flex',
     alignItems: 'center'
+  },
+  cardsGrid: {
+    padding: '1rem',
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))',
+    gap: '0.85rem'
+  },
+  recordCard: {
+    backgroundColor: '#fff',
+    border: '1px solid var(--border-color)',
+    borderRadius: '10px',
+    padding: '0.85rem 0.95rem',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.6rem',
+    boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+  },
+  recordCardHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: '0.5rem',
+    paddingBottom: '0.45rem',
+    borderBottom: '1px solid #f1f5f9'
+  },
+  recordCardBody: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.3rem',
+    fontSize: '0.78rem',
+    color: 'var(--text-primary)',
+    flex: 1
+  },
+  cardClamp: {
+    display: '-webkit-box',
+    WebkitLineClamp: 3,
+    WebkitBoxOrient: 'vertical',
+    overflow: 'hidden'
+  },
+  recordCardFooter: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: '0.45rem',
+    borderTop: '1px solid #f1f5f9'
   },
   paginationBar: {
     padding: '0.8rem 1.1rem',
@@ -1140,6 +1428,23 @@ const styles = {
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: '0.5rem'
+  },
+  confirmOverlay: {
+    position: 'fixed',
+    inset: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1150,
+    padding: '1rem'
+  },
+  confirmBox: {
+    backgroundColor: '#fff',
+    borderRadius: '12px',
+    padding: '1.25rem',
+    maxWidth: '420px',
+    width: '100%',
+    boxShadow: '0 20px 40px rgba(0,0,0,0.22)'
   }
 };
-

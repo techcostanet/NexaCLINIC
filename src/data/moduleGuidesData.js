@@ -3757,16 +3757,16 @@ export const MODULE_GUIDES = {
         desc: 'Importação integral dos 3.513 registros das 6 planilhas oficiais de 2026 (CDL, Permcath, Infecções, Precauções, Hospitalização e Óbitos), vinculando automaticamente aos pacientes cadastrados e criando automaticamente os pacientes ainda ausentes na base.'
       },
       {
-        title: 'Aba Acesso Unificada (CDL + Permcath)',
-        desc: 'Consolida o acompanhamento mensal de pacientes em uso de Cateter Duplo Lúmen (CDL) e Permcath com filtros por tipo, competência, histórico de acessos, motivo de implante e pendências de FAV.'
+        title: 'Painel Analítico com Tendências & Insights Clínicos',
+        desc: 'Seletor de competência anual ou mensal, KPIs com deltas comparativos mês a mês, diagnósticos automáticos (pendências de FAV, foco infeccioso por acesso, pressão hospitalar e internados sem alta), ranking de microrganismos isolados, funil de acesso vascular e gráficos interativos.'
       },
       {
-        title: 'Infecções, Hemoculturas & Antibióticos',
-        desc: 'Controle completo dos episódios infecciosos mensais, microrganismos isolados, uso de Vancomicina, sensibilidade/resistência em hemoculturas e radar automático de pacientes com infecções recorrentes.'
+        title: 'Colunas Auto-Organizáveis & 3 Modos de Visualização',
+        desc: 'Todas as colunas de todas as abas (Acesso, Infecções, Precauções, Internações e Óbitos) permitem ordenação crescente/decrescente com 1 clique no cabeçalho ou no seletor Ordenar, além de 3 modos de exibição salvos por preferência: Compacto, Normal e Cards.'
       },
       {
-        title: 'Precauções, Internações & Óbitos',
-        desc: 'Acompanhamento de swabs nasal/perianal e recoletas (Precauções), controle de dias de internação, hospital e desfecho (Internações), além do registro estruturado de óbitos com modalidade, causa e CRM.'
+        title: 'CRUD Completo em Todas as Comissões',
+        desc: 'Criação (+ Novo), leitura detalhada de todos os campos e recoletas (Visualizar), edição completa (Editar) e exclusão com confirmação (Excluir) em qualquer registro de todas as abas.'
       },
       {
         title: 'Prontuário 360° do Paciente & Integração com .RECEPTION e .CLINIC',
@@ -3775,27 +3775,24 @@ export const MODULE_GUIDES = {
     ],
     tutorial: [
       {
-        title: 'Como Consultar e Filtrar uma Comissão',
+        title: 'Como Ordenar Colunas e Alternar Visualizações (Compacto / Normal / Cards)',
         steps: [
-          'Acesse o portal "Comissões de Enfermagem (.COMMISSIONS)".',
-          'No painel inicial ("Painel"), visualize os indicadores gerais, gráficos mensais e os pacientes com maior recorrência de infecções.',
-          'Clique na aba desejada ("Acesso", "Infecções", "Precauções", "Internações" ou "Óbitos").',
-          'Use o filtro de "Mês", seletores específicos (ex.: Tipo CDL/Permcath na aba Acesso) ou a barra de pesquisa para localizar qualquer registro.'
+          'Em qualquer aba de dados ("Acesso", "Infecções", "Precauções", "Internações" ou "Óbitos"), clique diretamente no título de qualquer coluna para alternar entre ordem crescente e decrescente.',
+          'Use o seletor "Visualização" na barra de filtros para alternar entre Compacto (alta densidade), Normal (tabela expandida) e Cards (cartões em grade com ordenação pelo seletor Ordenar).'
         ]
       },
       {
-        title: 'Como Visualizar o Histórico Completo de um Paciente',
+        title: 'Como Criar, Visualizar, Editar ou Excluir Registros',
         steps: [
-          'Em qualquer tabela ou no card de recorrência do Painel, clique diretamente sobre o nome do paciente.',
-          'A janela consolidada exibirá os dados cadastrais do paciente e abas com todos os registros dele em Acesso, Infecções, Precauções, Internações e Óbitos.'
+          'Clique em "+ Novo" no cabeçalho para lançar um novo registro vinculado ao cadastro de pacientes.',
+          'Em qualquer linha ou card, clique no ícone de Olho para ver todos os campos e recoletas do registro, no ícone de Lápis para editar qualquer dado, ou na Lixeira para excluir com confirmação.'
         ]
       },
       {
-        title: 'Como Cadastrar um Novo Registro Vinculado ao Paciente',
+        title: 'Como Analisar Tendências no Painel',
         steps: [
-          'Clique em "+ Novo" no canto superior direito do módulo.',
-          'Escolha a comissão e o mês, digite o nome do paciente e selecione o vínculo sugerido (ou informe um novo nome para criação automática no cadastro de pacientes).',
-          'Preencha os campos clínicos da comissão e clique em "Salvar".'
+          'Na aba "Painel", utilize a barra de "Competência" para comparar o ano inteiro (2026) ou um mês específico.',
+          'Consulte os cartões de Diagnósticos (Pendências FAV, Foco Infeccioso, Pressão Hospitalar e Internados Ativos) ou clique em um paciente nas listas de Recorrência e Internados para abrir seu prontuário.'
         ]
       }
     ],

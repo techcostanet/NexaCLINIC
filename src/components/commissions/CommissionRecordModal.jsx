@@ -14,7 +14,8 @@ const MONTHS = [
   { competence: '2026-09', label: 'Setembro' },
   { competence: '2026-10', label: 'Outubro' },
   { competence: '2026-11', label: 'Novembro' },
-  { competence: '2026-12', label: 'Dezembro' }
+  { competence: '2026-12', label: 'Dezembro' },
+  { competence: '2026-00', label: 'Consolidado' }
 ];
 
 /**
@@ -52,6 +53,7 @@ export default function CommissionRecordModal({
   const [status, setStatus] = useState(initialRecord?.status || '');
 
   // Campos de Infecção
+  const [infSubType, setInfSubType] = useState(initialRecord?.subType || 'mensal');
   const [eventDate, setEventDate] = useState(initialRecord?.eventDate || '');
   const [accessType, setAccessType] = useState(initialRecord?.accessType || 'PERMCATH');
   const [bloodCultureCollected, setBloodCultureCollected] = useState(initialRecord?.bloodCultureCollected || 'SIM');
@@ -61,15 +63,20 @@ export default function CommissionRecordModal({
   const [causeAnalysis, setCauseAnalysis] = useState(initialRecord?.causeAnalysis || '');
   const [cultureResult, setCultureResult] = useState(initialRecord?.cultureResult || initialRecord?.latestResult || '');
   const [observations, setObservations] = useState(initialRecord?.observations || initialRecord?.latestConduct || '');
+  const [antibioticCompliance, setAntibioticCompliance] = useState(initialRecord?.antibioticCompliance || '');
+  const [hospitalizationOrDeath, setHospitalizationOrDeath] = useState(initialRecord?.hospitalizationOrDeath || '');
 
   // Campos de Precaução
   const [isolation, setIsolation] = useState(initialRecord?.isolation || 'SIM');
   const [collectionDate, setCollectionDate] = useState(initialRecord?.collectionDate || '');
+  const [collectedFlag, setCollectedFlag] = useState(initialRecord?.collectedFlag || '');
   const [nasalSwab, setNasalSwab] = useState(initialRecord?.nasalSwab || '');
   const [perianalSwab, setPerianalSwab] = useState(initialRecord?.perianalSwab || '');
+  const [recollections, setRecollections] = useState(Array.isArray(initialRecord?.recollections) ? initialRecord.recollections : []);
 
   // Campos de Hospitalização
   const [dischargeDate, setDischargeDate] = useState(initialRecord?.dischargeDate || '');
+  const [daysCount, setDaysCount] = useState(initialRecord?.daysCount ?? '');
   const [hospital, setHospital] = useState(initialRecord?.hospital || 'HPRB');
   const [transport, setTransport] = useState(initialRecord?.transport || 'MEIOS PROPRIOS');
   const [dialysisRelated, setDialysisRelated] = useState(initialRecord?.dialysisRelated || 'SIM');
@@ -145,7 +152,7 @@ export default function CommissionRecordModal({
         });
       } else if (selectedDomain === 'infeccao') {
         Object.assign(base, {
-          subType: 'mensal',
+          subType: infSubType || 'mensal',
           eventDate,
           accessType,
           doctor,
@@ -156,24 +163,28 @@ export default function CommissionRecordModal({
           antibioticPeriod,
           causeAnalysis,
           cultureResult,
+          antibioticCompliance,
+          hospitalizationOrDeath,
           observations
         });
       } else if (selectedDomain === 'precaucao') {
         Object.assign(base, {
           isolation,
           collectionDate,
+          collectedFlag,
           cultureOrReason: reason,
           nasalSwab,
           perianalSwab,
           status,
           latestResult: cultureResult,
-          latestConduct: observations
+          latestConduct: observations,
+          recollections: recollections.filter(rc => rc.label || rc.value)
         });
       } else if (selectedDomain === 'hospitalizacao') {
-        let daysCount = null;
-        if (admissionDate && dischargeDate) {
+        let computedDays = daysCount !== '' && daysCount !== null ? Number(daysCount) : null;
+        if ((computedDays === null || isNaN(computedDays)) && admissionDate && dischargeDate) {
           const diff = Math.round((new Date(dischargeDate) - new Date(admissionDate)) / 86400000);
-          if (!isNaN(diff) && diff >= 0) daysCount = diff;
+          if (!isNaN(diff) && diff >= 0) computedDays = diff;
         }
         Object.assign(base, {
           admissionDate,
@@ -182,7 +193,7 @@ export default function CommissionRecordModal({
           hospital,
           transport,
           dialysisRelated,
-          daysCount,
+          daysCount: computedDays,
           outcome
         });
       } else if (selectedDomain === 'obito') {
@@ -334,8 +345,16 @@ export default function CommissionRecordModal({
             {selectedDomain === 'infeccao' && (
               <>
                 <div style={styles.field}>
+                  <label style={styles.label}>Visão</label>
+                  <select value={infSubType} onChange={e => setInfSubType(e.target.value)} style={styles.input}>
+                    <option value="mensal">Mensal</option>
+                    <option value="microrganismo">Microrganismos</option>
+                    <option value="recorrente">Recorrentes</option>
+                  </select>
+                </div>
+                <div style={styles.field}>
                   <label style={styles.label}>Data</label>
-                  <input type="date" value={eventDate} onChange={e => setEventDate(e.target.value)} style={styles.input} />
+                  <input type={/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || !eventDate ? 'date' : 'text'} value={eventDate} onChange={e => setEventDate(e.target.value)} style={styles.input} />
                 </div>
                 <div style={styles.field}>
                   <label style={styles.label}>Acesso</label>
@@ -362,6 +381,14 @@ export default function CommissionRecordModal({
                 <div style={styles.field}>
                   <label style={styles.label}>Período</label>
                   <input type="text" value={antibioticPeriod} onChange={e => setAntibioticPeriod(e.target.value)} placeholder="14 DIAS" style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Conformidade</label>
+                  <input type="text" value={antibioticCompliance} onChange={e => setAntibioticCompliance(e.target.value)} placeholder="OK" style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Desfecho</label>
+                  <input type="text" value={hospitalizationOrDeath} onChange={e => setHospitalizationOrDeath(e.target.value)} placeholder="Internação ou Óbito" style={styles.input} />
                 </div>
                 <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
                   <label style={styles.label}>Motivo</label>
@@ -397,7 +424,11 @@ export default function CommissionRecordModal({
                 </div>
                 <div style={styles.field}>
                   <label style={styles.label}>Coleta</label>
-                  <input type="date" value={collectionDate} onChange={e => setCollectionDate(e.target.value)} style={styles.input} />
+                  <input type={/^\d{4}-\d{2}-\d{2}$/.test(collectionDate) || !collectionDate ? 'date' : 'text'} value={collectionDate} onChange={e => setCollectionDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Coletado</label>
+                  <input type="text" value={collectedFlag} onChange={e => setCollectedFlag(e.target.value)} placeholder="SIM" style={styles.input} />
                 </div>
                 <div style={styles.field}>
                   <label style={styles.label}>Nasal</label>
@@ -423,6 +454,43 @@ export default function CommissionRecordModal({
                   <label style={styles.label}>Conduta</label>
                   <input type="text" value={observations} onChange={e => setObservations(e.target.value)} style={styles.input} />
                 </div>
+                <div style={{ ...styles.field, gridColumn: '1 / -1' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label style={styles.label}>Recoletas</label>
+                    <button
+                      type="button"
+                      onClick={() => setRecollections(prev => [...prev, { label: 'DATA DA COLETA', value: '' }])}
+                      style={{ background: 'none', border: '1px solid #cbd5e1', borderRadius: '5px', padding: '0.15rem 0.5rem', fontSize: '0.72rem', fontWeight: '700', cursor: 'pointer' }}
+                    >
+                      + Recoleta
+                    </button>
+                  </div>
+                  {recollections.map((rc, idx) => (
+                    <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 2fr auto', gap: '0.4rem', marginTop: '0.35rem' }}>
+                      <input
+                        type="text"
+                        value={rc.label}
+                        onChange={e => setRecollections(prev => prev.map((it, i) => i === idx ? { ...it, label: e.target.value } : it))}
+                        placeholder="Campo"
+                        style={styles.input}
+                      />
+                      <input
+                        type="text"
+                        value={rc.value}
+                        onChange={e => setRecollections(prev => prev.map((it, i) => i === idx ? { ...it, value: e.target.value } : it))}
+                        placeholder="Valor"
+                        style={styles.input}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setRecollections(prev => prev.filter((_, i) => i !== idx))}
+                        style={{ border: '1px solid #fecaca', backgroundColor: '#fef2f2', color: '#dc2626', borderRadius: '6px', padding: '0 0.5rem', cursor: 'pointer' }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </>
             )}
 
@@ -435,6 +503,10 @@ export default function CommissionRecordModal({
                 <div style={styles.field}>
                   <label style={styles.label}>Alta</label>
                   <input type="date" value={dischargeDate} onChange={e => setDischargeDate(e.target.value)} style={styles.input} />
+                </div>
+                <div style={styles.field}>
+                  <label style={styles.label}>Dias</label>
+                  <input type="number" min="0" value={daysCount} onChange={e => setDaysCount(e.target.value)} placeholder="Auto" style={styles.input} />
                 </div>
                 <div style={styles.field}>
                   <label style={styles.label}>Local</label>

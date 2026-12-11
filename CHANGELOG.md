@@ -1,3 +1,13 @@
+## [v5.0.105] - 11 de Dezembro, 2026
+### Nex-Ai CLINIC (.COMMISSIONS) — Ordenação em Todas as Colunas, 3 Modos de Visualização, Painel Analítico & CRUD Completo
+- **Colunas Auto-Organizáveis & 3 Modos de Visualização (`CommissionsPanel.jsx`):**
+  - Todas as colunas de todas as 5 abas (`Acesso`, `Infecções`, `Precauções`, `Internações` e `Óbitos`) passaram a ordenar com 1 clique (`↑`/`↓`), tratando datas, números, salões e acentuação PT-BR com campos vazios ao final.
+  - Adicionado seletor persistente de 3 visualizações idêntico ao padrão do sistema: **`Compacto`**, **`Normal`** e **`Cards`**, acompanhado de seletor **`Ordenar`** sincronizado.
+- **Painel Analítico Avançado (`CommissionsDashboardTab.jsx`):**
+  - Seletor de competência (Anual vs mês específico), KPIs com variações percentuais mês a mês, 4 cartões automáticos de diagnósticos clínicos (Pendências de FAV, Foco Infeccioso por acesso e agente, Pressão Hospitalar/HPRB e Internados sem Alta), gráfico combinado mensal, área de evolução `CDL vs Permcath`, rosca/barras de infecções por acesso e salão, ranking dos principais microrganismos isolados e funil de status FAV.
+- **CRUD Completo (`CommissionDetailModal.jsx`, `CommissionRecordModal.jsx`, `CommissionsPanel.jsx`):**
+  - Inspeção detalhada de todos os campos de cada registro individual (incluindo recoletas de precaução e origem), edição integral incluindo visão de infecção, conformidade, recoletas dinâmicas e dias de internação, além de confirmação dedicada para exclusão.
+
 ## [v5.0.104] - 11 de Dezembro, 2026
 ### Nex-Ai CLINIC (.RECEPTION & .CLINIC & .COMMISSIONS) — Comissões Integradas à Ficha do Paciente
 - **Resumo Unificado de Comissões (`PatientCommissionsSummary.jsx`, `commissionsService.js`):**

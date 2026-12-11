@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.105',
+      date: '11/12/2026',
+      title: 'Nex-Ai CLINIC (.COMMISSIONS) — Ordenação Universal, 3 Visualizações, Painel Inteligente & CRUD Completo',
+      description: 'Evolução completa do módulo .COMMISSIONS: todas as colunas ordenáveis em todas as abas, 3 modos de visualização (Compacto, Normal e Cards), novo Painel com tendências mês a mês, funil FAV, microrganismos, pressão hospitalar e CRUD completo com inspeção individual de registros.',
+      changes: [
+        { type: 'Colunas Ordenáveis', text: 'Ordenação crescente/decrescente em todas as colunas de Acesso, Infecções, Precauções, Internações e Óbitos.' },
+        { type: '3 Visualizações', text: 'Modos Compacto, Normal e Cards em todas as abas com seletor de ordenação sincronizado.' },
+        { type: 'Painel & CRUD', text: 'Insights automáticos (FAV, microrganismos, HPRB/internados), deltas mensais, modal de detalhes completo e edição/exclusão de todos os campos.' }
+      ]
+    },
+    {
       version: 'v5.0.104',
       date: '11/12/2026',
       title: 'Nex-Ai CLINIC (.RECEPTION & .CLINIC) — Comissões de Enfermagem na Ficha do Paciente',
