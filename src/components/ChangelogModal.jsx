@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.108',
+      date: '11/12/2026',
+      title: 'Nex-Ai CLINIC (.COMMISSIONS & Sistema) — Base Central de Pacientes, Precaução > 7 Dias & Cascata Global de Óbito',
+      description: 'Correção definitiva da busca e vinculação de pacientes à base central em todos os módulos, remoção dos rótulos "Vinculado", criação automática de restrição de contato em internações > 7 dias com alta e propagação global de óbito removendo o paciente de todas as rotinas ativas.',
+      changes: [
+        { type: 'Base Central & Busca', text: 'Corrigida a leitura da lista central de pacientes (sem restrição indevida aos registros de óbito) com motor de busca completo por nome, CPF, prontuário e salão, e removidos os badges "Vinculado" de .COMMISSIONS.' },
+        { type: 'Restrição de Contato (> 7d)', text: 'Internações com alta informada e duração acima de 7 dias passam a gerar automaticamente registro em Precauções.' },
+        { type: 'Cascata Global de Óbito', text: 'Lançar óbito em Comissões, Recepção, Pacientes ou Assist atualiza a base central, vincula às Comissões e remove o paciente de Escala HD, Reuso, Agenda, Check-ins, Cirurgias pendentes, Multi e listagens ativas.' }
+      ]
+    },
+    {
       version: 'v5.0.107',
       date: '11/12/2026',
       title: 'Nex-Ai CLINIC (.CONFIG & .COMMISSIONS) — Perfil "Comissão" & Usuária Marcela Rodrigues',

@@ -94,12 +94,42 @@ export default function CommissionRecordModal({
   const [saving, setSaving] = useState(false);
 
   const filteredPatients = useMemo(() => {
-    const q = normalizePatientKey(patientQuery);
-    if (!q) return (patients || []).slice(0, 12);
-    return (patients || [])
-      .filter(p => normalizePatientKey(p.name).includes(q))
-      .slice(0, 12);
-  }, [patientQuery, patients]);
+    const baseList = (patients || []).filter(p => {
+      if (!p || !p.name) return false;
+      // Nas abas operacionais (exceto Óbitos), oculta pacientes já falecidos da busca
+      if (selectedDomain !== 'obito' && p.treatmentStatus === 'Óbito') return false;
+      return true;
+    });
+
+    const ordered = selectedDomain === 'obito'
+      ? [...baseList].sort((a, b) => (a.treatmentStatus === 'Óbito' ? 1 : 0) - (b.treatmentStatus === 'Óbito' ? 1 : 0))
+      : baseList;
+
+    const rawTrim = (patientQuery || '').trim();
+    const normTerm = normalizePatientKey(rawTrim);
+    const digitsOnly = rawTrim.replace(/\D/g, '');
+    const lowerTerm = rawTrim.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+    if (!normTerm && !digitsOnly && !lowerTerm) {
+      return ordered.slice(0, 20);
+    }
+
+    return ordered
+      .filter(p => {
+        const pName = normalizePatientKey(p.name);
+        const pSocial = normalizePatientKey(p.socialName || '');
+        const pCpf = String(p.cpf || '').replace(/\D/g, '');
+        const pCns = String(p.cns || '').replace(/\D/g, '');
+        const pChart = String(p.chartNumber || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const pRoom = String(p.room || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        return (
+          (normTerm && (pName.includes(normTerm) || pSocial.includes(normTerm))) ||
+          (digitsOnly && (pCpf.includes(digitsOnly) || pCns.includes(digitsOnly))) ||
+          (lowerTerm && (pChart.includes(lowerTerm) || pRoom.includes(lowerTerm)))
+        );
+      })
+      .slice(0, 25);
+  }, [patientQuery, patients, selectedDomain]);
 
   const matchedExactPatient = useMemo(() => {
     const norm = normalizePatientKey(patientQuery);
@@ -250,25 +280,50 @@ export default function CommissionRecordModal({
 
             <div style={{ ...styles.field, gridColumn: '1 / -1', position: 'relative' }}>
               <label style={styles.label}>Paciente</label>
-              <input
-                type="text"
-                required
-                value={patientQuery}
-                onFocus={() => setShowDropdown(true)}
-                onChange={e => {
-                  setPatientQuery(e.target.value);
-                  setSelectedPatientId('');
-                  setShowDropdown(true);
-                }}
-                placeholder="Digite o nome do paciente..."
-                style={styles.input}
-              />
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  required
+                  value={patientQuery}
+                  onFocus={() => setShowDropdown(true)}
+                  onChange={e => {
+                    setPatientQuery(e.target.value);
+                    setSelectedPatientId('');
+                    setShowDropdown(true);
+                  }}
+                  placeholder="Buscar por nome, CPF, prontuário ou salão na base central..."
+                  style={{ ...styles.input, paddingRight: patientQuery ? '2rem' : '0.65rem' }}
+                />
+                {patientQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPatientQuery('');
+                      setSelectedPatientId('');
+                      setShowDropdown(true);
+                    }}
+                    title="Limpar seleção"
+                    style={{
+                      position: 'absolute',
+                      right: '8px',
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: '#94a3b8',
+                      display: 'flex',
+                      alignItems: 'center'
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
               {patientQuery.trim() && (
                 <div style={{ marginTop: '0.25rem', fontSize: '0.73rem', display: 'flex', alignItems: 'center', gap: '0.35rem', color: matchedExactPatient ? '#166534' : '#b45309' }}>
                   {matchedExactPatient ? (
-                    <><CheckCircle2 size={13} /> Vínculo existente: {matchedExactPatient.name}</>
+                    <><CheckCircle2 size={13} /> Cadastro central: {matchedExactPatient.name}{matchedExactPatient.cpf ? ` (${matchedExactPatient.cpf})` : ''}</>
                   ) : (
-                    <><UserPlus size={13} /> Paciente será criado automaticamente no cadastro ao salvar</>
+                    <><UserPlus size={13} /> Novo paciente será incluído no cadastro central ao salvar</>
                   )}
                 </div>
               )}
@@ -284,7 +339,13 @@ export default function CommissionRecordModal({
                     >
                       <span style={{ fontWeight: '600' }}>{p.name}</span>
                       <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                        {[p.room, p.shift, p.treatmentStatus].filter(Boolean).join(' • ')}
+                        {[
+                          p.cpf ? `CPF ${p.cpf}` : null,
+                          p.chartNumber ? `Pront. ${p.chartNumber}` : null,
+                          p.room,
+                          p.shift,
+                          p.treatmentStatus
+                        ].filter(Boolean).join(' • ')}
                       </span>
                     </button>
                   ))}

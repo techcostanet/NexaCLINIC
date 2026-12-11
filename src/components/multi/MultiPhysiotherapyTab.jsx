@@ -104,7 +104,7 @@ export default function MultiPhysiotherapyTab({ unitId = 'betim', currentUser = 
         dbService.getPatients(unitId)
       ]);
       setRecords(recs || []);
-      setClinicPatients(pats || []);
+      setClinicPatients((pats || []).filter(p => p.treatmentStatus !== 'Óbito'));
     } catch (e) {
       console.warn('Erro ao carregar dados de fisioterapia:', e);
     } finally {

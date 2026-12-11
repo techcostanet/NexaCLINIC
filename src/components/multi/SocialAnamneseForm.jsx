@@ -38,7 +38,7 @@ export default function SocialAnamneseForm({
     async function loadPatients() {
       try {
         const list = await dbService.getPatients(unitId);
-        if (isMounted) setClinicPatients(list || []);
+        if (isMounted) setClinicPatients((list || []).filter(p => p.treatmentStatus !== 'Óbito'));
       } catch (err) {
         console.warn('Erro ao carregar pacientes:', err);
       }

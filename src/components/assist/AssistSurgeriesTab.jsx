@@ -153,7 +153,9 @@ export default function AssistSurgeriesTab({ currentUser, onOpenPostModalWithPat
 
       if (surgRes.status === 'fulfilled') setSurgeries(surgRes.value || []);
       if (blockRes.status === 'fulfilled') setBlocks(blockRes.value || []);
-      if (patRes.status === 'fulfilled') setPatients(patRes.value || []);
+      if (patRes.status === 'fulfilled') {
+        setPatients((patRes.value || []).filter(p => p.treatmentStatus !== 'Óbito'));
+      }
       if (procRes.status === 'fulfilled' && Array.isArray(procRes.value) && procRes.value.length > 0) {
         setCatalogProcedures(procRes.value);
       } else {

@@ -168,7 +168,7 @@ function compareCommissionFields(recA, recB, sortConfig) {
 }
 
 export default function CommissionsPanel({ currentUser, isReportsOpen, setIsReportsOpen }) {
-  const { activeUnitId } = useUnit();
+  const { activeUnitId, filterByActiveUnit } = useUnit();
 
   const [activeTab, setActiveTab] = useState('painel');
   const [records, setRecords] = useState([]);
@@ -223,17 +223,18 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     try {
       const [commList, patList] = await Promise.all([
         dbService.getCommissionRecords({ unitId: activeUnitId }),
-        dbService.getPatients(activeUnitId)
+        dbService.getPatients()
       ]);
+      const scopedPatients = typeof filterByActiveUnit === 'function' ? filterByActiveUnit(patList || []) : (patList || []);
       setRecords(commList || []);
-      setPatients(patList || []);
+      setPatients(scopedPatients.length > 0 ? scopedPatients : (patList || []));
     } catch (err) {
       console.error('Erro ao carregar Comissões de Enfermagem:', err);
       showToast('Erro ao carregar dados das comissões.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [activeUnitId]);
+  }, [activeUnitId, filterByActiveUnit]);
 
   useEffect(() => {
     loadAll();
@@ -361,16 +362,36 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
     }
 
     const saved = await dbService.saveCommissionRecord(finalPayload);
+    const { _autoPrecaution, _deathCascade, ...cleanSaved } = saved || {};
+
+    if (_deathCascade) {
+      await loadAll();
+      const modulesTxt = _deathCascade.cleanedModules?.length
+        ? ` Sincronizado em: ${_deathCascade.cleanedModules.join(', ')}.`
+        : '';
+      showToast(`Óbito registrado e paciente removido das rotinas ativas.${modulesTxt}`);
+      return;
+    }
+
     setRecords(prev => {
-      const idx = prev.findIndex(r => r.id === saved.id);
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = saved;
-        return copy;
+      let next = [...prev];
+      const idx = next.findIndex(r => r.id === cleanSaved.id);
+      if (idx >= 0) next[idx] = cleanSaved;
+      else next = [cleanSaved, ...next];
+
+      if (_autoPrecaution) {
+        const pIdx = next.findIndex(r => r.id === _autoPrecaution.id);
+        if (pIdx >= 0) next[pIdx] = _autoPrecaution;
+        else next = [_autoPrecaution, ...next];
       }
-      return [saved, ...prev];
+      return next;
     });
-    showToast('Registro salvo e vinculado ao paciente com sucesso!');
+
+    if (_autoPrecaution) {
+      showToast('Registro salvo! Restrição de contato gerada automaticamente em Precauções (> 7 dias).');
+    } else {
+      showToast('Registro salvo com sucesso!');
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -457,20 +478,9 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
         >
           {rec.patientName}
         </button>
-        {!isCompact && (
+        {!isCompact && rec.patientRawNote && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
-            {linked ? (
-              <span style={{ fontSize: '0.66rem', color: '#166534', backgroundColor: '#dcfce7', padding: '0.05rem 0.35rem', borderRadius: '4px', fontWeight: '700' }}>
-                Vinculado
-              </span>
-            ) : (
-              <span style={{ fontSize: '0.66rem', color: '#9a3412', backgroundColor: '#ffedd5', padding: '0.05rem 0.35rem', borderRadius: '4px', fontWeight: '700' }}>
-                Importado
-              </span>
-            )}
-            {rec.patientRawNote && (
-              <span style={{ fontSize: '0.66rem', color: '#64748b' }}>{rec.patientRawNote}</span>
-            )}
+            <span style={{ fontSize: '0.66rem', color: '#64748b' }}>{rec.patientRawNote}</span>
           </div>
         )}
       </div>
@@ -641,10 +651,7 @@ export default function CommissionsPanel({ currentUser, isReportsOpen, setIsRepo
                 )}
               </div>
 
-              <div style={styles.recordCardFooter}>
-                <span style={{ fontSize: '0.68rem', fontWeight: '700', color: linked ? '#166534' : '#9a3412' }}>
-                  {linked ? '● Vinculado' : '● Importado'}
-                </span>
+              <div style={{ ...styles.recordCardFooter, justifyContent: 'flex-end' }}>
                 {renderActionsCell(rec)}
               </div>
             </div>

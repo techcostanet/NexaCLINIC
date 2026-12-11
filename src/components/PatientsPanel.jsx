@@ -209,12 +209,28 @@ export default function PatientsPanel() {
 
     setActionLoading(true);
     try {
+      let savedId = editingPatient?.id || '';
       if (editingPatient) {
         await dbService.updatePatient(editingPatient.id, patientData);
         showAlert(`Cadastro de ${name} atualizado com sucesso!`, 'success');
       } else {
-        await dbService.createPatient(patientData);
+        const created = await dbService.createPatient(patientData);
+        savedId = created?.id || '';
         showAlert(`Paciente ${name} cadastrado com sucesso!`, 'success');
+      }
+      if (patientData.treatmentStatus === 'Óbito' && dbService.propagatePatientDeath) {
+        await dbService.propagatePatientDeath({
+          patientId: savedId,
+          patientName: patientData.name,
+          cpf: patientData.cpf,
+          unitId: patientData.unitId,
+          unit: patientData.unit,
+          room: patientData.room,
+          shift: patientData.shift,
+          birthDate: patientData.birthDate,
+          deathDate: new Date().toISOString().split('T')[0],
+          skipPatientUpdate: true
+        });
       }
       setShowModal(false);
       await fetchPatients();
@@ -295,7 +311,7 @@ export default function PatientsPanel() {
     const matchesShift = filterShift ? pat.shift === filterShift : true;
     const matchesRoom = filterRoom ? pat.room === filterRoom : true;
     const matchesAccess = filterAccess ? pat.accessType === filterAccess : true;
-    const matchesStatus = filterStatus ? pat.treatmentStatus === filterStatus : true;
+    const matchesStatus = filterStatus ? pat.treatmentStatus === filterStatus : pat.treatmentStatus !== 'Óbito';
     const matchesTreatment = filterTreatment ? pat.treatmentType === filterTreatment : true;
     return matchesName && matchesShift && matchesRoom && matchesAccess && matchesStatus && matchesTreatment;
   });

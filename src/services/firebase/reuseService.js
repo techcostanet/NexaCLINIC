@@ -559,6 +559,7 @@ export async function importPatientsFromClinic(unitId = 'betim') {
     const novos = [];
 
     for (const pat of clinicPatients) {
+      if (pat.treatmentStatus === 'Óbito') continue;
       const rawCpf = (pat.cpf || '').replace(/\D/g, '');
       const rawNome = (pat.name || '').trim().toLowerCase();
 

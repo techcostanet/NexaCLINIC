@@ -104,7 +104,8 @@ export default function CarePanel({ currentUser }) {
   // Unit filtered data with safe fallback
   const currentPatients = useMemo(() => {
     const list = filterByActiveUnit(patients);
-    return list.length > 0 ? list : (patients || []);
+    const scoped = list.length > 0 ? list : (patients || []);
+    return scoped.filter(p => p.treatmentStatus !== 'Óbito');
   }, [patients, activeUnitId]);
 
   // Pacientes filtrados para o modal de sessão (Idêntico ao AssistPanel)

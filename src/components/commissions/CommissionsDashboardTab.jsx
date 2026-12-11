@@ -376,10 +376,10 @@ export default function CommissionsDashboardTab({
         <div style={styles.kpiCard}>
           <div style={styles.kpiTop}>
             <span style={styles.kpiLabel}>Pacientes</span>
-            <span style={styles.pillSuccess}>Vinculados</span>
+            <span style={styles.pillSuccess}>Monitorados</span>
           </div>
           <strong style={{ ...styles.kpiValue, color: '#059669' }}>{analytics.uniquePatients}</strong>
-          <span style={styles.kpiSub}>Monitorados de {patients.length} cadastrados</span>
+          <span style={styles.kpiSub}>Em acompanhamento de {patients.length}</span>
         </div>
       </div>
 

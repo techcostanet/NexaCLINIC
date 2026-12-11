@@ -98,7 +98,7 @@ export default function DialysisScheduleTab({ currentUser, onOpenPostModalWithPa
       ]);
       setScheduleData(sched);
       setAllSchedules(allScheds);
-      setPatients(pats || []);
+      setPatients((pats || []).filter(p => p.treatmentStatus !== 'Óbito'));
       setEquipments(equips || []);
     } catch (err) {
       console.error('Erro ao carregar escala de hemodiálise:', err);

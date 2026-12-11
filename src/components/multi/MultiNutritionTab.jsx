@@ -89,12 +89,8 @@ export default function MultiNutritionTab({ unitId = 'betim', currentUser = null
         dbService.getPatients(unitId)
       ]);
       setRecords(recs || []);
-      if (pats && pats.length > 0) {
-        setClinicPatients(pats);
-      } else {
-        const fallback = await dbService.getPatients();
-        setClinicPatients(fallback || []);
-      }
+      const basePats = (pats && pats.length > 0) ? pats : (await dbService.getPatients().catch(() => []));
+      setClinicPatients((basePats || []).filter(p => p.treatmentStatus !== 'Óbito'));
     } catch (e) {
       console.warn('Erro ao carregar dados de nutrição:', e);
       try {

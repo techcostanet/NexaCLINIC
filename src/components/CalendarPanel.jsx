@@ -221,7 +221,10 @@ export default function CalendarPanel({ currentUser, isReportsOpen, setIsReports
 
   // Filtragem de Dados pela Unidade Ativa
   const currentAppointments = useMemo(() => filterByActiveUnit(appointments), [appointments, activeUnitId, filterByActiveUnit]);
-  const currentPatients = useMemo(() => filterByActiveUnit(patients), [patients, activeUnitId, filterByActiveUnit]);
+  const currentPatients = useMemo(
+    () => filterByActiveUnit(patients).filter(p => p.treatmentStatus !== 'Óbito'),
+    [patients, activeUnitId, filterByActiveUnit]
+  );
   const currentDoctorSchedules = useMemo(() => filterByActiveUnit(doctorSchedules), [doctorSchedules, activeUnitId, filterByActiveUnit]);
   const currentScheduleBlocks = useMemo(() => filterByActiveUnit(scheduleBlocks), [scheduleBlocks, activeUnitId, filterByActiveUnit]);
 

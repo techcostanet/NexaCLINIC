@@ -1,3 +1,15 @@
+## [v5.0.108] - 11 de Dezembro, 2026
+### Nex-Ai CLINIC (.COMMISSIONS & Integração Central) — Motor de Busca Central, Precaução Pós-Alta (> 7 dias) & Cascata Global de Óbito
+- **Lista Central & Motor de Busca de Pacientes (`patientService.js`, `CommissionsPanel.jsx`, `CommissionRecordModal.jsx`, `commissionsService.js`):**
+  - Corrigida a consulta em `getPatients(unitId)` que restringia o retorno no Firestore aos poucos registros recém-gravados com `unitId` explícito (em sua maioria óbitos), passando a carregar toda a coleção central de pacientes da clínica com filtro de unidade retrocompatível e deduplicação por CPF/nome canônico.
+  - Aprimorado o campo `Paciente` em `CommissionRecordModal` para o motor de busca central (pesquisa por nome, nome social, CPF, CNS, prontuário e salão) e sincronização única (`commissions_central_sync_v2`) para vincular registros ao cadastro central.
+  - Removidos os selos/rótulos `"Vinculado"`, `"Vinculados"` e `"Importado"` das tabelas, cards e KPIs do módulo `.COMMISSIONS`.
+- **Restrição de Contato Automática Pós-Alta (`commissionsService.js`):**
+  - Ao registrar ou editar uma internação com data de **Alta** e permanência superior a **7 dias** (`daysCount > 7`, sem desfecho de óbito), o sistema cria automaticamente um registro em **`Precauções`** (`COLETA APÓS ALTA HOSPITALAR` / `RESTRIÇÃO DE CONTATO`) e sinaliza `contactPrecaution` no cadastro central do paciente.
+- **Propagação Global de Óbito & Remoção dos Módulos Ativos (`patientService.js`, `ReceptionPanel.jsx`, `PatientsPanel.jsx`, `AssistPanel.jsx`, `CarePanel.jsx`, `MedicalPanel.jsx`, `CalendarPanel.jsx`, `ApacBillingPanel.jsx`, `TechnicianPanel.jsx`, `DialysisScheduleTab.jsx`, `AssistSurgeriesTab.jsx`, `Multi*`, `reuseService.js`):**
+  - Criada a rotina centralizada `propagatePatientDeath`, disparada ao lançar um óbito em **Comissões** (`Óbitos` ou desfecho `ÓBITO` em `Internações`), **Recepção**, **Pacientes** ou **Mural Assist**.
+  - O paciente passa automaticamente para `Óbito` no cadastro central, recebe registro na aba **Óbitos** das Comissões (com encerramento de precauções ativas e internações em aberto) e é removido das rotinas ativas em todo o sistema: **Escala HD**, **Reuso**, **Agenda/Calendário**, **Check-ins**, **Cirurgias pendentes**, **Equipe Multi** (Social, Fisio, Psico e Nutri) e listas/seletores operacionais.
+
 ## [v5.0.107] - 11 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CONFIG & .COMMISSIONS) — Novo Perfil "Comissão" & Usuária Marcela Rodrigues
 - **Perfil RBAC `Comissão` (`authService.js`, `ModuleSelector.jsx`, `ConfigPanel.jsx`):**

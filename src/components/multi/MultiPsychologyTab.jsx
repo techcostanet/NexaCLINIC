@@ -41,7 +41,7 @@ export default function MultiPsychologyTab({ unitId = 'betim', currentUser = nul
         dbService.getPatients(unitId)
       ]);
       setRecords(recs || []);
-      setClinicPatients(pats || []);
+      setClinicPatients((pats || []).filter(p => p.treatmentStatus !== 'Óbito'));
     } catch (e) {
       console.warn('Erro ao carregar dados de psicologia:', e);
     } finally {

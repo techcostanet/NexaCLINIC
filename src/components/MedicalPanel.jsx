@@ -556,7 +556,8 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
   const currentProductions = React.useMemo(() => filterByActiveUnit(productions), [productions, activeUnitId]);
   const currentPatients = React.useMemo(() => {
     const list = filterByActiveUnit(patients);
-    return list.length > 0 ? list : (patients || []);
+    const scoped = list.length > 0 ? list : (patients || []);
+    return scoped.filter(p => p.treatmentStatus !== 'Óbito');
   }, [patients, activeUnitId]);
   const currentAppointments = React.useMemo(() => filterByActiveUnit(appointments), [appointments, activeUnitId]);
 

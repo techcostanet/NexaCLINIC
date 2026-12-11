@@ -3767,8 +3767,8 @@ export const MODULE_GUIDES = {
     moduleSubtitle: 'Vigilância clínica integrada de acessos vasculares (CDL e Permcath), infecções, precauções, hospitalizações e óbitos.',
     recursos: [
       {
-        title: 'Base Histórica Importada e Vinculada aos Pacientes',
-        desc: 'Importação integral dos 3.513 registros das 6 planilhas oficiais de 2026 (CDL, Permcath, Infecções, Precauções, Hospitalização e Óbitos), vinculando automaticamente aos pacientes cadastrados e criando automaticamente os pacientes ainda ausentes na base.'
+        title: 'Base Central & Busca Inteligente de Pacientes',
+        desc: 'Integração direta com o cadastro central de pacientes do sistema (busca por nome, CPF, prontuário, CNS ou salão), com sincronização automática de internações prolongadas (> 7 dias após a alta gera restrição de contato em Precauções) e propagação de óbito para todos os módulos.'
       },
       {
         title: 'Painel Analítico com Tendências & Insights Clínicos',

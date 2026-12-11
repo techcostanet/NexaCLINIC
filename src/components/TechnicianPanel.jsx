@@ -53,7 +53,10 @@ export default function TechnicianPanel({ currentUser }) {
 
   // Filtragem de Dados pela Unidade Ativa
   const currentRequisitions = useMemo(() => filterByActiveUnit(requisitions), [requisitions, activeUnitId]);
-  const currentPatients = useMemo(() => filterByActiveUnit(patients), [patients, activeUnitId]);
+  const currentPatients = useMemo(
+    () => filterByActiveUnit(patients).filter(p => p.treatmentStatus !== 'Óbito'),
+    [patients, activeUnitId]
+  );
   const currentStockItems = useMemo(() => filterByActiveUnit(stockItems), [stockItems, activeUnitId]);
 
   // Sorted items and patients A-Z

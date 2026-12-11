@@ -276,7 +276,10 @@ export default function AssistPanel({ currentUser, isReportsOpen, setIsReportsOp
 
   // Filtragem de Dados pela Unidade Ativa
   const currentPosts = useMemo(() => filterByActiveUnit(posts), [posts, activeUnitId]);
-  const currentPatients = useMemo(() => filterByActiveUnit(patients), [patients, activeUnitId]);
+  const currentPatients = useMemo(
+    () => filterByActiveUnit(patients).filter(p => p.treatmentStatus !== 'Óbito'),
+    [patients, activeUnitId]
+  );
 
   // Filtragem por Período de Data
   const dateFilteredPosts = useMemo(() => {
@@ -512,6 +515,19 @@ export default function AssistPanel({ currentUser, isReportsOpen, setIsReportsOp
         } else {
           showAlert('Comunicado publicado com sucesso no Feed Assistencial!', 'success');
         }
+      }
+
+      if (payload.category === 'Óbito' && (payload.patientId || payload.patientName) && dbService.propagatePatientDeath) {
+        await dbService.propagatePatientDeath({
+          patientId: payload.patientId || '',
+          patientName: payload.patientName || '',
+          unitId: payload.unitId,
+          unit: payload.unit,
+          room: payload.room === 'Geral' ? '' : payload.room,
+          shift: payload.shift === 'Geral' ? '' : payload.shift,
+          deathDate: new Date().toISOString().split('T')[0],
+          cause: payload.message
+        });
       }
 
       setShowPostModal(false);

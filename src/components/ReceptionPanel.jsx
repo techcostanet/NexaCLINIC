@@ -452,12 +452,29 @@ export default function ReceptionPanel({ currentUser, isReportsOpen, setIsReport
         unit: targetUnit
       };
 
+      let savedPatId = editingPatient?.id || '';
       if (editingPatient) {
         await dbService.updatePatient(editingPatient.id, dataToSave);
         showAlert('Paciente atualizado com sucesso!', 'success');
       } else {
-        await dbService.createPatient(dataToSave);
+        const created = await dbService.createPatient(dataToSave);
+        savedPatId = created?.id || '';
         showAlert('Paciente admitido com sucesso!', 'success');
+      }
+      if (dataToSave.treatmentStatus === 'Óbito' && dbService.propagatePatientDeath) {
+        await dbService.propagatePatientDeath({
+          patientId: savedPatId,
+          patientName: dataToSave.name,
+          cpf: dataToSave.cpf,
+          unitId: dataToSave.unitId,
+          unit: dataToSave.unit,
+          room: dataToSave.room,
+          shift: dataToSave.shift,
+          birthDate: dataToSave.birthDate,
+          deathDate: dataToSave.deathDate || new Date().toISOString().split('T')[0],
+          cause: dataToSave.deathCause || '',
+          skipPatientUpdate: true
+        });
       }
       setShowPatientModal(false);
       fetchInitialData();
@@ -531,7 +548,7 @@ export default function ReceptionPanel({ currentUser, isReportsOpen, setIsReport
       const matchesShift = filterShift ? p.shift === filterShift : true;
       const matchesRoom = filterRoom ? p.room === filterRoom : true;
       const patStatus = p.treatmentStatus || 'Ativo';
-      const matchesStatus = filterStatus ? patStatus === filterStatus : true;
+      const matchesStatus = filterStatus ? patStatus === filterStatus : patStatus !== 'Óbito';
       const matchesTreatment = filterTreatment ? (p.treatmentType || 'HD') === filterTreatment : true;
       const matchesPatientType = filterPatientType ? (p.patientType || 'Crônico') === filterPatientType : true;
       const matchesSchedule = filterSchedule ? ((p.dialysisFrequency || '').includes(filterSchedule) || p.dialysisFrequency === filterSchedule) : true;

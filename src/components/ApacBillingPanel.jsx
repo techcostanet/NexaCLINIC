@@ -64,7 +64,8 @@ export default function ApacBillingPanel() {
   // Filtragem de Dados pela Unidade Ativa
   const currentPatients = useMemo(() => {
     const list = filterByActiveUnit(patients);
-    return list.length > 0 ? list : (patients || []);
+    const scoped = list.length > 0 ? list : (patients || []);
+    return scoped.filter(p => p.treatmentStatus !== 'Óbito');
   }, [patients, activeUnitId]);
   const currentGlosaList = useMemo(() => filterByActiveUnit(glosaList), [glosaList, activeUnitId]);
 

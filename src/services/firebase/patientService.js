@@ -33,21 +33,11 @@ export const getPatients = async (unitId = null) => {
       return mockFirestore.getPatients(unitId);
     }
     try {
-      const { getFirestore, collection, getDocs, query, where, writeBatch, doc } = await import('firebase/firestore');
+      const { getFirestore, collection, getDocs, writeBatch, doc } = await import('firebase/firestore');
       const db = getFirestore(app);
       
-      let snap;
-      if (unitId && unitId !== 'all') {
-        const q = query(collection(db, 'patients'), where('unitId', '==', unitId));
-        snap = await getDocs(q);
-        // Fallback resiliente: se a consulta específica por unitId vier vazia no Firestore
-        // (ex: registros legados de Betim sem o campo unitId gravado), busca todos os pacientes
-        if (snap.empty) {
-          snap = await getDocs(collection(db, 'patients'));
-        }
-      } else {
-        snap = await getDocs(collection(db, 'patients'));
-      }
+      // Sempre carrega a coleção central completa para evitar corte de registros legados sem campo unitId
+      const snap = await getDocs(collection(db, 'patients'));
       
       // Seed default patients if Firestore is empty
       if (snap.empty) {
@@ -86,19 +76,31 @@ export const getPatients = async (unitId = null) => {
         }
       }
 
-      // Deduplicate by clean CPF (if valid 11 digits) or by id/normalized name
-      const seen = new Set();
+      // Ordena priorizando cadastro central completo antes de deduplicar
+      const richnessScore = (p) => {
+        let score = 0;
+        if (p.cpf && String(p.cpf).replace(/\D/g, '').length === 11) score += 10;
+        if (p.chartNumber) score += 5;
+        if (p.cns) score += 3;
+        if (p.source !== 'COMISSAO_EXCEL' && !String(p.id || '').startsWith('pat-com-')) score += 4;
+        return score;
+      };
+      const orderedCandidates = [...candidateList].sort((a, b) => richnessScore(b) - richnessScore(a));
+
+      // Deduplicate by clean CPF (11 digits) and normalized name
+      const seenCpf = new Set();
+      const seenName = new Set();
       const deduplicated = [];
-      for (const pat of candidateList) {
+      for (const pat of orderedCandidates) {
         if (!pat || !pat.name) continue;
         pat.name = pat.name.trim().toUpperCase();
         const cleanCpf = pat.cpf ? String(pat.cpf).replace(/\D/g, '') : '';
-        const normName = pat.name.toLowerCase();
-        const key = cleanCpf && cleanCpf.length === 11 ? `cpf_${cleanCpf}` : `id_${pat.id || normName}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          deduplicated.push(pat);
-        }
+        const normName = normalizeText(pat.name);
+        if (cleanCpf && cleanCpf.length === 11 && seenCpf.has(cleanCpf)) continue;
+        if (normName && seenName.has(normName)) continue;
+        if (cleanCpf && cleanCpf.length === 11) seenCpf.add(cleanCpf);
+        if (normName) seenName.add(normName);
+        deduplicated.push(pat);
       }
 
       // Sort alphabetically by patient name (ignoring accents and case)
@@ -447,6 +449,378 @@ export const savePatientApacRecord = async (apacData) => {
     const docRef = await addDoc(collection(db, 'patient_apac_records'), { ...apacData, createdAt: new Date().toISOString() });
     return { id: docRef.id, ...apacData };
   }
+};
+
+/**
+ * Propaga o lançamento de óbito para o cadastro central, cria/atualiza registro em Comissões
+ * e remove o paciente de todas as rotinas ativas dos módulos (Escala HD, Reuso, Agenda, Check-ins,
+ * Cirurgias pendentes, Equipe Multi e Precauções ativas).
+ */
+export const propagatePatientDeath = async (deathInfo = {}) => {
+  const {
+    patientId = '',
+    patientName = '',
+    cpf = '',
+    unitId = 'betim',
+    unit = '',
+    room = '',
+    shift = '',
+    deathDate = '',
+    cause = '',
+    doctorCrm = '',
+    birthDate = '',
+    treatmentStartDate = '',
+    prevalentOrIncident = 'PREVALENTE',
+    classification = 'ESCLARECIDA',
+    location = 'HOSPITALAR',
+    dialysisRelated = 'NÃO',
+    deathCertificate = 'SIM',
+    skipPatientUpdate = false,
+    skipCommissionObito = false
+  } = deathInfo;
+
+  const finalDeathDate = deathDate || new Date().toISOString().split('T')[0];
+  const cleanTargetCpf = String(cpf || '').replace(/\D/g, '');
+  const normTargetName = normalizeText(cleanPatientQuery(patientName || '') || patientName);
+  const nowIso = new Date().toISOString();
+
+  if (!patientId && !normTargetName && cleanTargetCpf.length !== 11) {
+    return { updatedPatientId: '', cleanedModules: [] };
+  }
+
+  let resolvedPatientId = patientId || '';
+  let resolvedPatientData = null;
+
+  const matchesTarget = (obj) => {
+    if (!obj) return false;
+    const objIds = [obj.patientId, obj.id, obj.patientRefId].filter(Boolean);
+    if (resolvedPatientId && objIds.includes(resolvedPatientId)) return true;
+    const objCpf = String(obj.cpf || '').replace(/\D/g, '');
+    if (cleanTargetCpf.length === 11 && objCpf === cleanTargetCpf) return true;
+    const candidateNames = [
+      obj.patientName,
+      obj.name,
+      obj.nome,
+      obj.nomeCompleto,
+      obj.nomePaciente,
+      obj.officialName
+    ].filter(Boolean);
+    return normTargetName && candidateNames.some(n => {
+      const nk = normalizeText(cleanPatientQuery(n) || n);
+      return nk === normTargetName;
+    });
+  };
+
+  const cleanedModules = [];
+
+  // 1. Atualiza o Cadastro Central de Pacientes (patients)
+  if (USE_MOCK) {
+    try {
+      const mockPats = await mockFirestore.getPatients();
+      const hit = mockPats.find(matchesTarget);
+      if (hit) {
+        resolvedPatientId = hit.id;
+        resolvedPatientData = hit;
+        if (!skipPatientUpdate) {
+          await mockFirestore.updatePatient(hit.id, {
+            treatmentStatus: 'Óbito',
+            ativo: false,
+            deathDate: finalDeathDate,
+            ...(cause ? { deathCause: cause } : {}),
+            contactPrecaution: false
+          });
+        }
+        cleanedModules.push('Cadastro Central');
+      }
+    } catch (e) {
+      console.warn('Falha ao atualizar óbito no mockDb patients:', e);
+    }
+  } else {
+    try {
+      const { getFirestore, collection, getDocs, doc, updateDoc, deleteDoc, setDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+
+      // 1A. Cadastro central (patients)
+      const patSnap = await getDocs(collection(db, 'patients'));
+      const matchedPatDocs = patSnap.docs.filter(d => matchesTarget({ id: d.id, ...d.data() }));
+      if (matchedPatDocs.length > 0) {
+        resolvedPatientId = resolvedPatientId || matchedPatDocs[0].id;
+        resolvedPatientData = { id: matchedPatDocs[0].id, ...matchedPatDocs[0].data() };
+        if (!skipPatientUpdate) {
+          await Promise.all(matchedPatDocs.map(d => updateDoc(doc(db, 'patients', d.id), {
+            treatmentStatus: 'Óbito',
+            ativo: false,
+            deathDate: finalDeathDate,
+            ...(cause ? { deathCause: cause } : {}),
+            contactPrecaution: false,
+            updatedAt: nowIso
+          })));
+        }
+        cleanedModules.push('Cadastro Central');
+      }
+
+      // 2. Escala de Diálise (dialysis_schedules)
+      try {
+        const schedSnap = await getDocs(collection(db, 'dialysis_schedules'));
+        for (const sDoc of schedSnap.docs) {
+          const data = sDoc.data();
+          if (!Array.isArray(data?.points)) continue;
+          let changed = false;
+          const updatedPoints = data.points.map(pt => {
+            const copy = { ...pt };
+            ['sqs', 'tqs'].forEach(cad => {
+              if (!copy[cad]) return;
+              const slotCopy = { ...copy[cad] };
+              ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'mainPatient'].forEach(k => {
+                if (slotCopy[k] && matchesTarget(slotCopy[k])) {
+                  slotCopy[k] = null;
+                  changed = true;
+                }
+              });
+              if (!slotCopy.mainPatient) {
+                const days = cad === 'sqs' ? ['segunda', 'quarta', 'sexta'] : ['terca', 'quinta', 'sabado'];
+                slotCopy.mainPatient = days.map(d => slotCopy[d]).find(Boolean) || null;
+              }
+              copy[cad] = slotCopy;
+            });
+            return copy;
+          });
+          if (changed) {
+            await setDoc(doc(db, 'dialysis_schedules', sDoc.id), { ...data, points: updatedPoints, updatedAt: nowIso });
+            if (!cleanedModules.includes('Escala HD')) cleanedModules.push('Escala HD');
+          }
+        }
+      } catch (e) {
+        console.warn('Falha ao limpar paciente da escala HD (Firestore):', e);
+      }
+
+      // 3. Reuso de Dialisadores (reuse_patients)
+      try {
+        const reuseSnap = await getDocs(collection(db, 'reuse_patients'));
+        const toDeleteReuse = reuseSnap.docs.filter(d => matchesTarget({ id: d.id, ...d.data() }));
+        if (toDeleteReuse.length > 0) {
+          await Promise.all(toDeleteReuse.map(d => deleteDoc(doc(db, 'reuse_patients', d.id))));
+          cleanedModules.push('Reuso');
+        }
+      } catch (e) {
+        console.warn('Falha ao remover paciente do Reuso (Firestore):', e);
+      }
+
+      // 4. Agenda / Calendário (appointments - pendentes ou a partir da data do óbito)
+      try {
+        const aptSnap = await getDocs(collection(db, 'appointments'));
+        const toDeleteApts = aptSnap.docs.filter(d => {
+          const data = d.data();
+          if (!matchesTarget(data)) return false;
+          const isCompleted = data.status === 'Concluído' || data.status === 'Realizado';
+          const isFutureOrSameDay = data.date && data.date >= finalDeathDate;
+          return !isCompleted || isFutureOrSameDay;
+        });
+        if (toDeleteApts.length > 0) {
+          await Promise.all(toDeleteApts.map(d => deleteDoc(doc(db, 'appointments', d.id))));
+          cleanedModules.push('Agenda');
+        }
+      } catch (e) {
+        console.warn('Falha ao limpar agenda do paciente (Firestore):', e);
+      }
+
+      // 5. Recepção / Check-ins ativos (checkins)
+      try {
+        const chkSnap = await getDocs(collection(db, 'checkins'));
+        const toDeleteChk = chkSnap.docs.filter(d => matchesTarget(d.data()));
+        if (toDeleteChk.length > 0) {
+          await Promise.all(toDeleteChk.map(d => deleteDoc(doc(db, 'checkins', d.id))));
+          cleanedModules.push('Check-ins');
+        }
+      } catch (e) {
+        console.warn('Falha ao limpar check-ins do paciente:', e);
+      }
+
+      // 6. Cirurgias agendadas / pendentes (surgeries + mural vinculado)
+      try {
+        const surgSnap = await getDocs(collection(db, 'surgeries'));
+        const toDeleteSurg = surgSnap.docs.filter(d => {
+          const data = d.data();
+          return matchesTarget(data) && data.status !== 'Realizada';
+        });
+        if (toDeleteSurg.length > 0) {
+          await Promise.all(toDeleteSurg.map(async (d) => {
+            const data = d.data();
+            await deleteDoc(doc(db, 'surgeries', d.id));
+            if (data?.muralPostId) {
+              await deleteDoc(doc(db, 'assist_posts', data.muralPostId)).catch(() => {});
+            }
+          }));
+          cleanedModules.push('Cirurgias');
+        }
+      } catch (e) {
+        console.warn('Falha ao limpar cirurgias pendentes do paciente:', e);
+      }
+
+      // 7. Serviço Social / Multi (multi_social_anamnesis)
+      try {
+        const socSnap = await getDocs(collection(db, 'multi_social_anamnesis'));
+        const toDeleteSoc = socSnap.docs.filter(d => matchesTarget(d.data()));
+        if (toDeleteSoc.length > 0) {
+          await Promise.all(toDeleteSoc.map(d => deleteDoc(doc(db, 'multi_social_anamnesis', d.id))));
+          cleanedModules.push('Multi Social');
+        }
+      } catch (e) {
+        console.warn('Falha ao limpar anamnese social do paciente:', e);
+      }
+
+      // 8. Comissões (nursing_commissions): cria/vincula Óbito, encerra Precauções e Internações em aberto
+      try {
+        const commSnap = await getDocs(collection(db, 'nursing_commissions'));
+        const existingObitoDoc = commSnap.docs.find(d => {
+          const data = d.data();
+          return data.domain === 'obito' && matchesTarget(data);
+        });
+
+        // Fecha precauções ativas e internações em aberto do paciente
+        const updates = [];
+        for (const cDoc of commSnap.docs) {
+          const data = cDoc.data();
+          if (!matchesTarget(data)) continue;
+          if (data.domain === 'precaucao' && String(data.isolation || '').toUpperCase() === 'SIM') {
+            updates.push(updateDoc(doc(db, 'nursing_commissions', cDoc.id), {
+              isolation: 'NÃO',
+              status: 'ENCERRADO POR ÓBITO',
+              updatedAt: nowIso
+            }));
+          } else if (data.domain === 'hospitalizacao' && String(data.outcome || '').toUpperCase() === 'INTERNADO') {
+            updates.push(updateDoc(doc(db, 'nursing_commissions', cDoc.id), {
+              outcome: 'ÓBITO',
+              dischargeDate: data.dischargeDate || finalDeathDate,
+              updatedAt: nowIso
+            }));
+          }
+        }
+        if (updates.length > 0) {
+          await Promise.all(updates);
+          cleanedModules.push('Comissões (Precauções/Internações)');
+        }
+
+        // Garante registro na aba Óbitos caso o óbito tenha vindo de Recepção / Pacientes / Assist / Internação
+        if (!skipCommissionObito && !existingObitoDoc) {
+          const comp = /^\d{4}-\d{2}/.test(finalDeathDate)
+            ? finalDeathDate.slice(0, 7)
+            : `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+          const monthNames = ['Consolidado', 'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+          const mNum = Number(comp.split('-')[1]) || 0;
+          const obitoId = `com-obito-sys-${resolvedPatientId || normTargetName.replace(/\s+/g, '-').toLowerCase()}`;
+          const uId = unitId || resolvedPatientData?.unitId || 'betim';
+          await setDoc(doc(db, 'nursing_commissions', obitoId), {
+            id: obitoId,
+            domain: 'obito',
+            unitId: uId,
+            unit: unit || (uId === 'taguatinga' ? 'Taguatinga' : 'Betim'),
+            competence: comp,
+            monthLabel: monthNames[mNum] || comp,
+            year: Number(comp.split('-')[0]) || 2026,
+            patientId: resolvedPatientId || '',
+            patientName: (resolvedPatientData?.name || patientName || '').trim().toUpperCase(),
+            room: room || resolvedPatientData?.room || '',
+            shift: shift || resolvedPatientData?.shift || '',
+            birthDate: birthDate || resolvedPatientData?.birthDate || '',
+            treatmentStartDate: treatmentStartDate || resolvedPatientData?.treatmentStartDate || '',
+            deathDate: finalDeathDate,
+            prevalentOrIncident,
+            classification,
+            location,
+            cause: cause || 'Óbito registrado no sistema',
+            dialysisRelated,
+            deathCertificate,
+            doctorCrm: doctorCrm || resolvedPatientData?.attendingDoctor || '',
+            autoGenerated: true,
+            createdAt: nowIso,
+            updatedAt: nowIso
+          }, { merge: true });
+          cleanedModules.push('Comissões (Óbitos)');
+        }
+
+        // Invalida cache em memória do commissionsService se estiver carregado
+        try {
+          const { invalidateCommissionsCache } = await import('./commissionsService');
+          if (typeof invalidateCommissionsCache === 'function') invalidateCommissionsCache();
+        } catch {}
+      } catch (e) {
+        console.warn('Falha ao atualizar comissões no óbito:', e);
+      }
+    } catch (err) {
+      console.warn('Erro durante propagação de óbito no Firestore:', err);
+    }
+  }
+
+  // 9. Limpeza sincronizada nos caches locais (Escala HD, Reuso e Equipe Multi)
+  try {
+    const rawSched = localStorage.getItem('nexa_dialysis_schedules');
+    if (rawSched) {
+      const parsed = JSON.parse(rawSched);
+      let changedLocal = false;
+      for (const sal of Object.keys(parsed || {})) {
+        for (const tur of Object.keys(parsed[sal] || {})) {
+          const obj = parsed[sal][tur];
+          if (!Array.isArray(obj?.points)) continue;
+          obj.points = obj.points.map(pt => {
+            const copy = { ...pt };
+            ['sqs', 'tqs'].forEach(cad => {
+              if (!copy[cad]) return;
+              const slotCopy = { ...copy[cad] };
+              ['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'mainPatient'].forEach(k => {
+                if (slotCopy[k] && matchesTarget(slotCopy[k])) {
+                  slotCopy[k] = null;
+                  changedLocal = true;
+                }
+              });
+              if (!slotCopy.mainPatient) {
+                const days = cad === 'sqs' ? ['segunda', 'quarta', 'sexta'] : ['terca', 'quinta', 'sabado'];
+                slotCopy.mainPatient = days.map(d => slotCopy[d]).find(Boolean) || null;
+              }
+              copy[cad] = slotCopy;
+            });
+            return copy;
+          });
+        }
+      }
+      if (changedLocal) {
+        localStorage.setItem('nexa_dialysis_schedules', JSON.stringify(parsed));
+      }
+    }
+  } catch {}
+
+  try {
+    const rawReuse = localStorage.getItem('nexai_reuse_patients');
+    if (rawReuse) {
+      const parsedReuse = JSON.parse(rawReuse);
+      if (Array.isArray(parsedReuse)) {
+        const filteredReuse = parsedReuse.filter(p => !matchesTarget(p));
+        if (filteredReuse.length !== parsedReuse.length) {
+          localStorage.setItem('nexai_reuse_patients', JSON.stringify(filteredReuse));
+          if (!cleanedModules.includes('Reuso')) cleanedModules.push('Reuso');
+        }
+      }
+    }
+  } catch {}
+
+  try {
+    ['nexai_multi_social_anamneses', 'nexai_multi_psychology_records', 'nexai_multi_nutrition_records', 'nexai_multi_physiotherapy_records'].forEach(lsKey => {
+      const raw = localStorage.getItem(lsKey);
+      if (!raw) return;
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        const nextArr = arr.filter(item => !matchesTarget(item));
+        if (nextArr.length !== arr.length) {
+          localStorage.setItem(lsKey, JSON.stringify(nextArr));
+        }
+      }
+    });
+  } catch {}
+
+  return {
+    updatedPatientId: resolvedPatientId,
+    cleanedModules
+  };
 };
 
 
