@@ -7,6 +7,7 @@ const LOCAL_CACHE_KEY = 'nexa_nursing_commissions_v1';
 
 let inMemoryMockRecords = null;
 let inFlightSeedPromise = null;
+let firestoreRecordsCache = null;
 
 function stripAccents(str) {
   return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -177,10 +178,30 @@ export const getCommissionRecords = async ({ unitId = 'all', domain = 'all' } = 
   }
 
   const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  if (!domain || domain === 'all') {
+    firestoreRecordsCache = list;
+  }
   return list.filter(r => {
     if (unitId && unitId !== 'all' && (r.unitId || 'betim').toLowerCase() !== unitId.toLowerCase()) return false;
     return true;
   });
+};
+
+/**
+ * Retorna todos os registros de comissões vinculados a um paciente específico (por ID ou nome normalizado)
+ */
+export const getPatientCommissionsHistory = async (patientId, patientName) => {
+  const normTarget = normalizePatientKey(patientName);
+  if (!patientId && !normTarget) return [];
+
+  const all = (!USE_MOCK && firestoreRecordsCache)
+    ? firestoreRecordsCache
+    : await getCommissionRecords({ unitId: 'all', domain: 'all' });
+
+  return (all || []).filter(r =>
+    (patientId && r.patientId === patientId) ||
+    (normTarget && normalizePatientKey(r.patientName) === normTarget)
+  );
 };
 
 export const saveCommissionRecord = async (recordData) => {
@@ -214,6 +235,7 @@ export const saveCommissionRecord = async (recordData) => {
     createdAt: payload.createdAt || new Date().toISOString()
   };
   await setDoc(doc(db, COLLECTION_NAME, id), finalItem, { merge: true });
+  firestoreRecordsCache = null;
   return finalItem;
 };
 
@@ -227,6 +249,7 @@ export const deleteCommissionRecord = async (id) => {
   const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
   const db = getFirestore(app);
   await deleteDoc(doc(db, COLLECTION_NAME, id));
+  firestoreRecordsCache = null;
 };
 
 export const getCommissionMissingPatientsSeed = async () => {

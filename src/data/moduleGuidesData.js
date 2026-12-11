@@ -3769,8 +3769,8 @@ export const MODULE_GUIDES = {
         desc: 'Acompanhamento de swabs nasal/perianal e recoletas (Precauções), controle de dias de internação, hospital e desfecho (Internações), além do registro estruturado de óbitos com modalidade, causa e CRM.'
       },
       {
-        title: 'Prontuário 360° do Paciente & Relatórios PDF/Excel',
-        desc: 'Ao clicar no nome de qualquer paciente, o sistema abre seu histórico consolidado nas 5 comissões, além de permitir inclusão manual, edição e exportação em PDF paisagem ou Excel (.xlsx).'
+        title: 'Prontuário 360° do Paciente & Integração com .RECEPTION e .CLINIC',
+        desc: 'Ao clicar no nome de qualquer paciente, o sistema abre seu histórico consolidado nas 5 comissões — e esse mesmo painel está integrado diretamente dentro da ficha cadastral em .RECEPTION (aba 7. Comissões) e no prontuário em .CLINIC (aba Comissões), além da exportação em PDF paisagem ou Excel (.xlsx).'
       }
     ],
     tutorial: [

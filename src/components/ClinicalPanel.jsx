@@ -4,7 +4,7 @@ import {
   HeartPulse, ClipboardList, Activity, Plus, Search, Edit2,
   Trash2, User, Clock, Check, X, AlertTriangle, MessageSquare,
   TrendingUp, Pill, Settings, Thermometer, Megaphone, Sparkles,
-  FileText, Calculator, Droplets, ShieldCheck, Printer, CheckCircle2
+  FileText, Calculator, Droplets, ShieldCheck, Printer, CheckCircle2, ClipboardCheck
 } from 'lucide-react';
 
 import ClinicalPatientCockpit from './clinical/ClinicalPatientCockpit';
@@ -17,6 +17,7 @@ import ClinicalAiSummaryModal from './clinical/ClinicalAiSummaryModal';
 import { useUnit } from '../contexts/UnitContext';
 import ModuleHeader from './common/ModuleHeader';
 import ClinicalReportsModal from './clinical/ClinicalReportsModal';
+import PatientCommissionsSummary from './commissions/PatientCommissionsSummary';
 
 export default function ClinicalPanel({ currentUser, isReportsOpen, setIsReportsOpen }) {
   const { activeUnitId, filterByActiveUnit, matchItemUnit } = useUnit();
@@ -780,6 +781,19 @@ export default function ClinicalPanel({ currentUser, isReportsOpen, setIsReports
           }}
         >
           <Megaphone size={16} /> Mural ({activeAssistPosts.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab('commissions')}
+          style={{
+            ...styles.tabBtn,
+            ...(activeTab === 'commissions' ? styles.tabBtnActive : {}),
+            backgroundColor: activeTab === 'commissions' ? '#e11d48' : undefined,
+            color: activeTab === 'commissions' ? '#fff' : undefined,
+            borderColor: activeTab === 'commissions' ? '#e11d48' : undefined
+          }}
+        >
+          <ClipboardCheck size={16} /> Comissões
         </button>
       </div>
 
@@ -1641,6 +1655,28 @@ export default function ClinicalPanel({ currentUser, isReportsOpen, setIsReports
                               );
                             })
                           )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* SUB-TAB 9: Comissões de Enfermagem */}
+                    {activeTab === 'commissions' && (
+                      <div style={styles.contentCard}>
+                        <div style={styles.contentHeader}>
+                          <div>
+                            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem', color: '#be123c' }}>
+                              <ClipboardCheck size={20} /> Comissões
+                            </h3>
+                            <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                              Histórico completo do paciente em Acessos (CDL/Permcath), Infecções, Precauções, Internações e Óbitos.
+                            </p>
+                          </div>
+                        </div>
+                        <div style={{ marginTop: '1rem' }}>
+                          <PatientCommissionsSummary
+                            patientId={selectedPatientId}
+                            patientName={activePatient?.name}
+                          />
                         </div>
                       </div>
                     )}

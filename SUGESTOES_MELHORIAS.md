@@ -560,6 +560,34 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `src/components/ReceptionPanel.jsx`, `src/services/firebase/clinicalService.js`.
 - **Complexidade:** Média.
 
+---
+
+### [SM-036] Importador Direto de Novas Planilhas Excel (`.xlsx`) no `.COMMISSIONS`
+- **Data:** 11/12/2026
+- **Módulo:** `.COMMISSIONS` (Comissões de Enfermagem)
+- **Título:** Upload Mensal de Planilhas Excel Diretamente pela Interface do Usuário
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Sugerida após a criação do módulo `.COMMISSIONS` e importação integral das 6 planilhas de 2026 (`docs/COMISSAO`). O usuário optou por priorizar a exibição na ficha do paciente (`SM-037`) e guardar este item para futuro.
+- **Descrição Técnica:**
+  - Adicionar botão **Importar** no cabeçalho de `CommissionsPanel.jsx` utilizando `xlsx` (`parseCommissionExcelWorkbook`) com pré-visualização das linhas detectadas, desduplicação por chave idempotente e criação automática de pacientes ausentes antes de gravar em `nursing_commissions`.
+- **Benefício Operacional:** Permite à coordenação de enfermagem atualizar ou carregar novos meses/anos (ex.: planilhas de 2027) de forma autônoma diretamente pelo navegador.
+- **Arquivos Envolvidos:** `src/components/commissions/CommissionsPanel.jsx`, `src/services/firebase/commissionsService.js`.
+- **Complexidade:** Média.
+
+---
+
+### [SM-037] Resumo de Comissões na Ficha do Paciente (`.RECEPTION` e `.CLINIC`)
+- **Data:** 11/12/2026
+- **Módulo:** `.COMMISSIONS`, `.RECEPTION`, `.CLINIC`
+- **Título:** Exibição Integrada do Histórico das 5 Comissões na Ficha do Paciente
+- **Status:** `Aprovada / Implementada (v5.0.104)`
+- **Origem / Contexto:** Sugestão nº 2 aprovada pelo usuário após entrega inicial do módulo `.COMMISSIONS`.
+- **Descrição Técnica:**
+  - Extraído o componente reutilizável `PatientCommissionsSummary.jsx` apoiado pelo método em cache `getPatientCommissionsHistory` em `commissionsService.js`, conectado diretamente na aba `7. Comissões` do modal cadastral em `ReceptionPanel.jsx` e na nova aba `Comissões` em `ClinicalPanel.jsx`.
+- **Benefício Operacional:** Equipe assistencial e médica visualiza acessos (`CDL/Permcath`), infecções, precauções, internações e óbitos sem precisar sair da ficha ou prontuário do paciente.
+- **Arquivos Envolvidos:** `src/components/commissions/PatientCommissionsSummary.jsx`, `src/components/commissions/PatientCommissionsModal.jsx`, `src/services/firebase/commissionsService.js`, `src/components/ReceptionPanel.jsx`, `src/components/ClinicalPanel.jsx`.
+- **Complexidade:** Média.
+
 
 
 

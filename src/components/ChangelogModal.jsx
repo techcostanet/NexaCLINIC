@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.104',
+      date: '11/12/2026',
+      title: 'Nex-Ai CLINIC (.RECEPTION & .CLINIC) — Comissões de Enfermagem na Ficha do Paciente',
+      description: 'Integrado o histórico das 5 comissões de enfermagem (Acesso CDL/Permcath, Infecções, Precauções, Internações e Óbitos) diretamente dentro da ficha cadastral do paciente no .RECEPTION (aba 7. Comissões) e no prontuário clínico no .CLINIC (aba Comissões).',
+      changes: [
+        { type: 'Ficha & Prontuário', text: 'Visualização imediata de acessos vasculares, infecções/ATB, swabs de precaução e internações dentro de .RECEPTION e .CLINIC.' },
+        { type: 'Arquitetura Unificada', text: 'Componente compartilhado PatientCommissionsSummary com busca em cache via commissionsService.js.' }
+      ]
+    },
+    {
       version: 'v5.0.103',
       date: '11/12/2026',
       title: 'Nex-Ai CLINIC (.COMMISSIONS) — Novo Módulo de Comissões de Enfermagem',

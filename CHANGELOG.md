@@ -1,3 +1,10 @@
+## [v5.0.104] - 11 de Dezembro, 2026
+### Nex-Ai CLINIC (.RECEPTION & .CLINIC & .COMMISSIONS) — Comissões Integradas à Ficha do Paciente
+- **Resumo Unificado de Comissões (`PatientCommissionsSummary.jsx`, `commissionsService.js`):**
+  - Criado componente compartilhado e consulta em cache (`getPatientCommissionsHistory`) exibindo o histórico completo do paciente em **Acesso (CDL/Permcath)**, **Infecções**, **Precauções**, **Internações** e **Óbitos**.
+- **Integração Direta em `.RECEPTION` e `.CLINIC` (`ReceptionPanel.jsx`, `ClinicalPanel.jsx`):**
+  - Adicionada a aba **`7. Comissões`** na **Ficha Cadastral do Paciente** no módulo `.RECEPTION` e a aba **`Comissões`** no prontuário do paciente no módulo `.CLINIC`.
+
 ## [v5.0.103] - 11 de Dezembro, 2026
 ### Nex-Ai CLINIC (.COMMISSIONS) — Novo Módulo de Comissões de Enfermagem & Importação Integral 2026
 - **Novo Portal `.COMMISSIONS` (`CommissionsPanel.jsx`, `commissionsService.js`, `PatientCommissionsModal.jsx`, `CommissionRecordModal.jsx`, `CommissionReportsModal.jsx`):**

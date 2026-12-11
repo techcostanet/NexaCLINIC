@@ -3,6 +3,7 @@ import { dbService } from '../firebase';
 import { useUnit } from '../contexts/UnitContext';
 import ModuleHeader from './common/ModuleHeader';
 import ReceptionReportsModal from './reception/ReceptionReportsModal';
+import PatientCommissionsSummary from './commissions/PatientCommissionsSummary';
 import { 
   Plus, Search, Edit2, Trash2, User, Calendar, 
   Check, X, FileText, CheckCircle2, AlertCircle, 
@@ -1934,6 +1935,13 @@ export default function ReceptionPanel({ currentUser, isReportsOpen, setIsReport
               >
                 6. Transplante
               </button>
+              <button
+                type="button"
+                onClick={() => setPatientModalTab('comissoes')}
+                style={{ ...styles.modalTabItem, ...(patientModalTab === 'comissoes' ? styles.modalTabItemActive : {}) }}
+              >
+                7. Comissões
+              </button>
             </div>
 
             <form onSubmit={handleSavePatient} style={styles.modalForm}>
@@ -2704,6 +2712,16 @@ export default function ReceptionPanel({ currentUser, isReportsOpen, setIsReport
                         value={patientForm.transplantNotes} onChange={e => setPatientForm({ ...patientForm, transplantNotes: e.target.value })}
                       />
                     </div>
+                  </div>
+                )}
+
+                {/* TAB 7: Comissões */}
+                {patientModalTab === 'comissoes' && (
+                  <div style={styles.formSectionGroup}>
+                    <PatientCommissionsSummary
+                      patientId={editingPatient?.id}
+                      patientName={patientForm.name || editingPatient?.name}
+                    />
                   </div>
                 )}
               </div>
