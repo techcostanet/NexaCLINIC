@@ -6,6 +6,7 @@ export const getAccountsPayable = async () => {
   try {
     const { getFirestore, collection, getDocs } = await import('firebase/firestore');
     const db = getFirestore(app);
+    await ensureNfcom23583Fixed(db);
     const snap = await getDocs(collection(db, 'accounts_payable'));
     const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     if (typeof localStorage !== 'undefined' && list.length > 0) {
@@ -294,11 +295,248 @@ export const deletePurchase = async (id) => {
   return { id, success: true };
 };
 
+let inFlightNfcom23583FixPromise = null;
+
+export async function ensureNfcom23583Fixed(db) {
+  if (!db) return;
+  if (inFlightNfcom23583FixPromise) return inFlightNfcom23583FixPromise;
+
+  inFlightNfcom23583FixPromise = (async () => {
+    try {
+      const { doc, getDoc, getDocs, collection, writeBatch, setDoc } = await import('firebase/firestore');
+      const markerRef = doc(db, 'settings', 'nfcom_23583_fix_v1');
+      const markerSnap = await getDoc(markerRef);
+      if (markerSnap.exists() && markerSnap.data()?.completed === true) {
+        return;
+      }
+
+      const DIGITABLE_LINE = '20890001091138451871540080175009716920000057442';
+      const ACCESS_KEY = '31261202486232000127620010000235831057498832';
+      const SUPPLIER_CNPJ = '02.486.232/0001-27';
+      const SUPPLIER_NAME = 'N & K TECNOLOGIA LTDA';
+      const SERVICE_DESC = '(+) EILD 01/12/2026 a 31/12/2026';
+      const SERVICE_CAT = 'TI, Telecom & Softwares de Saúde';
+      const NOTES = 'O pagamento desta Fatura/ Nota Fiscal não liquida débitos anteriores. Encargos moratórios: serão cobrados multa de 2% + 1% de juros ao mês, na fatura seguinte.';
+      const BOLETO_INSTR = 'APOS O VENCIMENTO COBRAR 2% DE MULTA MAIS 1% DE MORA AO MES | ESTE BOLETO NAO QUITA DEBITOS ANTERIORES';
+      const nowIso = new Date().toISOString();
+
+      const [invSnap, txSnap, itemSnap, batchSnap, paySnap, supSnap] = await Promise.all([
+        getDocs(collection(db, 'purchase_invoices')),
+        getDocs(collection(db, 'stock_transactions')),
+        getDocs(collection(db, 'inventory_items')),
+        getDocs(collection(db, 'product_batches')),
+        getDocs(collection(db, 'accounts_payable')),
+        getDocs(collection(db, 'suppliers'))
+      ]);
+
+      const batch = writeBatch(db);
+      let opsCount = 0;
+
+      const isTargetSupplier = (cnpj, name) => {
+        const cleanC = String(cnpj || '').replace(/\D/g, '');
+        const normN = String(name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        return cleanC === '02486232000127' || (normN.includes('NKTECNOLOGIA') || normN.includes('NORTHTECNOLOGIA'));
+      };
+
+      const targetInvoices = invSnap.docs.filter(d => {
+        const x = d.data() || {};
+        const numClean = String(x.number || '').replace(/^0+/, '');
+        const hasEildItem = Array.isArray(x.items) && x.items.some(it => String(it.name || '').toUpperCase().includes('EILD 01/12/2026'));
+        return x.accessKey === ACCESS_KEY || (numClean === '23583' && (isTargetSupplier(x.supplierCnpj, x.supplierName) || hasEildItem));
+      });
+
+      const targetInvoiceIds = new Set(targetInvoices.map(d => d.id));
+      const falseItemIds = new Set();
+
+      for (const invDoc of targetInvoices) {
+        const cur = invDoc.data() || {};
+        for (const it of cur.items || []) {
+          if (it?.itemId && it.itemId !== 'SERVICE_NO_STOCK') falseItemIds.add(it.itemId);
+        }
+
+        const existingInst = Array.isArray(cur.installments) && cur.installments[0] ? cur.installments[0] : {};
+        const updatedInstallments = [{
+          ...existingInst,
+          installmentNumber: '1/1',
+          dueDate: '2027-01-15',
+          amount: 574.42,
+          digitableLine: existingInst.digitableLine || DIGITABLE_LINE,
+          bankCode: '208',
+          bankName: 'BTG Pactual',
+          agencyCode: '0001-0 / 8017504-0',
+          wallet: '1',
+          nossoNumero: '40295',
+          documentNumber: '73189',
+          especieDoc: 'DM',
+          boletoInstructions: BOLETO_INSTR
+        }];
+
+        batch.set(invDoc.ref, {
+          number: '23583',
+          series: '1',
+          competence: '12/2026',
+          accessKey: ACCESS_KEY,
+          issueDate: cur.issueDate || '2026-12-10',
+          supplierName: SUPPLIER_NAME,
+          supplierCnpj: SUPPLIER_CNPJ,
+          supplierPhone: cur.supplierPhone || '(31) 2595-0100',
+          supplierEmail: cur.supplierEmail || 'contato@northtecnologia.com.br',
+          supplierAddress: cur.supplierAddress || 'R ANTONIO FELICIO DOS SANTOS, 476, LARGO DOM JOAO',
+          supplierCity: cur.supplierCity || 'Diamantina / MG',
+          invoiceType: 'service',
+          documentModel: 'NFCom (Modelo 62)',
+          serviceDescription: SERVICE_DESC,
+          serviceCategory: SERVICE_CAT,
+          notes: NOTES,
+          totalValue: 574.42,
+          digitableLine: cur.digitableLine || DIGITABLE_LINE,
+          hasBoleto: true,
+          items: [{ name: SERVICE_DESC, quantity: 1, price: 574.42, total: 574.42, isService: true }],
+          installments: updatedInstallments,
+          updatedAt: nowIso
+        }, { merge: true });
+        opsCount++;
+      }
+
+      // Remove lançamentos acidentais de entrada no estoque ligados à NFCom 23583 / EILD
+      const deletedTxItemQty = new Map();
+      const remainingItemTxCounts = new Map();
+      for (const txDoc of txSnap.docs) {
+        const tx = txDoc.data() || {};
+        const notesUp = String(tx.notes || '').toUpperCase();
+        const itemUp = String(tx.itemName || '').toUpperCase();
+        const isFalseTx =
+          (notesUp.includes('23583') && (notesUp.includes('NF') || itemUp.includes('EILD'))) ||
+          itemUp.includes('EILD 01/12/2026') ||
+          (tx.itemId && falseItemIds.has(tx.itemId) && notesUp.includes('23583'));
+
+        if (isFalseTx) {
+          if (tx.itemId) {
+            deletedTxItemQty.set(tx.itemId, (deletedTxItemQty.get(tx.itemId) || 0) + (parseFloat(tx.quantity) || 0));
+          }
+          batch.delete(txDoc.ref);
+          opsCount++;
+        } else if (tx.itemId) {
+          remainingItemTxCounts.set(tx.itemId, (remainingItemTxCounts.get(tx.itemId) || 0) + 1);
+        }
+      }
+
+      for (const itDoc of itemSnap.docs) {
+        const it = itDoc.data() || {};
+        const nameUp = String(it.name || '').toUpperCase();
+        const isEildItem = nameUp.includes('EILD 01/12/2026');
+        if (isEildItem || falseItemIds.has(itDoc.id)) {
+          const otherTxCount = remainingItemTxCounts.get(itDoc.id) || 0;
+          if (otherTxCount === 0 && (isEildItem || nameUp.includes('EILD'))) {
+            batch.delete(itDoc.ref);
+            opsCount++;
+          } else {
+            const dec = deletedTxItemQty.get(itDoc.id) || 0;
+            if (dec > 0) {
+              const nextStock = Math.max(0, (parseFloat(it.currentStock) || 0) - dec);
+              batch.set(itDoc.ref, { currentStock: nextStock, updatedAt: nowIso }, { merge: true });
+              opsCount++;
+            }
+          }
+        }
+      }
+
+      for (const bDoc of batchSnap.docs) {
+        const b = bDoc.data() || {};
+        if (
+          String(b.invoiceNumber || '').replace(/^0+/, '') === '23583' ||
+          String(b.itemName || '').toUpperCase().includes('EILD 01/12/2026')
+        ) {
+          batch.delete(bDoc.ref);
+          opsCount++;
+        }
+      }
+
+      for (const pDoc of paySnap.docs) {
+        const p = pDoc.data() || {};
+        const numClean = String(p.invoiceNumber || '').replace(/^0+/, '');
+        const matchPay =
+          (p.invoiceId && targetInvoiceIds.has(p.invoiceId)) ||
+          p.accessKey === ACCESS_KEY ||
+          (numClean === '23583' && isTargetSupplier(p.cnpj, p.supplier));
+        if (!matchPay) continue;
+
+        batch.set(pDoc.ref, {
+          supplier: SUPPLIER_NAME,
+          cnpj: SUPPLIER_CNPJ,
+          description: `Entrada NFCom Nº 23583 - ${SERVICE_DESC} (Parc. 1/1)`,
+          amount: 574.42,
+          dueDate: '2027-01-15',
+          category: SERVICE_CAT,
+          invoiceNumber: '23583',
+          series: '1',
+          competence: '12/2026',
+          accessKey: ACCESS_KEY,
+          documentType: 'NFS-e',
+          digitableLine: p.digitableLine || DIGITABLE_LINE,
+          hasBoleto: true,
+          bankCode: '208',
+          bankName: 'BTG Pactual',
+          agencyCode: '0001-0 / 8017504-0',
+          wallet: '1',
+          nossoNumero: '40295',
+          boletoDocumentNumber: '73189',
+          boletoInstructions: BOLETO_INSTR,
+          invoiceNotes: NOTES,
+          notes: `NF: ${NOTES} | Boleto: ${BOLETO_INSTR}`,
+          updatedAt: nowIso
+        }, { merge: true });
+        opsCount++;
+      }
+
+      // Garante dados cadastrais completos do fornecedor N & K Tecnologia
+      const supMatch = supSnap.docs.find(d => isTargetSupplier(d.data()?.cnpj, d.data()?.name));
+      if (supMatch) {
+        batch.set(supMatch.ref, {
+          name: SUPPLIER_NAME,
+          cnpj: SUPPLIER_CNPJ,
+          phone: supMatch.data()?.phone || '(31) 2595-0100',
+          email: supMatch.data()?.email || 'contato@northtecnologia.com.br',
+          address: supMatch.data()?.address || 'R ANTONIO FELICIO DOS SANTOS, 476, LARGO DOM JOAO',
+          city: supMatch.data()?.city || 'Diamantina / MG',
+          updatedAt: nowIso
+        }, { merge: true });
+        opsCount++;
+      }
+
+      // Persiste os dois novos modelos oficiais no Firestore (document_models)
+      const { BUILT_IN_DOCUMENT_MODELS } = await import('../../utils/documentModelsEngine');
+      for (const modelId of ['builtin-nfcom-nk-tecnologia', 'builtin-boleto-btg-nk-tecnologia']) {
+        const bm = BUILT_IN_DOCUMENT_MODELS.find(m => m.id === modelId);
+        if (bm) {
+          batch.set(doc(db, 'document_models', bm.id), bm, { merge: true });
+          opsCount++;
+        }
+      }
+
+      await batch.commit();
+      await setDoc(markerRef, {
+        completed: true,
+        fixedInvoiceCount: targetInvoices.length,
+        opsCount,
+        fixedAt: nowIso
+      }, { merge: true });
+    } catch (err) {
+      console.warn('Aviso ao corrigir entrada NFCom 23583 no Firestore:', err);
+    } finally {
+      inFlightNfcom23583FixPromise = null;
+    }
+  })();
+
+  return inFlightNfcom23583FixPromise;
+}
+
 export const getPurchaseInvoices = async () => {
   if (USE_MOCK) return mockFirestore.getPurchaseInvoices();
   try {
     const { getFirestore, collection, getDocs } = await import('firebase/firestore');
     const db = getFirestore(app);
+    await ensureNfcom23583Fixed(db);
     const snap = await getDocs(collection(db, 'purchase_invoices'));
     return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
   } catch (e) {

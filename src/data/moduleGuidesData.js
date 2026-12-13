@@ -590,8 +590,8 @@ export const MODULE_GUIDES = {
         desc: 'Botão "Modelos" na aba Entradas para ensinar e gravar no banco qualquer layout de Nota Fiscal em PDF ou Boleto Bancário (inclusive PDFs impressos via "Microsoft Print to PDF" sem texto selecionável, lidos por QR Code fiscal, código de barras ITF-25 e OCR Visual em português). Preenche 100% dos campos, observações da nota, instruções do boleto e compara automaticamente Valor e CNPJ entre Nota e Boleto.'
       },
       {
-        title: 'Leitor Inteligente de Arquivos (XML & PDF DANFE / NFS-e / DANFSe v2.0 Nacional)',
-        desc: 'Importação com auto-reconhecimento de formato: XML SEFAZ para NF-e, XML ABRASF/Sistema Nacional NFS-e e PDFs oficiais (DANFE, espelhos municipais e DANFSe v2.0 Nacional com chave de 50 dígitos), extraindo número, série, DPS, competência, prestador, CNPJ, endereço, contato, valor líquido, descrição do serviço, observações complementares e parcelas.'
+        title: 'Leitor Inteligente de Arquivos (XML & PDF DANFE / NFS-e / DANFSe v2.0 / NFCom Mod. 62)',
+        desc: 'Importação com auto-reconhecimento de formato: XML SEFAZ para NF-e, XML NFCom (Modelo 62 — comunicação/telecom), XML ABRASF/Sistema Nacional NFS-e e PDFs oficiais (DANFE, DANFCom, espelhos municipais e DANFSe v2.0 Nacional), extraindo número, série, DPS, competência, prestador, CNPJ, endereço, contato, valor líquido, descrição do serviço, código de barras/boleto, observações complementares e parcelas.'
       },
       {
         title: 'Lançamento e Digitação Manual de Notas',

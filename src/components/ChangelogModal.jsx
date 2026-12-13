@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.111',
+      date: '13/12/2026',
+      title: 'Nex-Ai CLINIC (.STOCK & .FINANCE) — NFCom (Mod. 62), Boleto BTG Pactual (208-9) & Correção NF 23583',
+      description: 'Leitura nativa de NFCom (Modelo 62) em XML e PDF DANFCom como nota de serviço, decodificação e aprendizado do Boleto BTG Pactual (208-9) para N & K Tecnologia Ltda e conversão automática da entrada lançada como produto.',
+      changes: [
+        { type: 'NFCom XML & PDF', text: 'Auto-reconhecimento de NFCom (Modelo 62 / HubSoft) em XML e PDF DANFCom como Serviço, com código de barras e Pix.' },
+        { type: 'BTG Pactual 208-9', text: 'Decodificador FEBRABAN e modelos oficiais aprendidos para NFCom e Boleto BTG Pactual da N & K Tecnologia Ltda.' },
+        { type: 'Correção NF 23583', text: 'Conversão automática da entrada 23583 de Produto para Serviço, limpeza de item/saldo no estoque e atualização do Contas a Pagar.' }
+      ]
+    },
+    {
       version: 'v5.0.110',
       date: '11/12/2026',
       title: 'Nex-Ai CLINIC (.PATIENTS & .COMMISSIONS) — Base Ativa (12/2026) & Cards Restritos aos Pacientes Ativos',

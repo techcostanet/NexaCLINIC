@@ -28,7 +28,22 @@ export function normalizeTextToken(str) {
 export function decodeFebrabanFreeField(barcode44) {
   const b = cleanDigitsOnly(barcode44);
   if (b.length !== 44 || b.startsWith('8')) {
-    return { bankCode: '', wallet: '', nossoNumero: '', agencyCode: '', accountSignature: '' };
+    // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
+  if (bankCode === '208') {
+    const agency = b.slice(19, 23);
+    const agencyDac = b.slice(23, 24);
+    const nossoNumero = b.slice(24, 35);
+    const account = b.slice(35, 43);
+    return {
+      bankCode,
+      wallet: '1',
+      nossoNumero,
+      agencyCode: `${agency}-${agencyDac}`,
+      accountSignature: `208:${agency}:${account}`
+    };
+  }
+
+  return { bankCode: '', wallet: '', nossoNumero: '', agencyCode: '', accountSignature: '' };
   }
 
   const bankCode = b.slice(0, 3);
@@ -39,7 +54,22 @@ export function decodeFebrabanFreeField(barcode44) {
     const nossoNumero = b.slice(22, 30);
     const agency = b.slice(31, 35);
     const account = `${b.slice(35, 40)}-${b.slice(40, 41)}`;
+    // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
+  if (bankCode === '208') {
+    const agency = b.slice(19, 23);
+    const agencyDac = b.slice(23, 24);
+    const nossoNumero = b.slice(24, 35);
+    const account = b.slice(35, 43);
     return {
+      bankCode,
+      wallet: '1',
+      nossoNumero,
+      agencyCode: `${agency}-${agencyDac}`,
+      accountSignature: `208:${agency}:${account}`
+    };
+  }
+
+  return {
       bankCode,
       wallet,
       nossoNumero,
@@ -54,7 +84,22 @@ export function decodeFebrabanFreeField(barcode44) {
     const wallet = b.slice(23, 25);
     const nossoNumero = b.slice(25, 36);
     const account = b.slice(36, 43);
+    // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
+  if (bankCode === '208') {
+    const agency = b.slice(19, 23);
+    const agencyDac = b.slice(23, 24);
+    const nossoNumero = b.slice(24, 35);
+    const account = b.slice(35, 43);
     return {
+      bankCode,
+      wallet: '1',
+      nossoNumero,
+      agencyCode: `${agency}-${agencyDac}`,
+      accountSignature: `208:${agency}:${account}`
+    };
+  }
+
+  return {
       bankCode,
       wallet,
       nossoNumero,
@@ -68,7 +113,22 @@ export function decodeFebrabanFreeField(barcode44) {
     const beneficiaryCode = b.slice(20, 27);
     const nossoNumero = b.slice(27, 40);
     const wallet = b.slice(41, 44);
+    // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
+  if (bankCode === '208') {
+    const agency = b.slice(19, 23);
+    const agencyDac = b.slice(23, 24);
+    const nossoNumero = b.slice(24, 35);
+    const account = b.slice(35, 43);
     return {
+      bankCode,
+      wallet: '1',
+      nossoNumero,
+      agencyCode: `${agency}-${agencyDac}`,
+      accountSignature: `208:${agency}:${account}`
+    };
+  }
+
+  return {
       bankCode,
       wallet,
       nossoNumero,
@@ -83,7 +143,22 @@ export function decodeFebrabanFreeField(barcode44) {
     const agency = b.slice(20, 24);
     const clientCode = b.slice(26, 33);
     const nossoNumero = b.slice(33, 41);
+    // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
+  if (bankCode === '208') {
+    const agency = b.slice(19, 23);
+    const agencyDac = b.slice(23, 24);
+    const nossoNumero = b.slice(24, 35);
+    const account = b.slice(35, 43);
     return {
+      bankCode,
+      wallet: '1',
+      nossoNumero,
+      agencyCode: `${agency}-${agencyDac}`,
+      accountSignature: `208:${agency}:${account}`
+    };
+  }
+
+  return {
       bankCode,
       wallet,
       nossoNumero,
@@ -98,7 +173,22 @@ export function decodeFebrabanFreeField(barcode44) {
     const agency = b.slice(31, 35);
     const posto = b.slice(35, 37);
     const benef = b.slice(37, 42);
+    // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
+  if (bankCode === '208') {
+    const agency = b.slice(19, 23);
+    const agencyDac = b.slice(23, 24);
+    const nossoNumero = b.slice(24, 35);
+    const account = b.slice(35, 43);
     return {
+      bankCode,
+      wallet: '1',
+      nossoNumero,
+      agencyCode: `${agency}-${agencyDac}`,
+      accountSignature: `208:${agency}:${account}`
+    };
+  }
+
+  return {
       bankCode,
       wallet: b.slice(19, 20),
       nossoNumero,
@@ -112,12 +202,42 @@ export function decodeFebrabanFreeField(barcode44) {
     const convenio = b.slice(25, 32);
     const nossoNumero = b.slice(25, 42);
     const wallet = b.slice(42, 44);
+    // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
+  if (bankCode === '208') {
+    const agency = b.slice(19, 23);
+    const agencyDac = b.slice(23, 24);
+    const nossoNumero = b.slice(24, 35);
+    const account = b.slice(35, 43);
     return {
+      bankCode,
+      wallet: '1',
+      nossoNumero,
+      agencyCode: `${agency}-${agencyDac}`,
+      accountSignature: `208:${agency}:${account}`
+    };
+  }
+
+  return {
       bankCode,
       wallet,
       nossoNumero,
       agencyCode: convenio,
       accountSignature: `001:${convenio}`
+    };
+  }
+
+  // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
+  if (bankCode === '208') {
+    const agency = b.slice(19, 23);
+    const agencyDac = b.slice(23, 24);
+    const nossoNumero = b.slice(24, 35);
+    const account = b.slice(35, 43);
+    return {
+      bankCode,
+      wallet: '1',
+      nossoNumero,
+      agencyCode: `${agency}-${agencyDac}`,
+      accountSignature: `208:${agency}:${account}`
     };
   }
 
@@ -199,6 +319,67 @@ export const BUILT_IN_DOCUMENT_MODELS = [
       { field: 'instructions', mode: 'section', labelHeader: 'INSTRUCOES' }
     ],
     createdAt: '2026-12-10T16:55:00.000Z'
+  },
+  {
+    id: 'builtin-nfcom-nk-tecnologia',
+    isBuiltIn: true,
+    docCategory: 'invoice',
+    invoiceType: 'service',
+    layoutFamily: 'NFCOM_MODELO_62',
+    modelName: 'NFCom Modelo 62 (HubSoft) — N & K Tecnologia Ltda',
+    supplierName: 'N & K TECNOLOGIA LTDA',
+    supplierCnpj: '02486232000127',
+    supplierPhone: '(31) 2595-0100',
+    supplierEmail: 'contato@northtecnologia.com.br',
+    supplierAddress: 'R ANTONIO FELICIO DOS SANTOS, 476, LARGO DOM JOAO',
+    supplierCity: 'Diamantina / MG',
+    supplierCep: '39100-000',
+    defaultCategory: 'TI, Telecom & Softwares de Saúde',
+    sampleNumber: '23583',
+    sampleValue: 574.42,
+    defaultServiceDescription: '(+) EILD 01/12/2026 a 31/12/2026',
+    defaultNotes: 'O pagamento desta Fatura/ Nota Fiscal não liquida débitos anteriores. Encargos moratórios: serão cobrados multa de 2% + 1% de juros ao mês, na fatura seguinte.',
+    headerKeywords: [
+      'NOTA FISCAL FATURA DE SERVICOS DE COMUNICACAO ELETRONICA',
+      'VALOR TOTAL NFCOM',
+      'MODELO: 62',
+      'HUBSOFT'
+    ],
+    anchors: [
+      { field: 'supplierName', mode: 'inline', labelHeader: 'RAZAO SOCIAL:' },
+      { field: 'number', mode: 'inline', labelHeader: 'NOTA FISCAL FATURA Nº:' },
+      { field: 'series', mode: 'inline', labelHeader: 'SERIE:' },
+      { field: 'competence', mode: 'inline', labelHeader: 'REFERENCIA:' },
+      { field: 'totalValue', mode: 'next_line', labelHeader: 'VALOR TOTAL NFCOM' },
+      { field: 'notes', mode: 'section', labelHeader: 'INFORMACOES COMPLEMENTARES' }
+    ],
+    createdAt: '2026-12-13T17:40:00.000Z'
+  },
+  {
+    id: 'builtin-boleto-btg-nk-tecnologia',
+    isBuiltIn: true,
+    docCategory: 'boleto',
+    layoutFamily: 'BOLETO_FEBRABAN_BTG_208',
+    modelName: 'Boleto BTG Pactual (208-9) — N & K Tecnologia Ltda',
+    bankCode: '208',
+    bankName: 'BTG Pactual',
+    barcodeAccountSignature: '208:0001:00801750',
+    beneficiaryName: 'N & K TECNOLOGIA LTDA',
+    beneficiaryCnpj: '02486232000127',
+    agencyCode: '0001-0 / 8017504-0',
+    wallet: '1',
+    especieDoc: 'DM',
+    sampleDocumentNumber: '73189',
+    sampleValue: 574.42,
+    defaultInstructions: 'APOS O VENCIMENTO COBRAR 2% DE MULTA MAIS 1% DE MORA AO MES | ESTE BOLETO NAO QUITA DEBITOS ANTERIORES',
+    headerKeywords: ['208-9', 'BTG PACTUAL', 'RECIBO DO PAGADOR'],
+    anchors: [
+      { field: 'agencyCode', mode: 'inline', labelHeader: 'AG/COD. BENEFICIARIO' },
+      { field: 'documentNumber', mode: 'next_line', labelHeader: 'Nº DOCUMENTO' },
+      { field: 'nossoNumero', mode: 'next_line', labelHeader: 'NOSSO NUMERO' },
+      { field: 'instructions', mode: 'section', labelHeader: 'INSTRUCOES DE RESPONSABILIDADE DO BENEFICIARIO' }
+    ],
+    createdAt: '2026-12-13T17:40:00.000Z'
   }
 ];
 
@@ -337,9 +518,10 @@ export function buildLearnedModelPayload({
   // Coleta palavras-chave de assinatura do cabeçalho (primeiras 8 linhas)
   const knownLayoutTokens = [
     'DANFSE', 'DOCUMENTO AUXILIAR DA NFS-E', 'SISTEMA NACIONAL DA NFS-E',
+    'NOTA FISCAL FATURA DE SERVICOS DE COMUNICACAO ELETRONICA', 'VALOR TOTAL NFCOM', 'NFCOM', 'HUBSOFT', 'MODELO: 62',
     'PREFEITURA MUNICIPAL', 'NOTA FISCAL DE SERVICO', 'DANFE', 'CONTA AZUL',
     'FOCUS NFE', 'GINFES', 'BETHA', 'ISS.NET', 'ABRASF',
-    'BANCO ITAU', 'BRADESCO', 'SICOOB', 'SICREDI', 'SANTANDER', 'BANCO DO BRASIL', 'CAIXA', 'RECIBO DO PAGADOR'
+    'BANCO ITAU', 'BTG PACTUAL', '208-9', 'BRADESCO', 'SICOOB', 'SICREDI', 'SANTANDER', 'BANCO DO BRASIL', 'CAIXA', 'RECIBO DO PAGADOR'
   ];
   const normFull = normalizeTextToken(fullText);
   const headerKeywords = knownLayoutTokens.filter(tk => normFull.includes(tk));
@@ -355,7 +537,22 @@ export function buildLearnedModelPayload({
   );
 
   if (docCategory === 'boleto') {
+    // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
+  if (bankCode === '208') {
+    const agency = b.slice(19, 23);
+    const agencyDac = b.slice(23, 24);
+    const nossoNumero = b.slice(24, 35);
+    const account = b.slice(35, 43);
     return {
+      bankCode,
+      wallet: '1',
+      nossoNumero,
+      agencyCode: `${agency}-${agencyDac}`,
+      accountSignature: `208:${agency}:${account}`
+    };
+  }
+
+  return {
       id: existingId || `model-boleto-${cnpjClean || Date.now()}`,
       docCategory: 'boleto',
       layoutFamily: headerKeywords[0] || 'CUSTOM_BOLETO',
@@ -375,6 +572,21 @@ export function buildLearnedModelPayload({
       anchors: learnedAnchors,
       updatedAt: new Date().toISOString(),
       createdAt: new Date().toISOString()
+    };
+  }
+
+  // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
+  if (bankCode === '208') {
+    const agency = b.slice(19, 23);
+    const agencyDac = b.slice(23, 24);
+    const nossoNumero = b.slice(24, 35);
+    const account = b.slice(35, 43);
+    return {
+      bankCode,
+      wallet: '1',
+      nossoNumero,
+      agencyCode: `${agency}-${agencyDac}`,
+      accountSignature: `208:${agency}:${account}`
     };
   }
 
@@ -581,12 +793,17 @@ export function applyLearnedBoletoModels(extracted, rawLines = [], fullText = ''
   const extCnpj = cleanDigitsOnly(result.beneficiaryCnpj);
   const normFull = normalizeTextToken(fullText);
 
-  // 1. Match determinístico por assinatura de conta no código de barras (ex: 341:6505:151420) ou CNPJ do beneficiário
-  const beneficiaryModel = models.find(m =>
-    (result.barcodeAccountSignature && m.barcodeAccountSignature && m.barcodeAccountSignature === result.barcodeAccountSignature) ||
-    (extCnpj && m.beneficiaryCnpj && cleanDigitsOnly(m.beneficiaryCnpj) === extCnpj) ||
-    (m.beneficiaryName && m.beneficiaryName.length > 4 && normFull.includes(normalizeTextToken(m.beneficiaryName)))
-  );
+  // 1. Match determinístico por assinatura de conta no código de barras (ex: 341:6505:151420 ou 208:0001:00801750) ou CNPJ do beneficiário
+  const normBenef = normalizeTextToken(result.beneficiaryName).replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const beneficiaryModel = models.find(m => {
+    const modelNorm = normalizeTextToken(m.beneficiaryName).replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    return (
+      (result.barcodeAccountSignature && m.barcodeAccountSignature && m.barcodeAccountSignature === result.barcodeAccountSignature) ||
+      (extCnpj && m.beneficiaryCnpj && cleanDigitsOnly(m.beneficiaryCnpj) === extCnpj) ||
+      (m.beneficiaryName && m.beneficiaryName.length > 4 && normFull.includes(normalizeTextToken(m.beneficiaryName))) ||
+      (normBenef.length >= 6 && modelNorm && modelNorm.startsWith(normBenef))
+    );
+  });
 
   // 2. Match por banco / layout
   const layoutModel = beneficiaryModel || models.find(m =>
@@ -614,7 +831,14 @@ export function applyLearnedBoletoModels(extracted, rawLines = [], fullText = ''
     result.matchedModelId = beneficiaryModel.id;
     result.matchedModelName = beneficiaryModel.modelName;
 
-    if (!result.beneficiaryName) result.beneficiaryName = beneficiaryModel.beneficiaryName;
+    if (
+      !result.beneficiaryName ||
+      (beneficiaryModel.beneficiaryName &&
+        result.beneficiaryName.length < beneficiaryModel.beneficiaryName.length &&
+        normalizeTextToken(beneficiaryModel.beneficiaryName).startsWith(normalizeTextToken(result.beneficiaryName)))
+    ) {
+      result.beneficiaryName = beneficiaryModel.beneficiaryName;
+    }
     if (!result.beneficiaryCnpj && beneficiaryModel.beneficiaryCnpj) {
       result.beneficiaryCnpj = cleanDigitsOnly(beneficiaryModel.beneficiaryCnpj);
     }

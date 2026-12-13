@@ -1,3 +1,14 @@
+## [v5.0.111] - 13 de Dezembro, 2026
+### Nex-Ai CLINIC (.STOCK & .FINANCE) — Suporte Nativo a NFCom (Modelo 62), Boleto BTG Pactual (208-9) & Saneamento da NF 23583
+- **Suporte Nativo a NFCom (Modelo 62) em XML & PDF DANFCom (`useStockLogic.jsx`, `danfePdfParser.js`, `documentModelsEngine.js`):**
+  - Implementado reconhecimento completo de XML **`NFCom`** (`nfcomProc`, `NFCom`, `infNFCom`, `mod === '62'`) como **Nota Fiscal de Serviço** (`SERVICE_NO_STOCK`), extraindo número, série, chave, competência (`CompetFat`), vencimento (`dVencFat`), descrição do serviço, `<codBarras>` convertido em linha digitável de 47 dígitos e Pix Copia e Cola (`urlQRCodePIX`).
+  - Aprimorado o leitor de PDF (`danfePdfParser.js`) para identificar layouts **`DANFCom` / `MODELO: 62` / `VALOR TOTAL NFCOM` / `HubSoft`**, extraindo tabela de serviços, referência, telefone sem parênteses, observações complementares e evitando reaproveitamento indevido do tipo de nota anterior.
+- **Boleto BTG Pactual (Banco `208-9`) & Novos Modelos Pré-Aprendidos (`documentModelsEngine.js`, `boletoParser.js`, `StockPanel.jsx`, `DocumentModelTrainerModal.jsx`):**
+  - Adicionado decodificador FEBRABAN para o **Banco BTG Pactual (`208`)**, extração de agência/código multi-linha e carteira de 1 dígito.
+  - Gravados nativamente os modelos **`builtin-nfcom-nk-tecnologia`** (NFCom Modelo 62 — N & K Tecnologia Ltda) e **`builtin-boleto-btg-nk-tecnologia`** (Boleto BTG Pactual 208-9), incluindo categoria `TI, Telecom & Softwares de Saúde` (`Telecom e TI`).
+- **Correção da Entrada Indevida NF `23583` (`financialService.js`, `useStockLogic.jsx`, `scripts/fix_nfcom_23583.mjs`):**
+  - Criada rotina idempotente `ensureNfcom23583Fixed` para converter a NF `23583` (`N & K TECNOLOGIA LTDA`, `R$ 574,42`) de Produto para Serviço, remover a movimentação e item falso no estoque (`(+) EILD 01/12/2026...`) e atualizar o título vinculado no Contas a Pagar (`2027-01-15`, BTG Pactual `208-9`).
+
 ## [v5.0.110] - 11 de Dezembro, 2026
 ### Nex-Ai CLINIC (.PATIENTS & .COMMISSIONS) — Base Ativa de Pacientes (12/2026) & Cards Restritos aos Tratamentos Ativos
 - **Atualização Cadastral em Massa (`SELECT_GERAL` 12/2026 — `allEnrichedPatients.json`, `patientService.js`, `PatientsPanel.jsx`, `scripts/sync_patients_from_select_geral.mjs`):**

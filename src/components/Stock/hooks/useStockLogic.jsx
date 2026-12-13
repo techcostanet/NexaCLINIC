@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { dbService } from '../../../firebase';
 import { useUnit } from '../../../contexts/UnitContext';
 import { parseDanfePdf } from '../../../utils/danfePdfParser';
-import { parseBoletoPdf, parseBoletoImage, formatDigitableLine, cleanDigitableLine } from '../../../utils/boletoParser';
+import { parseBoletoPdf, parseBoletoImage, formatDigitableLine, cleanDigitableLine, barcode44ToDigitableLine } from '../../../utils/boletoParser';
 import { getCachedDocumentModels } from '../../../utils/documentModelsEngine';
 import { getLocalDateString, formatDateBR } from '../../../utils/dateUtils';
 import { 
@@ -462,7 +462,9 @@ export function useStockLogic(currentUser) {
   const fetchInitialData = async () => {
     setLoading(true);
     try {
-      const [itemList, supList, secList, catList, locList, batchList, kitList, reqList, tSettings, invList, payList] = await Promise.all([
+      // Garante execução prévia da saneamento/migração de notas antes de carregar saldos e títulos
+      const invList = dbService.getPurchaseInvoices ? await dbService.getPurchaseInvoices().catch(() => []) : [];
+      const [itemList, supList, secList, catList, locList, batchList, kitList, reqList, tSettings, payList] = await Promise.all([
         dbService.getInventoryItems ? dbService.getInventoryItems().catch(() => []) : [],
         dbService.getSuppliers ? dbService.getSuppliers().catch(() => []) : [],
         dbService.getStockSectors ? dbService.getStockSectors().catch(() => []) : [],
@@ -472,7 +474,6 @@ export function useStockLogic(currentUser) {
         dbService.getProductKits ? dbService.getProductKits().catch(() => []) : [],
         dbService.getMaterialRequisitions ? dbService.getMaterialRequisitions().catch(() => []) : [],
         dbService.getTenantSettings ? dbService.getTenantSettings().catch(() => ({ requisitionTTLHours: 1 })) : { requisitionTTLHours: 1 },
-        dbService.getPurchaseInvoices ? dbService.getPurchaseInvoices().catch(() => []) : [],
         dbService.getAccountsPayable ? dbService.getAccountsPayable().catch(() => []) : []
       ]);
       
@@ -1700,9 +1701,14 @@ export function useStockLogic(currentUser) {
       const byCnpj = suppliers.find(s => cleanCnpj(s.cnpj) === cnpjDigits);
       if (byCnpj) return byCnpj;
     }
+    const normAlnum = (val) => String(val || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     const normTarget = String(rawName || '').trim().toUpperCase();
+    const compactTarget = normAlnum(rawName);
     if (normTarget && normTarget.length >= 4 && !normTarget.includes('IDENTIFICADO VIA PDF')) {
-      const byName = suppliers.find(s => String(s.name || '').trim().toUpperCase() === normTarget);
+      const byName = suppliers.find(s => {
+        const sName = String(s.name || '').trim().toUpperCase();
+        return sName === normTarget || (compactTarget.length >= 6 && normAlnum(sName) === compactTarget);
+      });
       if (byName) return byName;
     }
     return null;
@@ -1856,7 +1862,7 @@ export function useStockLogic(currentUser) {
       try {
         const arrayBuffer = await file.arrayBuffer();
         const parsed = await parseDanfePdf(arrayBuffer, file.name);
-        const isService = (xmlData?.invoiceType === 'service') || (parsed.invoiceType === 'service') || (!parsed.items || parsed.items.length === 0);
+        const isService = (parsed.invoiceType === 'service') || (!parsed.items || parsed.items.length === 0);
 
         const sumInst = (parsed.installments || []).reduce((acc, inst) => acc + (parseFloat(inst.amount) || 0), 0);
         const finalTotal = (parseFloat(parsed.totalValue) > 0) ? parseFloat(parsed.totalValue) : sumInst;
@@ -1865,6 +1871,18 @@ export function useStockLogic(currentUser) {
         const existingSupplier = findExistingSupplierSafe(parsed.supplierCnpj, parsed.supplierName);
         const resolvedSupName = existingSupplier?.name || parsed.supplierName || '';
         const resolvedSupCnpj = parsed.supplierCnpj || cleanCnpj(existingSupplier?.cnpj || '');
+        const formattedEmbeddedLine = parsed.digitableLine ? cleanDigitableLine(parsed.digitableLine) : '';
+        const normalizedInstallments = (parsed.installments && parsed.installments.length > 0)
+          ? parsed.installments.map((inst, idx) => ({
+              ...inst,
+              digitableLine: cleanDigitableLine(inst.digitableLine || (idx === 0 ? formattedEmbeddedLine : ''))
+            }))
+          : [{
+              installmentNumber: '1/1',
+              dueDate: parsed.issueDate || todayLocal,
+              amount: finalTotal,
+              digitableLine: formattedEmbeddedLine
+            }];
 
         setXmlData({
           number: parsed.number,
@@ -1882,28 +1900,23 @@ export function useStockLogic(currentUser) {
           supplierAddress: parsed.supplierAddress || existingSupplier?.address || '',
           supplierCity: parsed.supplierCity || existingSupplier?.city || '',
           items: isService ? [] : parsed.items,
-          installments: (parsed.installments && parsed.installments.length > 0) ? parsed.installments : [{
-            installmentNumber: '1/1',
-            dueDate: parsed.issueDate || todayLocal,
-            amount: finalTotal,
-            digitableLine: parsed.digitableLine || ''
-          }],
+          installments: normalizedInstallments,
           sourceType: 'PDF',
           invoiceType: isService ? 'service' : 'product',
           serviceDescription: parsed.serviceDescription || (isService ? `Prestação de serviços conforme documento Nº ${parsed.number}` : ''),
-          serviceCategory: parsed.serviceCategory || xmlData?.serviceCategory || 'Serviços Terceirizados',
+          serviceCategory: parsed.serviceCategory || 'Serviços Terceirizados',
           notes: parsed.notes || '',
-          digitableLine: parsed.digitableLine || '',
+          digitableLine: formattedEmbeddedLine,
           matchedModelName: parsed.matchedModelName || '',
           usedOcr: Boolean(parsed.usedOcr)
         });
 
-        // Se o PDF já continha linha digitável de boleto (ex: 4INFRA / Conta Azul), pré-preenche boletoData
-        if (parsed.digitableLine) {
+        // Se o PDF já continha linha digitável de boleto (ex: 4INFRA / NFCom), pré-preenche boletoData
+        if (formattedEmbeddedLine) {
           setBoletoData(prev => ({
             ...prev,
-            digitableLine: parsed.digitableLine,
-            dueDate: parsed.installments?.[0]?.dueDate || '',
+            digitableLine: formattedEmbeddedLine,
+            dueDate: normalizedInstallments[0]?.dueDate || '',
             amount: String(finalTotal || '')
           }));
         }
@@ -1994,6 +2007,173 @@ export function useStockLogic(currentUser) {
         const parser = new DOMParser();
         const xmlDoc = parser.parseFromString(evt.target.result, 'text/xml');
         
+        // Verifica se é XML de NFCom (Modelo 62 - Nota Fiscal Fatura de Serviços de Comunicação Eletrônica)
+        const xmlMod = xmlDoc.getElementsByTagName('mod')[0]?.textContent?.trim();
+        const isNfcomXml = xmlDoc.getElementsByTagName('nfcomProc').length > 0 ||
+                           xmlDoc.getElementsByTagName('NFCom').length > 0 ||
+                           xmlDoc.getElementsByTagName('infNFCom').length > 0 ||
+                           xmlMod === '62';
+
+        if (isNfcomXml) {
+          const numNfcom = String(parseInt(xmlDoc.getElementsByTagName('nNF')[0]?.textContent || '0', 10) || xmlDoc.getElementsByTagName('nNF')[0]?.textContent || '');
+          const serieNfcom = xmlDoc.getElementsByTagName('serie')[0]?.textContent?.trim() || '1';
+          const chNfcom = xmlDoc.getElementsByTagName('chNFCom')[0]?.textContent?.trim() ||
+                          xmlDoc.getElementsByTagName('infNFCom')[0]?.getAttribute('Id')?.replace(/^NFCom/i, '') || '';
+          const dhEmiRaw = xmlDoc.getElementsByTagName('dhEmi')[0]?.textContent || '';
+          const issueDateNfcom = dhEmiRaw ? dhEmiRaw.substring(0, 10) : getLocalDateString();
+
+          const compFatRaw = xmlDoc.getElementsByTagName('CompetFat')[0]?.textContent?.trim() || '';
+          const competenceNfcom = /^\d{6}$/.test(compFatRaw) ? `${compFatRaw.slice(4, 6)}/${compFatRaw.slice(0, 4)}` : '';
+          const dVencFat = xmlDoc.getElementsByTagName('dVencFat')[0]?.textContent?.trim() || '';
+          const codBarras44 = cleanDigitableLine(xmlDoc.getElementsByTagName('codBarras')[0]?.textContent || '');
+          const digitableFromBarcode = codBarras44.length === 44 ? barcode44ToDigitableLine(codBarras44) : codBarras44;
+
+          const rawEmitName = (xmlDoc.querySelector('emit xNome')?.textContent || xmlDoc.getElementsByTagName('xNome')[0]?.textContent || 'Prestador NFCom').replace(/\s+/g, ' ').trim();
+          const emitCnpj = xmlDoc.querySelector('emit CNPJ')?.textContent?.trim() || '';
+          const emitFoneRaw = xmlDoc.querySelector('emit enderEmit fone')?.textContent?.trim() || '';
+          const emitEmail = (xmlDoc.querySelector('emit enderEmit email')?.textContent || '').trim().toLowerCase();
+          const emitLgr = xmlDoc.querySelector('emit enderEmit xLgr')?.textContent?.trim() || '';
+          const emitNro = xmlDoc.querySelector('emit enderEmit nro')?.textContent?.trim() || '';
+          const emitBairro = xmlDoc.querySelector('emit enderEmit xBairro')?.textContent?.trim() || '';
+          const emitMun = xmlDoc.querySelector('emit enderEmit xMun')?.textContent?.trim() || '';
+          const emitUf = xmlDoc.querySelector('emit enderEmit UF')?.textContent?.trim() || '';
+          const emitAddress = [emitLgr, emitNro, emitBairro].filter(Boolean).join(', ');
+          const emitCity = [emitMun, emitUf].filter(Boolean).join(' / ');
+          const emitPhone = /^\d{10}$/.test(emitFoneRaw)
+            ? `(${emitFoneRaw.slice(0, 2)}) ${emitFoneRaw.slice(2, 6)}-${emitFoneRaw.slice(6)}`
+            : emitFoneRaw;
+
+          const vNfcom = parseFloat(
+            xmlDoc.getElementsByTagName('vTotDFe')[0]?.textContent ||
+            xmlDoc.getElementsByTagName('vNF')[0]?.textContent ||
+            0
+          );
+
+          const detProds = [...xmlDoc.getElementsByTagName('xProd')]
+            .map(n => (n.textContent || '').replace(/\s+/g, ' ').trim())
+            .filter(Boolean);
+          const serviceDescNfcom = detProds.join(' | ') || `Serviço de Comunicação NFCom Nº ${numNfcom}`;
+
+          const pixPayload = xmlDoc.getElementsByTagName('urlQRCodePIX')[0]?.textContent?.trim() || '';
+          const nfcomNotes = [
+            xmlDoc.getElementsByTagName('infCpl')[0]?.textContent || '',
+            pixPayload ? `Pix Copia e Cola: ${pixPayload}` : ''
+          ].filter(Boolean).join(' | ').trim();
+
+          const defaultDue = new Date();
+          defaultDue.setDate(defaultDue.getDate() + 30);
+          const dueDateNfcom = /^\d{4}-\d{2}-\d{2}$/.test(dVencFat) ? dVencFat : defaultDue.toISOString().substring(0, 10);
+
+          const existingSupplier = findExistingSupplierSafe(emitCnpj, rawEmitName);
+          const resolvedSupName = existingSupplier?.name || rawEmitName;
+
+          const nfcomInstallments = [{
+            installmentNumber: '1/1',
+            dueDate: dueDateNfcom,
+            amount: vNfcom,
+            digitableLine: digitableFromBarcode || ''
+          }];
+
+          setXmlData({
+            number: numNfcom,
+            series: serieNfcom,
+            competence: competenceNfcom,
+            accessKey: chNfcom,
+            issueDate: issueDateNfcom,
+            entryDate: getLocalDateString(),
+            totalValue: vNfcom,
+            supplierName: resolvedSupName,
+            supplierCnpj: emitCnpj,
+            supplierPhone: emitPhone || existingSupplier?.phone || '',
+            supplierEmail: emitEmail || existingSupplier?.email || '',
+            supplierAddress: emitAddress || existingSupplier?.address || '',
+            supplierCity: emitCity || existingSupplier?.city || '',
+            serviceDescription: serviceDescNfcom.slice(0, 500),
+            serviceCategory: 'TI, Telecom & Softwares de Saúde',
+            notes: nfcomNotes,
+            digitableLine: digitableFromBarcode || '',
+            documentModel: 'NFCom (Modelo 62)',
+            matchedModelName: 'NFCom Modelo 62 (XML)',
+            items: [{
+              xmlCode: 'SERV-NFCOM',
+              xmlName: serviceDescNfcom.slice(0, 200),
+              quantity: 1,
+              price: vNfcom,
+              total: vNfcom,
+              batch: '',
+              expiryDate: '',
+              isService: true
+            }],
+            installments: nfcomInstallments,
+            sourceType: 'XML',
+            invoiceType: 'service'
+          });
+
+          if (digitableFromBarcode) {
+            setBoletoData(prev => ({
+              ...prev,
+              digitableLine: digitableFromBarcode,
+              dueDate: dueDateNfcom,
+              amount: String(vNfcom || '')
+            }));
+          }
+
+          const formattedCnpj = formatCnpj(emitCnpj);
+          if (existingSupplier) {
+            setSupplierMapping({
+              exists: true,
+              id: existingSupplier.id,
+              name: existingSupplier.name,
+              cnpj: existingSupplier.cnpj || formattedCnpj,
+              contact: existingSupplier.contact || '',
+              phone: existingSupplier.phone || emitPhone || '',
+              email: existingSupplier.email || emitEmail || '',
+              address: existingSupplier.address || emitAddress || '',
+              city: existingSupplier.city || emitCity || ''
+            });
+          } else {
+            setSupplierMapping({
+              exists: false,
+              id: '',
+              name: resolvedSupName,
+              cnpj: formattedCnpj,
+              contact: 'Prestador NFCom (Mod. 62)',
+              phone: emitPhone || '',
+              email: emitEmail || '',
+              address: emitAddress || '',
+              city: emitCity || ''
+            });
+          }
+
+          setItemMappings([{
+            xmlCode: 'SERV-NFCOM',
+            xmlName: serviceDescNfcom.slice(0, 200),
+            quantity: 1,
+            price: vNfcom,
+            batch: '',
+            expiryDate: '',
+            mappedItemId: 'SERVICE_NO_STOCK'
+          }]);
+
+          const dupCheck = checkDuplicateInvoice({
+            number: numNfcom,
+            accessKey: chNfcom,
+            supplierCnpj: emitCnpj,
+            supplierName: resolvedSupName
+          });
+
+          if (dupCheck.isDuplicate) {
+            setDuplicateInvoiceWarning(dupCheck);
+            showAlert(`Atenção: NFCom Nº ${numNfcom} já cadastrada no sistema (${dupCheck.reason})!`, 'danger');
+            setXmlWizardStep(1);
+            return;
+          }
+
+          setDuplicateInvoiceWarning(null);
+          setXmlWizardStep(2);
+          return;
+        }
+
         // Verifica se é XML de NFS-e (padrão ABRASF, municipal ou nacional)
         const isNfseXml = xmlDoc.getElementsByTagName('CompNfse').length > 0 ||
                           xmlDoc.getElementsByTagName('Nfse').length > 0 ||

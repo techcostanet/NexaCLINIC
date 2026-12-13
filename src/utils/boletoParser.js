@@ -641,8 +641,8 @@ export function extractStructuredBoletoTextFields(fullText = '', lines = []) {
     }
   }
 
-  // 3. Agência / Código Beneficiário (ex: 6505/15142 - 0)
-  const agMatch = topSlipText.match(/\b(\d{4}\s*\/\s*\d{4,8}\s*-\s*\d)\b/);
+  // 3. Agência / Código Beneficiário (ex: 6505/15142 - 0 ou BTG 0001-0 / 8017504-0)
+  const agMatch = topSlipText.match(/\b(\d{4}(?:-\d)?\s*\/\s*\d{4,8}\s*-\s*\d)\b/);
   if (agMatch) {
     fields.agencyCode = agMatch[1].replace(/\s+/g, '');
   }
@@ -675,11 +675,45 @@ export function extractStructuredBoletoTextFields(fullText = '', lines = []) {
     }
   }
 
-  // 5. Carteira (linha abaixo de Uso do Banco | Carteira | Espécie)
+  // 4.5 Fallbacks por rótulo para layouts multi-linha (ex: BTG Pactual)
+  if (!fields.documentNumber) {
+    const numDocIdx = topSlipLines.findIndex(l => /^(?:N[º°o.]?\s*DOCUMENTO|NUM\.?\s*DO\s*DOCUMENTO)/i.test(l.trim()));
+    if (numDocIdx >= 0) {
+      const sameLine = topSlipLines[numDocIdx].replace(/^.*?(?:N[º°o.]?\s*DOCUMENTO|NUM\.?\s*DO\s*DOCUMENTO)[:\s]*/i, '').trim();
+      const cand = sameLine || (topSlipLines[numDocIdx + 1] || '').trim();
+      const m = cand.match(/^([A-Z0-9\-\/]{2,20})\b/i);
+      if (m) fields.documentNumber = m[1];
+    }
+  }
+
+  if (!fields.nossoNumero) {
+    const nnIdx = topSlipLines.findIndex(l => /^NOSSO\s+N[ÚU]MERO/i.test(l.trim()));
+    if (nnIdx >= 0) {
+      const sameLine = topSlipLines[nnIdx].replace(/^.*?NOSSO\s+N[ÚU]MERO[:\s]*/i, '').trim();
+      const cand = sameLine || (topSlipLines[nnIdx + 1] || '').trim();
+      const m = cand.match(/^([0-9\-/]{3,20})\b/);
+      if (m) fields.nossoNumero = m[1];
+    }
+  }
+
+  if (!fields.especieDoc) {
+    const espLine = topSlipLines.find(l => /ESP[ÉE]CIE\s+DOC\.?\s+(DM|DS|NP|RC|NF|ND|OU|SERV|FAT)\b/i.test(l));
+    if (espLine) {
+      const m = espLine.match(/ESP[ÉE]CIE\s+DOC\.?\s+(DM|DS|NP|RC|NF|ND|OU|SERV|FAT)\b/i);
+      if (m) fields.especieDoc = m[1].toUpperCase();
+    }
+  }
+
+  // 5. Carteira (aceita 1 a 3 dígitos, ex: BTG Carteira 1 ou Itaú 109)
   const cartIdx = topSlipLines.findIndex(l => /\bCARTEIRA\b/i.test(l));
-  if (cartIdx >= 0 && topSlipLines[cartIdx + 1]) {
-    const cMatch = topSlipLines[cartIdx + 1].match(/\b(\d{2,3})\b/);
-    if (cMatch) fields.wallet = cMatch[1];
+  if (cartIdx >= 0) {
+    const inlineCart = topSlipLines[cartIdx].match(/\bCARTEIRA\b[:\s]*(\d{1,3})\b/i);
+    if (inlineCart) {
+      fields.wallet = inlineCart[1];
+    } else if (topSlipLines[cartIdx + 1]) {
+      const cMatch = topSlipLines[cartIdx + 1].match(/\b(\d{1,3})\b/);
+      if (cMatch) fields.wallet = cMatch[1];
+    }
   }
 
   // 6. Instruções / Observações do Boleto (remove rótulos das caixas laterais direitas e deduplica)

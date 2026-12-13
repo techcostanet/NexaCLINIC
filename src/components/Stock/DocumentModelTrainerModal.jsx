@@ -651,6 +651,7 @@ export default function DocumentModelTrainerModal({
                             <option value="Serviços Médicos e Laboratoriais">Serviços Médicos e Laboratoriais</option>
                             <option value="Limpeza e Destinação de Resíduos">Limpeza e Destinação de Resíduos</option>
                             <option value="Tecnologia da Informação">Tecnologia da Informação</option>
+                            <option value="TI, Telecom & Softwares de Saúde">Telecom e TI</option>
                             <option value="Consultoria e Assessoria">Consultoria e Assessoria</option>
                             <option value="Utilidades Hospitalares">Utilidades Hospitalares</option>
                             <option value="Outros Serviços">Outros Serviços</option>
