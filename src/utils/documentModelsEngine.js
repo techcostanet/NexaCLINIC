@@ -413,6 +413,33 @@ export const BUILT_IN_DOCUMENT_MODELS = [
       { field: 'serviceDescription', mode: 'next_line', labelHeader: 'DESCRICAO DOS SERVICOS' }
     ],
     createdAt: '2026-12-14T10:05:00.000Z'
+  },
+  {
+    id: 'builtin-danfse-v2-4infra',
+    isBuiltIn: true,
+    docCategory: 'invoice',
+    invoiceType: 'service',
+    layoutFamily: 'DANFSE_V2_SEFIN_NACIONAL',
+    modelName: 'DANFSe v2.0 Nacional (Sefin) — 4INFRA Consultoria em TI',
+    supplierName: '4INFRA CONSULTORIA EM TI LTDA',
+    supplierCnpj: '17364114000113',
+    supplierPhone: '(31) 3195-0580',
+    supplierEmail: 'comercial@4infra.com.br',
+    supplierAddress: 'RUA Rua Pedra Bonita, 922, Barroca',
+    supplierCity: 'Belo Horizonte / MG',
+    supplierCep: '30431-065',
+    defaultCategory: 'TI, Telecom & Softwares de Saúde',
+    sampleNumber: '2552',
+    sampleValue: 585.00,
+    defaultServiceDescription: '1 administração e suporte firewall - cgu. 585,00',
+    defaultNotes: 'Inf. Cont.: Trib Aprox R$: 78,68 Federal, R$: 0,00 Estadual e R$: 17,55 Municipal Fonte: Ibpt/empresometro.com.br',
+    headerKeywords: ['DANFSE', 'SEFIN NACIONAL', '4INFRA CONSULTORIA EM TI'],
+    anchors: [
+      { field: 'supplierName', mode: 'next_line', labelHeader: 'NOME / NOME EMPRESARIAL' },
+      { field: 'serviceDescription', mode: 'next_line', labelHeader: 'DESCRICAO DO SERVICO' },
+      { field: 'notes', mode: 'section', labelHeader: 'INFORMACOES COMPLEMENTARES' }
+    ],
+    createdAt: '2026-12-14T11:28:00.000Z'
   }
 ];
 
@@ -791,7 +818,9 @@ export function applyLearnedInvoiceModels(extracted, rawLines = [], fullText = '
     if (!result.supplierEmail && supplierModel.supplierEmail) result.supplierEmail = supplierModel.supplierEmail;
     if (!result.supplierAddress && supplierModel.supplierAddress) result.supplierAddress = supplierModel.supplierAddress;
     if (!result.supplierCity && supplierModel.supplierCity) result.supplierCity = supplierModel.supplierCity;
-    if (!result.serviceCategory && supplierModel.defaultCategory) result.serviceCategory = supplierModel.defaultCategory;
+    if (supplierModel.defaultCategory && (!result.serviceCategory || result.serviceCategory === 'Serviços Terceirizados')) {
+      result.serviceCategory = supplierModel.defaultCategory;
+    }
     if (supplierModel.invoiceType) result.invoiceType = supplierModel.invoiceType;
 
     if ((!result.serviceDescription || result.isFallbackDescription) && supplierModel.defaultServiceDescription) {

@@ -1,3 +1,9 @@
+## [v5.0.113] - 14 de Dezembro, 2026
+### Nex-Ai CLINIC (.STOCK — Aba Entradas) — Aprendizado DANFSe v2.0 Sefin Nacional (4INFRA Consultoria em TI Ltda)
+- **Modelo Pré-Gravado & Extração Sefin (`documentModelsEngine.js`, `danfePdfParser.js`):**
+  - Gravado nativamente o modelo **`builtin-danfse-v2-4infra`** (**DANFSe v2.0 Nacional (Sefin) — 4INFRA Consultoria em TI**, CNPJ `17.364.114/0001-13`, categoria `TI, Telecom & Softwares de Saúde`).
+  - Aprimorada a extração de telefone de 10/11 dígitos sem pontuação na linha abaixo do cabeçalho `Telefone`, corrigido o isolamento de endereço para priorizar a grade linha-a-linha antes da varredura de texto plano e garantida a aplicação da categoria padrão (`defaultCategory`) do modelo aprendido.
+
 ## [v5.0.112] - 14 de Dezembro, 2026
 ### Nex-Ai CLINIC (.STOCK — Aba Entradas) — Aprendizado de Fatura de Serviços / NFCom Modelo 62 (Blink / BTT Telecomunicações S/A)
 - **Extração Completa de Faturas Telecom / Modelo 62 (`danfePdfParser.js`, `documentModelsEngine.js`):**

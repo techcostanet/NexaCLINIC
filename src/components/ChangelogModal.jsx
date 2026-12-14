@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.113',
+      date: '14/12/2026',
+      title: 'Nex-Ai CLINIC (.STOCK — Entradas) — DANFSe v2.0 Sefin Nacional (4INFRA Consultoria em TI)',
+      description: 'Aprendido e gravado o modelo DANFSe v2.0 (Sefin Nacional NFS-e) da 4INFRA Consultoria em TI Ltda, com captura automática de telefone sem pontuação (10 dígitos), isolamento exato de endereço em grade sem concatenar rótulos e aplicação automática da categoria aprendida (TI, Telecom & Softwares de Saúde).',
+      changes: [
+        { type: 'Modelo 4INFRA', text: 'Novo modelo pré-gravado "DANFSe v2.0 Nacional (Sefin) — 4INFRA Consultoria em TI" (CNPJ 17.364.114/0001-13).' },
+        { type: 'Sefin Nacional', text: 'Leitura de telefone sem máscara, endereço isolado da tabela e aplicação correta da categoria padrão do modelo aprendido.' }
+      ]
+    },
+    {
       version: 'v5.0.112',
       date: '14/12/2026',
       title: 'Nex-Ai CLINIC (.STOCK — Entradas) — Fatura de Serviços / NFCom Modelo 62 (Blink / BTT Telecomunicações)',

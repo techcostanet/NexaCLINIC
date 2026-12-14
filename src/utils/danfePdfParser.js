@@ -242,11 +242,13 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
       else if (allCnpjs.length > 0) supplierCnpj = allCnpjs[0];
     }
 
+    const phoneLineInfo = findNextLineAfterLabel(/\bTELEFONE\b/i, prestadorLineLimit, prestadorStartIndex);
+    const phoneFromHeaderRow = phoneLineInfo?.nextLine?.match(/(?:\(\d{2}\)\s*\d{4,5}-?\d{4}|\b\d{10,11}\b)$/)?.[0] || '';
     const supplierPhoneMatch =
       prestadorText.match(/\(\d{2}\)\s*\d{4,5}-?\d{4,5}/) ||
       prestadorText.match(/\b(\d{2}\s+\d{4,5}-\d{4,5})\b/) ||
       prestadorText.match(/TELEFONE[:\s]*(\d{10,11}|\d{2}\s*\d{4,5}-?\d{4})/i);
-    let supplierPhone = supplierPhoneMatch ? (supplierPhoneMatch[1] || supplierPhoneMatch[0]).trim() : '';
+    let supplierPhone = (supplierPhoneMatch ? (supplierPhoneMatch[1] || supplierPhoneMatch[0]).trim() : '') || phoneFromHeaderRow;
     const phoneDigits = supplierPhone.replace(/\D/g, '');
     if (phoneDigits.length === 10) {
       supplierPhone = `(${phoneDigits.slice(0, 2)}) ${phoneDigits.slice(2, 6)}-${phoneDigits.slice(6)}`;
@@ -258,19 +260,23 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
       ? supplierEmailMatch[0].trim().toLowerCase()
       : '';
 
-    // Endereço e Município do Fornecedor dentro do bloco Prestador
+    // Endereço e Município do Fornecedor dentro do bloco Prestador (prioriza grade linha-a-linha sobre texto plano)
     let supplierAddress = '';
     let supplierCity = '';
-    const inlineAddrMatch = prestadorText.match(/ENDERE[ÇC]O[:\s]+([^\r\n]+)/i);
-    if (inlineAddrMatch && inlineAddrMatch[1]) {
-      supplierAddress = inlineAddrMatch[1].trim();
+    const addrInfo = findNextLineAfterLabel(/^ENDERE[ÇC]O\b/i, prestadorLineLimit, prestadorStartIndex);
+    if (addrInfo?.nextLine) {
+      supplierAddress = addrInfo.nextLine
+        .replace(/\s+[A-Z0-9._%+-]+[@&][A-Z0-9.-]+\.[A-Z]{2,}.*$/i, '')
+        .replace(/E-?MAIL.*$/i, '')
+        .replace(/[\s.—\-_|]+$/, '')
+        .trim();
     } else {
-      const addrInfo = findNextLineAfterLabel(/^ENDERE[ÇC]O\b/i, prestadorLineLimit, prestadorStartIndex);
-      if (addrInfo?.nextLine) {
-        supplierAddress = addrInfo.nextLine
+      const prestLines = lines.slice(prestadorStartIndex, prestadorLineLimit);
+      const inlineAddrLine = prestLines.find(l => /ENDERE[ÇC]O[:\s]+/i.test(l));
+      if (inlineAddrLine) {
+        supplierAddress = inlineAddrLine
+          .replace(/^.*ENDERE[ÇC]O[:\s]+/i, '')
           .replace(/\s+[A-Z0-9._%+-]+[@&][A-Z0-9.-]+\.[A-Z]{2,}.*$/i, '')
-          .replace(/E-?MAIL.*$/i, '')
-          .replace(/[\s.—\-_|]+$/, '')
           .trim();
       } else {
         const streetLine = lines.slice(0, prestadorLineLimit).find(l => /^(?:RUA|AV\.?|AVENIDA|ROD\.?|RODOVIA|ALAMEDA|PRA[ÇC]A|TRAVESSA)\s+/i.test(l));
