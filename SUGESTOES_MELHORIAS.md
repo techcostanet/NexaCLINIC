@@ -616,10 +616,18 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `src/components/commissions/CommissionsPanel.jsx`.
 - **Complexidade:** Baixa.
 
+---
 
-
-
-
-
-
+### [SM-040] Registro de Análise Crítica e Censo Mensal (DP / Kt/V) Direto no `.COMMISSIONS`
+- **Data:** 14/12/2026
+- **Módulo:** `.COMMISSIONS` (Comissões de Enfermagem) / `.INDEX` (BI)
+- **Título:** Modal Rápido de Análise Crítica Mensal e Lançamento de Censo Dialsist (DP / Kt/V) no Painel das Comissões
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada na v5.0.114 após integrar os 5 indicadores oficiais das Comissões ao módulo BI (`.INDEX`). Enquanto Infecção de Acesso Vascular, CDL > 3 Meses e Hospitalização Clínica já são calculados automaticamente pelos registros de `.COMMISSIONS`, a Diálise Peritoneal (`percentual_dialise_peritoneal`) e o texto de **Análise Crítica** mensal ainda exigem lançamento no módulo BI (`.INDEX`) ou importação via Dialsist/Laboratório.
+- **Descrição Técnica:**
+  - Na seção **`Indicadores BI (.INDEX)`** de `CommissionsDashboardTab.jsx`, adicionar botão/ação rápida em cada card para abrir um modal simples onde a equipe da Comissão possa digitar e salvar a **`Análise Crítica`** do mês (`criticalAnalysis`) diretamente no documento `indicator_data` do Firestore.
+  - Permitir no mesmo fluxo informar ou importar os totais mensais de pacientes em **Diálise Peritoneal (DP)** e **Kt/V ≥ 1,2** oriundos do sistema Dialsist quando ainda não houver integração automática da respectiva competência.
+- **Benefício Operacional:** Centraliza 100% da rotina mensal das Comissões (registros assistenciais, fechamento dos 5 indicadores e redação da Análise Crítica para reunião de Gestão à Vista) em um único módulo sem alternar de tela.
+- **Arquivos Envolvidos:** `src/components/commissions/CommissionsDashboardTab.jsx`, `src/services/firebase/clinicalService.js`, `src/services/firebase/commissionIndicatorCalculator.js`, `src/mockFirebase.js`.
+- **Complexidade:** Baixa.
 
