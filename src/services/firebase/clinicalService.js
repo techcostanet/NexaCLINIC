@@ -1,6 +1,12 @@
 import { app } from './config';
 import { USE_MOCK, mockFirestore } from './mockDb';
 import { computePhysiotherapyIndicators } from './physioIndicatorCalculator';
+import {
+  COMMISSION_INDICATORS_DEFS,
+  COMMISSION_INDICATOR_IDS,
+  buildCommissionSeedDataPoints
+} from '../../data/commissionIndicatorsSeed';
+import { computeCommissionIndicators } from './commissionIndicatorCalculator';
 
 export const getIndicators = async () => {
     if (USE_MOCK) {
@@ -12,13 +18,12 @@ export const getIndicators = async () => {
     
     // Seed default indicators if empty
     if (snap.empty) {
-      const { writeBatch, doc } = await import('firebase/firestore');
+      const { writeBatch, doc, setDoc } = await import('firebase/firestore');
       const batch = writeBatch(db);
       const defaults = [
-        { id: 'taxa_infeccao_cateter', name: 'Taxa de Infecção por Cateter', sectorId: 'enfermagem', unit: '%', target: 1.5, description: 'Percentual de pacientes com infecção de acesso vascular (cateter)' },
+        ...COMMISSION_INDICATORS_DEFS,
         { id: 'reuso_capilares', name: 'Média de Reuso de Dialisadores', sectorId: 'enfermagem', unit: 'reusos', target: 12, description: 'Número médio de vezes que um dialisador (capilar) é reusado' },
         { id: 'mortalidade_mensal', name: 'Taxa de Mortalidade Mensal', sectorId: 'medica', unit: '%', target: 5.0, description: 'Percentual de óbitos de pacientes em tratamento no mês' },
-        { id: 'taxa_internacao', name: 'Taxa de Internação Hospitalar', sectorId: 'medica', unit: '%', target: 10.0, description: 'Porcentagem de pacientes que necessitaram de internação no período' },
         { id: 'satisfacao_paciente', name: 'Satisfação do Paciente (NPS)', sectorId: 'qualidade', unit: 'pontos', target: 80.0, description: 'Net Promoter Score aferido na pesquisa trimestral' },
         { id: 'glosas_faturamento', name: 'Percentual de Glosas', sectorId: 'faturamento', unit: '%', target: 2.0, description: 'Porcentagem de faturamento glosado pelo SUS/Convênios' },
         { id: 'taxa_atendimento_psico', name: 'Taxa de Atendimento Psicológico', sectorId: 'psicologia', unit: '%', target: 40.0, description: 'Percentual de pacientes atendidos no mês sobre o total em diálise (DP + HD).' },
@@ -71,10 +76,43 @@ export const getIndicators = async () => {
         batch.set(doc(db, 'indicators', ind.id), ind);
       });
       await batch.commit();
+      setDoc(doc(db, 'settings', 'commission_indicators_v1'), { migratedAt: new Date().toISOString() }, { merge: true }).catch(() => {});
       return defaults;
     }
 
-    const list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    let list = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+    // Garante cadastro/atualização dos 5 indicadores oficiais das Comissões (.COMMISSIONS -> .INDEX)
+    try {
+      const { doc, getDoc, setDoc, deleteDoc, writeBatch } = await import('firebase/firestore');
+      const sentinelRef = doc(db, 'settings', 'commission_indicators_v1');
+      const sentinelSnap = await getDoc(sentinelRef);
+      const needsSync = !sentinelSnap.exists() || COMMISSION_INDICATORS_DEFS.some(def => {
+        const cur = list.find(i => i.id === def.id);
+        return !cur || cur.sectorId !== def.sectorId || cur.formula !== def.formula;
+      });
+      if (needsSync) {
+        const batch = writeBatch(db);
+        COMMISSION_INDICATORS_DEFS.forEach(def => {
+          batch.set(doc(db, 'indicators', def.id), def, { merge: true });
+        });
+        await batch.commit();
+        // Remove indicador modelo duplicado de internação se ainda estiver com dados de exemplo
+        const legacyIntern = list.find(i => i.id === 'taxa_internacao');
+        if (legacyIntern && Number(legacyIntern.target) === 10) {
+          deleteDoc(doc(db, 'indicators', 'taxa_internacao')).catch(() => {});
+          list = list.filter(i => i.id !== 'taxa_internacao');
+        }
+        await setDoc(sentinelRef, { migratedAt: new Date().toISOString() }, { merge: true });
+      }
+      COMMISSION_INDICATORS_DEFS.forEach(def => {
+        const idx = list.findIndex(i => i.id === def.id);
+        if (idx >= 0) list[idx] = { ...list[idx], ...def };
+        else list.push(def);
+      });
+    } catch (commIndErr) {
+      console.warn('Aviso ao sincronizar definições de indicadores das Comissões:', commIndErr?.message);
+    }
     if (!list.some(i => i.id === 'sesmt_descarte_infectante_conformidade')) {
       const { setDoc, doc } = await import('firebase/firestore');
       const wasteDefaults = [
@@ -301,21 +339,63 @@ export const getIndicatorData = async (allowedSectors, isAll = false) => {
       return defaults;
     }
     
-    const list = snap.docs.map(doc => doc.data());
+    let list = snap.docs.map(doc => doc.data());
+
+    // Migração/importação única dos dados auditados JAN–OUT/2026 dos 5 indicadores das Comissões
+    try {
+      const { doc, getDoc, setDoc, deleteDoc, writeBatch } = await import('firebase/firestore');
+      const dataSentinelRef = doc(db, 'settings', 'commission_indicators_data_v1');
+      const dataSentinelSnap = await getDoc(dataSentinelRef);
+      const seedPoints = buildCommissionSeedDataPoints();
+
+      if (!dataSentinelSnap.exists()) {
+        // Remove pontos fictícios de demonstração substituídos pelos dados reais
+        list = list.filter(d => {
+          if (d.indicatorId === 'taxa_internacao' && ['2026-05', '2026-06', '2026-07'].includes(d.period)) {
+            deleteDoc(doc(db, 'indicator_data', `${d.indicatorId}_${d.period}`)).catch(() => {});
+            return false;
+          }
+          if (COMMISSION_INDICATOR_IDS.includes(d.indicatorId) && d.period <= '2026-10') {
+            return false;
+          }
+          return true;
+        });
+
+        for (let i = 0; i < seedPoints.length; i += 400) {
+          const chunk = seedPoints.slice(i, i + 400);
+          const batch = writeBatch(db);
+          chunk.forEach(pt => {
+            batch.set(doc(db, 'indicator_data', `${pt.indicatorId}_${pt.period}`), pt, { merge: true });
+          });
+          await batch.commit();
+        }
+        await setDoc(dataSentinelRef, { migratedAt: new Date().toISOString(), count: seedPoints.length }, { merge: true });
+        list.push(...seedPoints);
+      } else {
+        // Garante em memória e no cache local quaisquer pontos faltantes da série 2026
+        const existingKeys = new Set(list.map(d => `${d.indicatorId}|${d.period}`));
+        for (const pt of seedPoints) {
+          if (!existingKeys.has(`${pt.indicatorId}|${pt.period}`)) {
+            list.push(pt);
+          }
+        }
+      }
+    } catch (commDataErr) {
+      console.warn('Aviso ao importar histórico 2026 das Comissões no BI:', commDataErr?.message);
+    }
+
+    // Patch histórico de resíduos infectantes (SESMT) caso ainda não exista
     if (list.length > 0 && !list.some(d => d.indicatorId === 'sesmt_descarte_infectante_conformidade')) {
       const wasteData = [
         { indicatorId: 'sesmt_descarte_infectante_conformidade', sectorId: 'sesmt', value: 28.57, period: '2026-04', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
         { indicatorId: 'sesmt_descarte_infectante_nao_conformidade', sectorId: 'sesmt', value: 71.43, period: '2026-04', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
         { indicatorId: 'sesmt_vistorias_residuos_total', sectorId: 'sesmt', value: 56, period: '2026-04', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
-
         { indicatorId: 'sesmt_descarte_infectante_conformidade', sectorId: 'sesmt', value: 28.12, period: '2026-05', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
         { indicatorId: 'sesmt_descarte_infectante_nao_conformidade', sectorId: 'sesmt', value: 71.88, period: '2026-05', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
         { indicatorId: 'sesmt_vistorias_residuos_total', sectorId: 'sesmt', value: 64, period: '2026-05', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
-
         { indicatorId: 'sesmt_descarte_infectante_conformidade', sectorId: 'sesmt', value: 27.63, period: '2026-06', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
         { indicatorId: 'sesmt_descarte_infectante_nao_conformidade', sectorId: 'sesmt', value: 72.37, period: '2026-06', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
         { indicatorId: 'sesmt_vistorias_residuos_total', sectorId: 'sesmt', value: 76, period: '2026-06', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
-
         { indicatorId: 'sesmt_descarte_infectante_conformidade', sectorId: 'sesmt', value: 32.50, period: '2026-07', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
         { indicatorId: 'sesmt_descarte_infectante_nao_conformidade', sectorId: 'sesmt', value: 67.50, period: '2026-07', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() },
         { indicatorId: 'sesmt_vistorias_residuos_total', sectorId: 'sesmt', value: 80, period: '2026-07', uploadedBy: 'admin-uid', uploadedAt: new Date().toISOString() }
@@ -335,16 +415,118 @@ export const getIndicatorData = async (allowedSectors, isAll = false) => {
         const fisioRecs = await getPhysiotherapyRecords();
         if (fisioRecs && fisioRecs.length > 0) {
           const computedPoints = computePhysiotherapyIndicators(fisioRecs);
-          const filtered = list.filter(d => d.sectorId !== 'fisioterapia');
-          filtered.push(...computedPoints);
-          return filtered;
+          list = list.filter(d => d.sectorId !== 'fisioterapia');
+          list.push(...computedPoints);
         }
       } catch (err) {
         console.warn('Erro ao sincronizar indicadores dinâmicos de fisioterapia:', err);
       }
     }
+
+    // Sincroniza dinamicamente os indicadores das Comissões a partir de .COMMISSIONS + Pacientes + Exames
+    const canViewCommissions =
+      isAll ||
+      allowedSectors?.includes('commissions') ||
+      allowedSectors?.includes('enfermagem') ||
+      allowedSectors?.includes('medica') ||
+      allowedSectors?.includes('qualidade');
+
+    if (canViewCommissions) {
+      try {
+        const [{ getCommissionRecords }, { getPatients, getPatientLabExams }] = await Promise.all([
+          import('./commissionsService'),
+          import('./patientService')
+        ]);
+        const [commissionRecords, patients, labExams] = await Promise.all([
+          getCommissionRecords({ unitId: 'all', domain: 'all' }),
+          getPatients(),
+          getPatientLabExams()
+        ]);
+        const computedCommission = computeCommissionIndicators({
+          commissionRecords,
+          patients,
+          labExams,
+          existingPoints: list
+        });
+        if (computedCommission.length > 0) {
+          const computedKeys = new Set(computedCommission.map(pt => `${pt.indicatorId}|${pt.period}`));
+          list = list.filter(d => !(d.autoGenerated && COMMISSION_INDICATOR_IDS.includes(d.indicatorId) && computedKeys.has(`${d.indicatorId}|${d.period}`)));
+          // Mantém edições manuais caso existam sem flag autoGenerated no mesmo período
+          const manualKeys = new Set(
+            list.filter(d => !d.autoGenerated && COMMISSION_INDICATOR_IDS.includes(d.indicatorId)).map(d => `${d.indicatorId}|${d.period}`)
+          );
+          for (const pt of computedCommission) {
+            if (!manualKeys.has(`${pt.indicatorId}|${pt.period}`)) {
+              list.push(pt);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Erro ao sincronizar indicadores automáticos das Comissões:', err);
+      }
+    }
     
     return list;
+  };
+
+export const syncCommissionIndicatorsToBI = async (uploaderUid = 'system-commissions-auto') => {
+    try {
+      const [{ getCommissionRecords }, { getPatients, getPatientLabExams }] = await Promise.all([
+        import('./commissionsService'),
+        import('./patientService')
+      ]);
+      const [commissionRecords, patients, labExams] = await Promise.all([
+        getCommissionRecords({ unitId: 'all', domain: 'all' }),
+        getPatients(),
+        getPatientLabExams()
+      ]);
+
+      if (USE_MOCK) {
+        const existing = await mockFirestore.getIndicatorData(['commissions']);
+        const points = computeCommissionIndicators({
+          commissionRecords,
+          patients,
+          labExams,
+          existingPoints: existing,
+          uploadedBy: uploaderUid
+        });
+        if (mockFirestore.upsertCommissionIndicatorPoints) {
+          await mockFirestore.upsertCommissionIndicatorPoints(points);
+        }
+        return { syncedCount: points.length, points };
+      }
+
+      const { getFirestore, collection, getDocs, writeBatch, doc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      await getIndicators();
+      const snap = await getDocs(collection(db, 'indicator_data'));
+      const existing = snap.docs.map(d => d.data());
+      const points = computeCommissionIndicators({
+        commissionRecords,
+        patients,
+        labExams,
+        existingPoints: existing,
+        uploadedBy: uploaderUid
+      });
+      const manualKeys = new Set(
+        existing
+          .filter(d => !d.autoGenerated && COMMISSION_INDICATOR_IDS.includes(d.indicatorId))
+          .map(d => `${d.indicatorId}|${d.period}`)
+      );
+      const toPersist = points.filter(pt => !manualKeys.has(`${pt.indicatorId}|${pt.period}`));
+      for (let i = 0; i < toPersist.length; i += 400) {
+        const chunk = toPersist.slice(i, i + 400);
+        const batch = writeBatch(db);
+        chunk.forEach(pt => {
+          batch.set(doc(db, 'indicator_data', `${pt.indicatorId}_${pt.period}`), pt, { merge: true });
+        });
+        await batch.commit();
+      }
+      return { syncedCount: toPersist.length, points: toPersist };
+    } catch (err) {
+      console.warn('Aviso ao persistir indicadores automáticos de .COMMISSIONS no BI:', err?.message);
+      return { syncedCount: 0, points: [] };
+    }
   };
 
 export const saveSingleIndicatorRecord = async (record, uploaderUid) => {

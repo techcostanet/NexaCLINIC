@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import {
   TrendingUp,
   TrendingDown,
@@ -7,7 +7,10 @@ import {
   Syringe,
   ShieldAlert,
   AlertTriangle,
-  ArrowRight
+  ArrowRight,
+  BarChart3,
+  RefreshCw,
+  CheckCircle2
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -27,6 +30,9 @@ import {
   Legend
 } from 'recharts';
 import { normalizePatientKey, isActiveTreatmentPatient } from '../../services/firebase/commissionsService';
+import { dbService } from '../../firebase';
+import { COMMISSION_INDICATOR_IDS, COMMISSION_INDICATORS_DEFS } from '../../data/commissionIndicatorsSeed';
+import { buildCommissionBiSummary } from '../../services/firebase/commissionIndicatorCalculator';
 
 const CHART_MONTHS = [
   { competence: '2026-01', name: 'Jan', label: 'Janeiro' },
@@ -89,6 +95,41 @@ export default function CommissionsDashboardTab({
   onInspectPatient
 }) {
   const [selectedPeriod, setSelectedPeriod] = useState('all'); // 'all' ou '2026-12' ...
+  const [biSummary, setBiSummary] = useState([]);
+  const [biSyncing, setBiSyncing] = useState(false);
+  const [biSyncMsg, setBiSyncMsg] = useState('');
+
+  const loadBiSummary = useCallback(async () => {
+    try {
+      const [allInds, indData] = await Promise.all([
+        dbService.getIndicators(),
+        dbService.getIndicatorData(['commissions', 'enfermagem', 'medica', 'qualidade'], false)
+      ]);
+      const commInds = (allInds || []).filter(i => COMMISSION_INDICATOR_IDS.includes(i.id));
+      const baseInds = commInds.length > 0 ? commInds : COMMISSION_INDICATORS_DEFS;
+      setBiSummary(buildCommissionBiSummary(baseInds, indData || []));
+    } catch (err) {
+      console.warn('Falha ao carregar resumo BI das Comissões:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBiSummary();
+  }, [loadBiSummary, records?.length]);
+
+  const handleSyncBi = async () => {
+    setBiSyncing(true);
+    setBiSyncMsg('');
+    try {
+      const res = await dbService.syncCommissionIndicatorsToBI('commissions-manual-sync');
+      await loadBiSummary();
+      setBiSyncMsg(`${res?.syncedCount || 0} competências sincronizadas`);
+    } catch {
+      setBiSyncMsg('Falha na sincronização');
+    } finally {
+      setBiSyncing(false);
+    }
+  };
 
   const activePatients = useMemo(
     () => (patients || []).filter(isActiveTreatmentPatient),
@@ -830,6 +871,115 @@ export default function CommissionsDashboardTab({
               ))}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Indicadores Oficiais Integrados ao BI (.INDEX) */}
+      <div style={styles.chartCard}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.85rem' }}>
+          <div>
+            <h4 style={{ ...styles.chartTitle, margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <BarChart3 size={16} color="#0284c7" /> Indicadores BI (.INDEX)
+            </h4>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              Série histórica 2026 e geração automática das competências em aberto a partir dos registros ativos
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            {biSyncMsg && (
+              <span style={{ ...styles.pillSuccess, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <CheckCircle2 size={12} /> {biSyncMsg}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleSyncBi}
+              disabled={biSyncing}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                padding: '0.38rem 0.78rem',
+                borderRadius: '8px',
+                border: '1px solid #bae6fd',
+                backgroundColor: '#f0f9ff',
+                color: '#0284c7',
+                fontSize: '0.78rem',
+                fontWeight: '700',
+                cursor: biSyncing ? 'wait' : 'pointer'
+              }}
+              title="Recalcular e sincronizar indicadores automáticos com o módulo .INDEX"
+            >
+              <RefreshCw size={13} />
+              <span>{biSyncing ? 'Sincronizando' : 'Sincronizar'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
+          {biSummary.map(ind => {
+            const pt =
+              selectedPeriod !== 'all'
+                ? ind.history?.find(h => h.period === selectedPeriod) || ind.latest
+                : ind.latest;
+            const ok =
+              pt && ind.target !== null && ind.target !== undefined
+                ? ind.lowerIsBetter
+                  ? pt.value <= ind.target
+                  : pt.value >= ind.target
+                : null;
+            return (
+              <div
+                key={ind.id}
+                style={{
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '10px',
+                  padding: '0.8rem 0.9rem',
+                  backgroundColor: '#f8fafc',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.35rem'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <span style={ind.autoFromCommissions ? styles.pillPurple : styles.pillMuted}>
+                    {ind.autoFromCommissions ? 'Automático' : 'Importado'}
+                  </span>
+                  {ok !== null && (
+                    <span
+                      style={{
+                        fontSize: '0.68rem',
+                        fontWeight: '700',
+                        padding: '0.1rem 0.42rem',
+                        borderRadius: '999px',
+                        backgroundColor: ok ? '#dcfce7' : '#fee2e2',
+                        color: ok ? '#15803d' : '#b91c1c'
+                      }}
+                    >
+                      {ok ? 'Conforme' : 'Desvio'}
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)', lineHeight: 1.3 }}>
+                  {ind.name}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: '0.2rem' }}>
+                  <span style={{ fontSize: '1.25rem', fontWeight: '800', color: ok === false ? '#b91c1c' : '#0f172a' }}>
+                    {pt ? `${pt.value}%` : '-'}
+                  </span>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: '600' }}>
+                    Meta {ind.targetOperator || (ind.lowerIsBetter ? '≤' : '≥')} {ind.target}%
+                  </span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-secondary)' }}>
+                  <span>{pt ? `Ref: ${pt.period}` : 'Sem dados'}</span>
+                  <span>
+                    {pt?.numerator !== undefined && pt?.denominator > 0 ? `Base: ${pt.numerator}/${pt.denominator}` : `${ind.historyCount || 0} meses`}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

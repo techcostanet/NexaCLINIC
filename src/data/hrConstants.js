@@ -42,6 +42,7 @@ export const STANDARD_SECTORS = [
   { id: 'ambulatorio', name: 'Ambulatório', description: 'Ambulatório e Consultórios' },
   { id: 'atendimento', name: 'Atendimento', description: 'Atendimento ao Paciente' },
   { id: 'clinica', name: 'Clínica', description: 'Área Clínica Geral' },
+  { id: 'commissions', name: 'Comissões', description: 'Indicadores de Comissões e CCIH' },
   { id: 'compras', name: 'Compras', description: 'Compras e Suprimentos' },
   { id: 'copa', name: 'Copa', description: 'Copa e Serviços de Alimentação' },
   { id: 'diretoria', name: 'Diretoria', description: 'Diretoria Geral' },

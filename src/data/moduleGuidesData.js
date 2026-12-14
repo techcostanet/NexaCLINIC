@@ -1593,6 +1593,10 @@ export const MODULE_GUIDES = {
       {
         title: 'Sincronização Dinâmica com Módulo Multidisciplinar',
         desc: 'Alimentação automatizada em tempo real dos indicadores clínicos de Fisioterapia: os dados preenchidos na aba Fisioterapia do módulo .MULTI geram imediatamente as séries históricas de sessões, aderência, queixas de dor e capacidade funcional no BI sem necessidade de digitação repetida.'
+      },
+      {
+        title: 'Indicadores das Comissões & CCIH (.COMMISSIONS -> .INDEX)',
+        desc: 'Integração nativa dos 5 indicadores oficiais da Comissão (Taxa de Infecção do Acesso Vascular, Hospitalização Clínica em HD, Percentual em Diálise Peritoneal, CDL > 3 Meses e Adequação Kt/V ≥ 1,2), com importação completa de numerador/denominador, Análises Críticas mensais e geração automática de novas competências a partir dos registros de .COMMISSIONS.'
       }
     ],
     tutorial: [
@@ -3785,6 +3789,10 @@ export const MODULE_GUIDES = {
       {
         title: 'Prontuário 360° do Paciente & Integração com .RECEPTION e .CLINIC',
         desc: 'Ao clicar no nome de qualquer paciente, o sistema abre seu histórico consolidado nas 5 comissões — e esse mesmo painel está integrado diretamente dentro da ficha cadastral em .RECEPTION (aba 7. Comissões) e no prontuário em .CLINIC (aba Comissões), além da exportação em PDF paisagem ou Excel (.xlsx).'
+      },
+      {
+        title: 'Geração Automática de Indicadores BI (.INDEX)',
+        desc: 'Os registros de Acesso Vascular, Infecções e Hospitalizações lançados em .COMMISSIONS calculam e alimentam automaticamente os indicadores oficiais no módulo .INDEX (Infecção de Acesso Vascular, Cateter de Curta Duração > 3 Meses e Taxa de Hospitalização Clínica), com acompanhamento direto e botão Sincronizar na aba Painel.'
       }
     ],
     tutorial: [

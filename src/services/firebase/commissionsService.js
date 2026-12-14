@@ -561,6 +561,11 @@ export const saveCommissionRecord = async (recordData) => {
     } catch {}
   }
 
+  // Atualiza automaticamente os indicadores do módulo .INDEX (.BI) vinculados às Comissões
+  import('./clinicalService')
+    .then(({ syncCommissionIndicatorsToBI }) => syncCommissionIndicatorsToBI?.('commissions-auto-save'))
+    .catch(() => {});
+
   return {
     ...finalItem,
     ...(autoPrecaution ? { _autoPrecaution: autoPrecaution } : {}),
@@ -573,12 +578,18 @@ export const deleteCommissionRecord = async (id) => {
   if (USE_MOCK) {
     const list = await getCommissionRecords();
     inMemoryMockRecords = list.filter(r => r.id !== id);
+    import('./clinicalService')
+      .then(({ syncCommissionIndicatorsToBI }) => syncCommissionIndicatorsToBI?.('commissions-auto-delete'))
+      .catch(() => {});
     return;
   }
   const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
   const db = getFirestore(app);
   await deleteDoc(doc(db, COLLECTION_NAME, id));
   firestoreRecordsCache = null;
+  import('./clinicalService')
+    .then(({ syncCommissionIndicatorsToBI }) => syncCommissionIndicatorsToBI?.('commissions-auto-delete'))
+    .catch(() => {});
 };
 
 export const getCommissionMissingPatientsSeed = async () => {

@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.114',
+      date: '14/12/2026',
+      title: 'Nex-Ai CLINIC (.COMMISSIONS ⇄ .INDEX BI) — 5 Indicadores Oficiais, Série 2026 & Cálculo Automático',
+      description: 'Cadastramento e atualização completa no módulo .INDEX (BI) dos 5 indicadores assistenciais sob responsabilidade das Comissões com importação dos dados JAN–OUT/2026, fórmulas, numeradores/denominadores e Análises Críticas mensais, além de geração automática em tempo real das competências em aberto diretamente a partir do módulo .COMMISSIONS.',
+      changes: [
+        { type: 'Setor Comissões', text: 'Criado o setor oficial "Comissões" (commissions) no BI e habilitado automaticamente para o perfil Comissão, Enfermagem e Médicos.' },
+        { type: 'Dados JAN–OUT/2026', text: 'Importados e atualizados todos os 5 indicadores: Taxa de Infecção do Acesso Vascular, Hospitalização Clínica em HD, Diálise Peritoneal (> 15%), Cateter Curta Duração > 3 Meses (< 10%) e Kt/V ≥ 1,2 (≥ 70%), com base numerador/denominador e Análises Críticas.' },
+        { type: 'Geração Automática', text: 'Motor computacional em tempo real calcula Infecção de Cateter, CDL > 3 meses e Hospitalizações a partir dos lançamentos de .COMMISSIONS (e Kt/V de exames laboratoriais) tanto no BI quanto no Painel de .COMMISSIONS.' }
+      ]
+    },
+    {
       version: 'v5.0.113',
       date: '14/12/2026',
       title: 'Nex-Ai CLINIC (.STOCK — Entradas) — DANFSe v2.0 Sefin Nacional (4INFRA Consultoria em TI)',

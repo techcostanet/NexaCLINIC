@@ -1,3 +1,17 @@
+## [v5.0.114] - 14 de Dezembro, 2026
+### Nex-Ai CLINIC (.COMMISSIONS ⇄ .INDEX BI) — 5 Indicadores Oficiais, Importação JAN–OUT/2026 & Cálculo Automático
+- **Setor Comissões & Atualização de Indicadores Existentes (`hrConstants.js`, `systemService.js`, `authService.js`, `commissionIndicatorsSeed.js`, `clinicalService.js`, `mockFirebase.js`):**
+  - Criado o setor oficial **`Comissões`** (`commissions`) no `.INDEX` (BI) com migração idempotente no Firestore (`settings/commission_indicators_v1` e `commission_indicators_data_v1`) e no banco mock.
+  - Cadastrados e atualizados sem duplicidades os **5 indicadores das Comissões** com séries históricas completas (**JAN–OUT/2026**), fórmulas, metas, fontes, periodicidade, base (`numerador / denominador`) e **Análises Críticas** das planilhas:
+    1. **Taxa de Infecção do Acesso Vascular (Cateter)** (`taxa_infeccao_cateter`, média `11,78%` em JAN–OUT/2026, série histórica quanto menor melhor).
+    2. **Taxa de Hospitalização por Intercorrência Clínica (HD)** (`taxa_internacoes_intercorrencia_hd`, JAN–OUT/2026, série histórica quanto menor melhor; substituindo registro modelo anterior).
+    3. **Percentual de Pacientes em Diálise Peritoneal** (`percentual_dialise_peritoneal`, JAN–OUT/2026, meta `> 15%`).
+    4. **Proporção em HD com Cateter Curta Duração > 3 Meses** (`taxa_uso_cateter_longo_prazo`, JAN–OUT/2026, meta `< 10%`).
+    5. **Proporção em HD com Kt/V ≥ 1,2** (`qualidade_ktv`, JAN–OUT/2026, meta `≥ 70%`).
+- **Geração Automática `.COMMISSIONS` -> `.INDEX` (`commissionIndicatorCalculator.js`, `commissionsService.js`, `CommissionsDashboardTab.jsx`, `Dashboard.jsx`):**
+  - Novos lançamentos ou edições em `.COMMISSIONS` (`acesso`, `infeccao`, `hospitalizacao`) calculam e sincronizam automaticamente as competências em aberto (`NOV/2026+`) para Infecção de Cateter, CDL > 3 meses e Hospitalizações Clínicas (além de ponte automática para Kt/V via exames laboratoriais quando disponíveis).
+  - Dashboard do BI (`Dashboard.jsx`) aprimorado para exibir badge **`Automático`**, pill **`Análise`**, relação **`numerador / denominador`**, bloco completo de **`Análise Crítica`** e coluna **`Base`** na tabela cronológica; Painel de `.COMMISSIONS` (`CommissionsDashboardTab.jsx`) ganhou seção **`Indicadores BI (.INDEX)`** com botão **`Sincronizar`**.
+
 ## [v5.0.113] - 14 de Dezembro, 2026
 ### Nex-Ai CLINIC (.STOCK — Aba Entradas) — Aprendizado DANFSe v2.0 Sefin Nacional (4INFRA Consultoria em TI Ltda)
 - **Modelo Pré-Gravado & Extração Sefin (`documentModelsEngine.js`, `danfePdfParser.js`):**

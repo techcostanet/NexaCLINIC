@@ -118,6 +118,21 @@ export const getSectors = async () => {
       await batch.commit();
       return STANDARD_SECTORS;
     }
+
+    // Garante que novos setores padrão (ex: commissions) existam na coleção Firestore
+    const existingIds = new Set(snap.docs.map(d => d.id));
+    const missingSectors = STANDARD_SECTORS.filter(sec => !existingIds.has(sec.id));
+    if (missingSectors.length > 0) {
+      try {
+        const batch = writeBatch(db);
+        missingSectors.forEach(sec => {
+          batch.set(doc(db, 'sectors', sec.id), sec, { merge: true });
+        });
+        await batch.commit();
+      } catch (err) {
+        console.warn('Aviso ao sincronizar setores padrão no Firestore:', err?.message);
+      }
+    }
     
     return STANDARD_SECTORS.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   };

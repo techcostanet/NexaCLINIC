@@ -1,7 +1,7 @@
 import { app, firebaseConfig } from '../../firebase';
 import { USE_MOCK, mockFirestore, mockAuth } from './mockDb';
 
-const ALL_LEGACY_SECTORS = ['enfermagem', 'medica', 'qualidade', 'faturamento', 'psicologia', 'nutricao', 'rh', 'recepcao', 'estoque', 'compras'];
+const ALL_LEGACY_SECTORS = ['enfermagem', 'medica', 'qualidade', 'faturamento', 'psicologia', 'nutricao', 'rh', 'recepcao', 'estoque', 'compras', 'commissions'];
 
 const DEFAULT_SYSTEM_USERS = [
   { uid: 'techcosta-admin-uid', email: 'contato@techcosta.net', name: 'TechCosta', role: 'admin', allowedSectors: ALL_LEGACY_SECTORS, allowedUnits: ['all', 'betim', 'taguatinga'], primaryUnit: 'betim', status: 'active', crm: '45892/MG', specialty: 'Nefrologia' },
