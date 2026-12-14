@@ -380,6 +380,39 @@ export const BUILT_IN_DOCUMENT_MODELS = [
       { field: 'instructions', mode: 'section', labelHeader: 'INSTRUCOES DE RESPONSABILIDADE DO BENEFICIARIO' }
     ],
     createdAt: '2026-12-13T17:40:00.000Z'
+  },
+  {
+    id: 'builtin-nfcom-fatura-blink-btt',
+    isBuiltIn: true,
+    docCategory: 'invoice',
+    invoiceType: 'service',
+    layoutFamily: 'FATURA_NFCOM_MODELO_62_BLINK',
+    modelName: 'Fatura / NFCom Modelo 62 — BTT Telecomunicações (Blink)',
+    supplierName: 'BTT TELECOMUNICACOES S/A',
+    supplierCnpj: '39565567000140',
+    supplierPhone: '(31) 4020-62614',
+    supplierEmail: '',
+    supplierAddress: 'Rua Espirito Santo, 871 - Centro',
+    supplierCity: 'Belo Horizonte / MG',
+    supplierCep: '',
+    defaultCategory: 'TI, Telecom & Softwares de Saúde',
+    sampleNumber: '2754113',
+    sampleValue: 462.00,
+    defaultServiceDescription: 'Blink Fibra Link Semi Dedicado 500M - SCM',
+    defaultNotes: 'Alíquota vigente de 18% conforme Lei Complementar 194 de 23/06/2022 e Decreto Lei nº: 48.456 de 01/07/2022 do RICMS/MG.',
+    headerKeywords: [
+      'BTT TELECOMUNICACOES',
+      'BLINKTELECOM',
+      'FATURA DE SERVICOS',
+      'CHAVE DE CODIFICACAO DIGITAL',
+      'MODELO 62 - SERIE'
+    ],
+    anchors: [
+      { field: 'series', mode: 'inline', labelHeader: 'SERIE' },
+      { field: 'competence', mode: 'inline', labelHeader: 'PERIODO COMPETENCIA:' },
+      { field: 'serviceDescription', mode: 'next_line', labelHeader: 'DESCRICAO DOS SERVICOS' }
+    ],
+    createdAt: '2026-12-14T10:05:00.000Z'
   }
 ];
 

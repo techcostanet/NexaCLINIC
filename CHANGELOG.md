@@ -1,3 +1,10 @@
+## [v5.0.112] - 14 de Dezembro, 2026
+### Nex-Ai CLINIC (.STOCK — Aba Entradas) — Aprendizado de Fatura de Serviços / NFCom Modelo 62 (Blink / BTT Telecomunicações S/A)
+- **Extração Completa de Faturas Telecom / Modelo 62 (`danfePdfParser.js`, `documentModelsEngine.js`):**
+  - Gravado nativamente o modelo **`builtin-nfcom-fatura-blink-btt`** (**Fatura / NFCom Modelo 62 — BTT Telecomunicações / Blink**, CNPJ `39.565.567/0001-40`).
+  - Adicionado suporte a **CNPJ sem formatação (14 dígitos puros após `CNPJ:`)**, **Chave de Codificação Digital** (`XXXX.XXXX...`), número fiscal de `Modelo 62 - Série X Nº.: ...` (com fallback para `Fatura:`), **Período Competência (`AAMM` -> `MM/20AA`)** e priorização da data de emissão da página fiscal Modelo 62 sobre capas não fiscais.
+  - Aprimorado isolamento do bloco do prestador antes de **`DADOS DO CLIENTE:`** (evitando capturar a cidade da clínica), extração limpa de descrição em tabelas `DESCRIÇÃO DOS SERVIÇOS / PRODUTOS VLR TOTAL` e consolidação automática de observações fiscais (`Fatura / Ref`, `Período Apuração`, `CFOP`, `IE` e alíquota ICMS).
+
 ## [v5.0.111] - 13 de Dezembro, 2026
 ### Nex-Ai CLINIC (.STOCK & .FINANCE) — Suporte Nativo a NFCom (Modelo 62), Boleto BTG Pactual (208-9) & Saneamento da NF 23583
 - **Suporte Nativo a NFCom (Modelo 62) em XML & PDF DANFCom (`useStockLogic.jsx`, `danfePdfParser.js`, `documentModelsEngine.js`):**

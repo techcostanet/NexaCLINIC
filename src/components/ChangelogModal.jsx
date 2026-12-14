@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.112',
+      date: '14/12/2026',
+      title: 'Nex-Ai CLINIC (.STOCK — Entradas) — Fatura de Serviços / NFCom Modelo 62 (Blink / BTT Telecomunicações)',
+      description: 'Aprendido e gravado nativamente o modelo de Fatura de Serviços + Nota Fiscal de Comunicação Modelo 62 da BTT Telecomunicações S/A (Blink Telecom). Aprimorado o leitor de PDF para capturar CNPJs sem formatação (14 dígitos), Chave de Codificação Digital, Emissão real da folha fiscal Modelo 62, Competência (AAMM), Endereço/Cidade do prestador, descrição limpa do serviço e observações completas.',
+      changes: [
+        { type: 'Modelo Blink / BTT', text: 'Novo modelo pré-gravado "Fatura / NFCom Modelo 62 — BTT Telecomunicações (Blink)" no Catálogo de Modelos.' },
+        { type: 'Faturas & Telecom', text: 'Suporte a CNPJ de 14 dígitos sem pontuação, Chave de Codificação Digital, isolamento de "DADOS DO CLIENTE", descrição tabular limpa e consolidação de observações fiscais (Fatura/Ref, Período de Apuração, CFOP, IE e decreto ICMS).' }
+      ]
+    },
+    {
       version: 'v5.0.111',
       date: '13/12/2026',
       title: 'Nex-Ai CLINIC (.STOCK & .FINANCE) — NFCom (Mod. 62), Boleto BTG Pactual (208-9) & Correção NF 23583',

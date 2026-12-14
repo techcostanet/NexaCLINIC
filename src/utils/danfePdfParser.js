@@ -92,10 +92,12 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
       /VALOR\s+DOS\s+SERVI[ÇC]OS/i.test(fullText);
 
     if (!accessKey && isServiceNfse) {
+      const codDigitalMatch = fullText.match(/CHAVE\s+DE\s+CODIFICA[ÇC][ÃA]O\s+DIGITAL[:\s]*([A-F0-9.\-]{16,45})/i);
       const verifMatch =
         fullText.match(/(?:C[ÓO]DIGO|C[ÓO]D\.?)\s+(?:DE\s+)?VERIFICA[ÇC][ÃA]O[:\s]*([A-Z0-9\-_]{4,25})/i) ||
         fullText.match(/AUTENTICIDADE[:\s]*([A-Z0-9\-_]{4,25})/i);
-      if (verifMatch) accessKey = verifMatch[1].trim();
+      if (codDigitalMatch) accessKey = codDigitalMatch[1].trim();
+      else if (verifMatch) accessKey = verifMatch[1].trim();
     }
 
     // Helper para buscar valor na linha do rótulo ou logo abaixo (layout tabular DANFSe v2.0 / DANFE)
@@ -148,20 +150,29 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
     }
     if (!competence) {
       const refMatch = fullText.match(/REFER[ÊE]NCIA[:\s]*(\d{2}\/\d{4})/i);
+      const perCompMatch = fullText.match(/PER[ÍI]ODO\s+COMPET[ÊE]NCIA[:\s]*(\d{2})(\d{2})\b/i);
+      const perApurMatch = fullText.match(/PER[ÍI]ODO\s+APURA[ÇC][ÃA]O[:\s]*\d{2}\/\d{2}\/\d{4}\s*[-–aA]+\s*\d{2}\/(\d{2})\/(\d{4})/i);
       if (refMatch) competence = refMatch[1];
+      else if (perCompMatch && parseInt(perCompMatch[2], 10) >= 1 && parseInt(perCompMatch[2], 10) <= 12) {
+        competence = `${perCompMatch[2]}/20${perCompMatch[1]}`;
+      } else if (perApurMatch) {
+        competence = `${perApurMatch[1]}/${perApurMatch[2]}`;
+      }
     }
 
     if (!number) {
       const danfseNumMatch = fullText.match(/N[ÚU]MERO\s+DA\s+NFS-?E[\s:\r\n]+([0-9]{1,12})\b/i);
+      const modeloNumMatch = fullText.match(/MODELO\s*\d{2}\s*[-–]?\s*S[ÉE]RIE\s*\d+\s*N[ºo°.:]*\s*0*([0-9]{1,12})\b/i);
       const nfcomNumMatch = fullText.match(/NOTA\s+FISCAL\s+FATURA\s*(?:N[ºo°.\s:]*|NUMERO[:\s]*)0*([0-9]{1,12})\b/i);
       const vendaMatch = fullText.match(/VENDA\s*[:\s]*([0-9]{3,9})/i);
-      const faturaNumMatch = fullText.match(/(?:FATURA|DUPLICATA|RECIBO)\s*(?:N[ºo°.\s:]*|NUMERO[:\s]*)0*([0-9]{1,9})/i);
+      const faturaNumMatch = fullText.match(/(?:FATURA|DUPLICATA|RECIBO)\s*(?:N[ºo°.\s:]*|NUMERO[:\s]*|[:\r\n]+\s*)0*([0-9]{4,12})\b/i);
       const nfseNumMatch = fullText.match(/NFS-?e\s*(?:N[ºo°.\s:]*|NUMERO[:\s]*)([0-9.]+)/i);
       const nfeNumMatch = fullText.match(/NF-?e\s*(?:N[ºo°.\s:]*|NUMERO[:\s]*)([0-9.]+)/i);
       const docNumMatch = fullText.match(/N[ÚU]MERO(?:\s+DA\s+NOTA|\s+DA\s+FATURA|\s+DO\s+DOC(?:UMENTO)?)?[:\s]*([0-9.]+)/i);
       const fnNumMatch = fileName ? fileName.match(/\b(\d{2,9})\s*(?:NF|NFS|DANFE)/i) : null;
 
       if (danfseNumMatch) number = danfseNumMatch[1];
+      else if (modeloNumMatch) number = modeloNumMatch[1];
       else if (nfcomNumMatch) number = nfcomNumMatch[1];
       else if (vendaMatch) number = vendaMatch[1];
       else if (faturaNumMatch) number = faturaNumMatch[1];
@@ -176,7 +187,15 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
     const todayLocalStr = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
     let issueDate = '';
 
-    const danfseDateInfo = findNextLineAfterLabel(/DATA\s+E\s+HORA\s+DA\s+EMISS[ÃA]O\s+DA\s+NFS-?E/i);
+    // Em faturas de telecom com 2 páginas (Pág. 1 = Fatura/Capa + Pág. 2 = NFCom Modelo 62), prioriza a Emissão da folha fiscal Modelo 62
+    if (isNfcom) {
+      const modelo62DateMatch = fullText.match(/MODELO\s*62[\s\S]{0,260}?EMISS[ÃA]O[:\s]*([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{4})/i);
+      if (modelo62DateMatch) {
+        issueDate = brDateToIso(modelo62DateMatch[1]);
+      }
+    }
+
+    const danfseDateInfo = !issueDate ? findNextLineAfterLabel(/DATA\s+E\s+HORA\s+DA\s+EMISS[ÃA]O\s+DA\s+NFS-?E/i) : null;
     if (danfseDateInfo?.nextLine) {
       const allDates = danfseDateInfo.nextLine.match(/(\d{2}\/\d{2}\/\d{4})/g) || [];
       if (allDates.length > 0) {
@@ -197,37 +216,42 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
     }
     if (!issueDate) issueDate = todayLocalStr;
 
-    // 5. Isolamento Estrito do Bloco Prestador / Fornecedor (antes de TOMADOR / ADQUIRENTE / DADOS DO DESTINATÁRIO)
-    const tomadorIndex = lines.findIndex(l => /TOMADOR\s*(?:\/\s*ADQUIRENTE|DE\s+SERVI[ÇC]OS?)?|DADOS\s+DO\s+DESTINAT[ÁA]RIO/i.test(l));
+    // 5. Isolamento Estrito do Bloco Prestador / Fornecedor (antes de TOMADOR / ADQUIRENTE / DADOS DO CLIENTE / DADOS DO DESTINATÁRIO)
+    const tomadorIndex = lines.findIndex(l => /TOMADOR\s*(?:\/\s*ADQUIRENTE|DE\s+SERVI[ÇC]OS?|DOS\s+SERVI[ÇC]OS)?|DADOS\s+DO\s+(?:DESTINAT[ÁA]RIO|CLIENTE)/i.test(l));
     const prestadorStartIndex = Math.max(0, lines.findIndex(l => /PRESTADOR\s*(?:\/\s*FORNECEDOR|DE\s+SERVI[ÇC]OS?)?|RAZ[ÃA]O\s+SOCIAL:/i.test(l)));
     const prestadorLineLimit = tomadorIndex > 0 ? tomadorIndex : lines.length;
     const prestadorSectionMatch =
-      fullText.match(/PRESTADOR\s*(?:\/\s*FORNECEDOR|DE\s+SERVI[ÇC]OS?)?([\s\S]+?)(?=TOMADOR\s*(?:\/\s*ADQUIRENTE|DE\s+SERVI[ÇC]OS?)|INTERMEDI[ÁA]RIO|SERVI[ÇC]O\s+PRESTADO|$)/i) ||
-      fullText.match(/(?:DOC\.?\s+AUXILIAR[\s\S]*?|RAZ[ÃA]O\s+SOCIAL:[\s\S]*?)(?=DADOS\s+DO\s+DESTINAT[ÁA]RIO|$)/i);
-    const prestadorText = prestadorSectionMatch ? prestadorSectionMatch[0] : fullText;
+      fullText.match(/PRESTADOR\s*(?:\/\s*FORNECEDOR|DE\s+SERVI[ÇC]OS?)?([\s\S]+?)(?=TOMADOR\s*(?:\/\s*ADQUIRENTE|DE\s+SERVI[ÇC]OS?|DOS\s+SERVI[ÇC]OS)|DADOS\s+DO\s+CLIENTE|INTERMEDI[ÁA]RIO|SERVI[ÇC]O\s+PRESTADO|$)/i) ||
+      fullText.match(/(?:DOC\.?\s+AUXILIAR[\s\S]*?|RAZ[ÃA]O\s+SOCIAL:[\s\S]*?)(?=DADOS\s+DO\s+(?:DESTINAT[ÁA]RIO|CLIENTE)|$)/i);
+    const prestadorText = prestadorSectionMatch
+      ? prestadorSectionMatch[0]
+      : lines.slice(0, prestadorLineLimit).join('\n');
 
-    // CNPJ do Fornecedor: prioriza chave de acesso decodificada (exata), depois bloco Prestador
+    // CNPJ do Fornecedor: prioriza chave de acesso decodificada, depois CNPJ formatado ou 14 dígitos puros após "CNPJ:"
     let supplierCnpj = keyInfo?.supplierCnpj || '';
     if (!supplierCnpj) {
-      const prestCnpjs = (prestadorText.match(/\d{2}\.?\d{3}\.?\d{3}\/\d{4}-\d{2}/g) || [])
-        .map(c => c.replace(/\D/g, ''))
-        .filter(c => c.length === 14 && !isClinicCnpj(c));
-      const allCnpjs = (fullText.match(/\d{2}\.?\d{3}\.?\d{3}\/\d{4}-\d{2}/g) || [])
-        .map(c => c.replace(/\D/g, ''))
-        .filter(c => c.length === 14 && !isClinicCnpj(c));
+      const extractCnpjs = (src) => {
+        const formatted = (src.match(/\d{2}\.?\d{3}\.?\d{3}\/\d{4}-\d{2}/g) || []).map(c => c.replace(/\D/g, ''));
+        const rawLabeled = [...src.matchAll(/CNPJ(?:\s*\/\s*CPF)?[:\s]*(\d{14})\b/gi)].map(m => m[1]);
+        return [...formatted, ...rawLabeled].filter(c => c.length === 14 && !isClinicCnpj(c));
+      };
+      const prestCnpjs = extractCnpjs(prestadorText);
+      const allCnpjs = extractCnpjs(fullText);
 
       if (prestCnpjs.length > 0) supplierCnpj = prestCnpjs[0];
       else if (allCnpjs.length > 0) supplierCnpj = allCnpjs[0];
     }
 
     const supplierPhoneMatch =
-      prestadorText.match(/\(\d{2}\)\s*\d{4,5}-\d{4}/) ||
+      prestadorText.match(/\(\d{2}\)\s*\d{4,5}-?\d{4,5}/) ||
+      prestadorText.match(/\b(\d{2}\s+\d{4,5}-\d{4,5})\b/) ||
       prestadorText.match(/TELEFONE[:\s]*(\d{10,11}|\d{2}\s*\d{4,5}-?\d{4})/i);
     let supplierPhone = supplierPhoneMatch ? (supplierPhoneMatch[1] || supplierPhoneMatch[0]).trim() : '';
-    if (/^\d{10}$/.test(supplierPhone)) {
-      supplierPhone = `(${supplierPhone.slice(0, 2)}) ${supplierPhone.slice(2, 6)}-${supplierPhone.slice(6)}`;
-    } else if (/^\d{11}$/.test(supplierPhone)) {
-      supplierPhone = `(${supplierPhone.slice(0, 2)}) ${supplierPhone.slice(2, 7)}-${supplierPhone.slice(7)}`;
+    const phoneDigits = supplierPhone.replace(/\D/g, '');
+    if (phoneDigits.length === 10) {
+      supplierPhone = `(${phoneDigits.slice(0, 2)}) ${phoneDigits.slice(2, 6)}-${phoneDigits.slice(6)}`;
+    } else if (phoneDigits.length === 11) {
+      supplierPhone = `(${phoneDigits.slice(0, 2)}) ${phoneDigits.slice(2, 7)}-${phoneDigits.slice(7)}`;
     }
     const supplierEmailMatch = prestadorText.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
     const supplierEmail = (supplierEmailMatch && !supplierEmailMatch[0].toLowerCase().includes('dialize'))
@@ -248,13 +272,28 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
           .replace(/E-?MAIL.*$/i, '')
           .replace(/[\s.—\-_|]+$/, '')
           .trim();
+      } else {
+        const streetLine = lines.slice(0, prestadorLineLimit).find(l => /^(?:RUA|AV\.?|AVENIDA|ROD\.?|RODOVIA|ALAMEDA|PRA[ÇC]A|TRAVESSA)\s+/i.test(l));
+        if (streetLine) {
+          supplierAddress = streetLine
+            .replace(/\s*CNPJ[:\s]*[\d./-]+.*$/i, '')
+            .replace(/\s*[-–]\s*\/?\s*(?:BELO HORIZONTE|BETIM|CONTAGEM|[A-ZÀ-ÿ\s]{3,28})\s*[-/]\s*(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)?\s*$/i, '')
+            .replace(/\s*-\s*\/\s*/g, ' - ')
+            .replace(/[\s-]+$/, '')
+            .trim();
+        }
       }
     }
-    const cityMatch = prestadorText.match(/([A-ZÀ-Ý][a-zà-ÿ]+(?:\s+(?:de|da|do|dos|das|[A-ZÀ-Ý][a-zà-ÿ]+)){0,3})\s*\/\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/);
+    const cityMatch =
+      prestadorText.match(/([A-ZÀ-Ý][a-zà-ÿ]+(?:\s+(?:de|da|do|dos|das|[A-ZÀ-Ý][a-zà-ÿ]+)){0,3})\s*[-/]\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/) ||
+      prestadorText.match(/[-–]\s*([A-ZÀ-Ý]{3,}(?:\s+[A-ZÀ-Ý]{2,}){0,3})\s*[-/\r\n]+\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/);
     if (cityMatch) {
       const rawCity = cityMatch[1].trim();
       if (rawCity && rawCity.length <= 32) {
-        supplierCity = `${rawCity} / ${cityMatch[2]}`;
+        const formattedCity = rawCity === rawCity.toUpperCase()
+          ? rawCity.toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase())
+          : rawCity;
+        supplierCity = `${formattedCity} / ${cityMatch[2]}`;
       }
     }
 
@@ -361,22 +400,39 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
     // 8. Discriminação / Descrição dos Serviços
     let serviceDescription = '';
     let isFallbackDescription = false;
-    const discMatch =
-      fullText.match(/DESCRI[ÇC][ÃA]O\s+DO\s+SERVI[ÇC]O[\s:\r\n]+([\s\S]+?)(?=TRIBUTA[ÇC][ÃA]O|ISSQN|VALOR\s+TOTAL|RETEN[ÇC][ÕO]ES|INFORMA[ÇC][ÕO]ES|$)/i) ||
-      fullText.match(/DISCRIMINA[ÇC][ÃA]O\s+DOS\s+SERVI[ÇC]OS[:\s]*([\s\S]+?)(?=VALOR|RETEN[ÇC][ÕO]ES|C[ÓO]DIGO|IMPOSTOS|BASE\s+DE\s+C[ÁA]LCULO|INFORMA[ÇC][ÕO]ES|DADOS\s+ADICIONAIS|$)/i) ||
-      fullText.match(/DESCRI[ÇC][ÃA]O\s+DOS\s+SERVI[ÇC]OS[:\s]*([\s\S]+?)(?=VALOR|RETEN[ÇC][ÕO]ES|C[ÓO]DIGO|IMPOSTOS|$)/i);
 
-    if (discMatch && discMatch[1]) {
-      serviceDescription = discMatch[1].trim().replace(/\s+/g, ' ').slice(0, 500);
-    } else if (isNfcom) {
-      // Extrai linha do item na grade DANFCom: "# Descrição Cclass UN QTD V. UNIT ..."
-      const nfcomItemMatch = fullText.match(/(?:^|\n)\s*\d{1,3}\s+([^\r\n]+?)\s+\d{5,8}\s+[A-Z]{1,4}\s+\d+(?:,\d+)?\s+[0-9.,]+/m);
-      if (nfcomItemMatch && nfcomItemMatch[1]) {
-        serviceDescription = nfcomItemMatch[1].trim().replace(/\s+/g, ' ').slice(0, 500);
+    // Primeiro verifica tabelas de Fatura / NFCom com cabeçalho "DESCRIÇÃO DOS SERVIÇOS VLR UNIT. / VLR TOTAL"
+    const serviceTableHeaderIdx = lines.findIndex(l =>
+      /DESCRI[ÇC][ÃA]O\s+DOS\s+SERVI[ÇC]OS/i.test(l) && /VLR\s*(?:UNIT|TOTAL)|BASE\s+ICMS|QTDE/i.test(l)
+    );
+    if (serviceTableHeaderIdx >= 0 && lines[serviceTableHeaderIdx + 1]) {
+      const cleanItemRow = lines[serviceTableHeaderIdx + 1]
+        .replace(/^\s*\d{1,3}\s+/, '')
+        .replace(/\s+R[\$S5]\s*[0-9.,]+.*$/i, '')
+        .trim();
+      if (cleanItemRow && cleanItemRow.length > 3) {
+        serviceDescription = cleanItemRow.slice(0, 500);
       }
     }
 
-    // 9. Observações / Informações Complementares / Dados Adicionais da Nota Fiscal
+    if (!serviceDescription) {
+      const discMatch =
+        fullText.match(/DESCRI[ÇC][ÃA]O\s+DO\s+SERVI[ÇC]O[\s:\r\n]+([\s\S]+?)(?=TRIBUTA[ÇC][ÃA]O|ISSQN|VALOR\s+TOTAL|RETEN[ÇC][ÕO]ES|INFORMA[ÇC][ÕO]ES|$)/i) ||
+        fullText.match(/DISCRIMINA[ÇC][ÃA]O\s+DOS\s+SERVI[ÇC]OS[:\s]*([\s\S]+?)(?=VALOR|RETEN[ÇC][ÕO]ES|C[ÓO]DIGO|IMPOSTOS|BASE\s+DE\s+C[ÁA]LCULO|INFORMA[ÇC][ÕO]ES|DADOS\s+ADICIONAIS|$)/i) ||
+        fullText.match(/DESCRI[ÇC][ÃA]O\s+DOS\s+SERVI[ÇC]OS[:\s]*([\s\S]+?)(?=VALOR|RETEN[ÇC][ÕO]ES|C[ÓO]DIGO|IMPOSTOS|$)/i);
+
+      if (discMatch && discMatch[1] && !/^\s*\/\s*PRODUTOS/i.test(discMatch[1])) {
+        serviceDescription = discMatch[1].trim().replace(/\s+/g, ' ').slice(0, 500);
+      } else if (isNfcom) {
+        // Extrai linha do item na grade DANFCom: "# Descrição Cclass UN QTD V. UNIT ..."
+        const nfcomItemMatch = fullText.match(/(?:^|\n)\s*\d{1,3}\s+([^\r\n]+?)\s+\d{5,8}\s+[A-Z]{1,4}\s+\d+(?:,\d+)?\s+[0-9.,]+/m);
+        if (nfcomItemMatch && nfcomItemMatch[1]) {
+          serviceDescription = nfcomItemMatch[1].trim().replace(/\s+/g, ' ').slice(0, 500);
+        }
+      }
+    }
+
+    // 9. Observações / Informações Complementares / Dados Adicionais da Nota Fiscal / Fatura
     let notes = '';
     const notesMatch =
       fullText.match(/INFORMA[ÇC][ÕO]ES\s+COMPLEMENTARES[\s:\r\n]+([\s\S]+?)(?=NOTA\s+FISCAL\s+DE\s+SERVI[ÇC]OS\s+ELETR[ÔO]NICA\s+GERADA|[ÁA]REA\s+DO\s+CONTRIBUINTE|RESERVADO\s+AO\s+FISCO|IMPRESSO\s+EM|HTTPS?:\/\/|$)/i) ||
@@ -390,6 +446,24 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
         .trim();
       if (cleanedNotes && cleanedNotes !== '-') {
         notes = cleanedNotes.slice(0, 1000);
+      }
+    }
+
+    // Para Faturas de Serviços / NFCom Telecom sem bloco "Informações Complementares", consolida metadados fiscais e notas legais do rodapé
+    if (!notes && (isNfcom || /FATURA\s+DE\s+SERVI[ÇC]OS/i.test(fullText))) {
+      const noteParts = [];
+      const refNum = fullText.match(/NR\s+DE\s+REFER[ÊE]NCIA[:\s]*([0-9A-Z\-]+)/i)?.[1] || fullText.match(/FATURA[:\r\n\s]+([0-9]{4,12})\b/i)?.[1];
+      if (refNum && refNum !== number) noteParts.push(`Fatura / Ref: ${refNum}`);
+      const apur = fullText.match(/PER[ÍI]ODO\s+APURA[ÇC][ÃA]O[:\s]*(\d{2}\/\d{2}\/\d{4}\s*[-–]\s*\d{2}\/\d{2}\/\d{4})/i)?.[1];
+      if (apur) noteParts.push(`Período Apuração: ${apur}`);
+      const cfop = fullText.match(/CFOP[:\s]*(\d{4})/i)?.[1];
+      if (cfop) noteParts.push(`CFOP: ${cfop}`);
+      const ie = fullText.match(/\bIE[:\s]*([0-9.-]{6,18})/i)?.[1];
+      if (ie) noteParts.push(`IE: ${ie}`);
+      const aliquotaNote = fullText.match(/"(Al[íi]quota\s+vigente[^"]+)"/i)?.[1];
+      if (aliquotaNote) noteParts.push(aliquotaNote.trim());
+      if (noteParts.length > 0) {
+        notes = noteParts.join(' • ').slice(0, 1000);
       }
     }
 
