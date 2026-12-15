@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.118',
+      date: '15/12/2026',
+      title: 'Nex-Ai CLINIC (.COMMISSIONS) — Correção de ReferenceError em Acessos Vasculares',
+      description: 'Corrigido comentário de bloco não fechado em commissionsService.js que ocultava a função cleanSchedulePatientName e causava erro ao abrir a visão consolidada da aba Acesso no módulo Comissões.',
+      changes: [
+        { type: 'Correção (.COMMISSIONS)', text: 'Restaurada a definição ativa de cleanSchedulePatientName em commissionsService.js com validação automática via Vite SSR para buildConsolidatedAccessRows.' }
+      ]
+    },
+    {
       version: 'v5.0.117',
       date: '15/12/2026',
       title: 'Nex-Ai CLINIC (.HR ⇄ Portal da Empresa) — Treinamentos Seletivos, Central do Colaborador & Histórico na Ficha',

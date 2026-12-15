@@ -1,3 +1,8 @@
+## [v5.0.118] - 15 de Dezembro, 2026
+### Nex-Ai CLINIC (.COMMISSIONS) — Correção de `cleanSchedulePatientName` na Aba Acesso
+- **Correção Crítica (`src/services/firebase/commissionsService.js`):**
+  - Fechado comentário de bloco JSDoc em aberto acima de `cleanSchedulePatientName`, que fazia a função ser ignorada no bundle de produção e gerava `ReferenceError: cleanSchedulePatientName is not defined` ao renderizar a visão consolidada em `.COMMISSIONS`.
+
 ## [v5.0.117] - 15 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR ⇄ Portal da Empresa) — Treinamentos Seletivos, Central do Colaborador & Ficha Cadastral
 - **Controle Seletivo de Publicação no RH (`hrService.ts`, `TrainingsTab.jsx`, `TrainingModal.jsx`):**

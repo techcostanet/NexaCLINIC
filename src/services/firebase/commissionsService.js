@@ -840,8 +840,8 @@ export const syncPatientVascularAccess = async (params = {}) => {
 };
 
 /**
- * Constrói a visão consolidada de Acessos Vasculares (1 linha por paciente) integrando:
- * 1) Base Central de Pacientes (patients)
+ * Normaliza e remove sufixos clínicos/datas de nomes vindos da Escala HD (.ASSIST).
+ */
 function cleanSchedulePatientName(str) {
   let s = String(str || '');
   s = s.replace(/\bDN\b\s*[:;=]?\s*.*$/i, '');
