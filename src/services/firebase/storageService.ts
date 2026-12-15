@@ -1,6 +1,101 @@
-import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
-import { app } from './config';
+import { getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
+import { app, firebaseConfig } from './config';
 import { USE_MOCK } from './mockDb';
+
+// Evita aguardar timeout repetido caso o bucket Storage ainda não esteja provisionado no projeto
+let storageKnownUnavailable = false;
+
+const MAX_FIRESTORE_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB
+const CHUNK_RAW_BYTES = 380 * 1024; // ~507 KB em Base64 (< 1 MB limite do Firestore)
+
+function resolveExtension(fileOrBlob: File | Blob, kind: 'photo' | 'video'): string {
+  const mime = String(fileOrBlob?.type || '').toLowerCase();
+  if (kind === 'video') {
+    if (mime.includes('mp4')) return 'mp4';
+    if (mime.includes('quicktime') || mime.includes('mov')) return 'mov';
+    if (mime.includes('webm')) return 'webm';
+    if (mime.includes('x-matroska') || mime.includes('mkv')) return 'mkv';
+    if (mime.includes('3gpp')) return '3gp';
+  } else {
+    if (mime.includes('png')) return 'png';
+    if (mime.includes('webp')) return 'webp';
+    if (mime.includes('jpeg') || mime.includes('jpg')) return 'jpg';
+  }
+  const rawName = fileOrBlob instanceof File ? fileOrBlob.name : '';
+  if (rawName.includes('.')) {
+    const ext = rawName.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '');
+    if (ext) return ext.toLowerCase();
+  }
+  return kind === 'video' ? 'mp4' : 'jpg';
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    const slice = bytes.subarray(i, i + step);
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
+/**
+ * Fallback resiliente em nuvem (Firestore em blocos + endpoint Cloud Function Range/HTTPS)
+ * quando o Firebase Storage padrão do projeto não estiver provisionado ou acessível no dispositivo.
+ */
+async function uploadVideoToFirestoreChunks(
+  fileOrBlob: File | Blob,
+  inspectionType: string,
+  ext: string,
+  onProgress?: (pct: number) => void
+): Promise<string> {
+  const totalBytes = fileOrBlob.size || 0;
+  if (totalBytes <= 0) {
+    throw new Error('O arquivo de vídeo está vazio.');
+  }
+  if (totalBytes > MAX_FIRESTORE_VIDEO_BYTES) {
+    throw new Error(`Vídeo muito grande (${(totalBytes / (1024 * 1024)).toFixed(1)} MB). Limite máximo: 25 MB.`);
+  }
+
+  const { getFirestore, doc, setDoc } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  const videoId = `vid_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const cleanType = (inspectionType || 'geral').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const contentType = fileOrBlob.type || (ext === 'webm' ? 'video/webm' : 'video/mp4');
+  const fileName = `sesmt_${cleanType}_${videoId}.${ext}`;
+
+  const buffer = await fileOrBlob.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const totalChunks = Math.max(1, Math.ceil(bytes.length / CHUNK_RAW_BYTES));
+
+  for (let i = 0; i < totalChunks; i++) {
+    const start = i * CHUNK_RAW_BYTES;
+    const end = Math.min(start + CHUNK_RAW_BYTES, bytes.length);
+    const b64Chunk = uint8ToBase64(bytes.subarray(start, end));
+    await setDoc(doc(db, 'sesmt_evidence_videos', videoId, 'chunks', String(i).padStart(4, '0')), {
+      index: i,
+      data: b64Chunk
+    });
+    if (onProgress) {
+      onProgress(Math.min(95, Math.round(((i + 1) / totalChunks) * 90)));
+    }
+  }
+
+  await setDoc(doc(db, 'sesmt_evidence_videos', videoId), {
+    id: videoId,
+    inspectionType: cleanType,
+    contentType,
+    fileName,
+    sizeBytes: bytes.length,
+    totalChunks,
+    createdAt: new Date().toISOString()
+  });
+
+  if (onProgress) onProgress(100);
+
+  const projectId = firebaseConfig?.projectId || 'nexa-index';
+  return `https://us-central1-${projectId}.cloudfunctions.net/sesmtVideo?id=${encodeURIComponent(videoId)}`;
+}
 
 /**
  * Obtém a instância ativa do Firebase Storage
@@ -18,46 +113,88 @@ export const getStorageInstance = () => {
 export const uploadFileToStorage = async (
   file: File | Blob,
   storagePath: string,
-  allowBase64Fallback: boolean = true
+  allowBase64Fallback: boolean = true,
+  onProgress?: (pct: number) => void
 ): Promise<string> => {
   if (USE_MOCK) {
     return URL.createObjectURL(file);
+  }
+
+  if (storageKnownUnavailable) {
+    if (!allowBase64Fallback) {
+      throw new Error('STORAGE_UNAVAILABLE');
+    }
+    return await blobToDataUrl(file);
   }
 
   try {
     const storage = getStorage(app);
     const fileRef = ref(storage, storagePath);
     const contentType = file instanceof File && file.type ? file.type : (file.type || 'application/octet-stream');
-    
-    // Timeout de 30s para suportar envio de fotos comprimidas e vídeos curtos em tablets/4G
-    const uploadPromise = (async () => {
-      const snapshot = await uploadBytes(fileRef, file, { contentType });
-      return await getDownloadURL(snapshot.ref);
-    })();
 
-    const timeoutPromise = new Promise<never>((_, reject) => 
-      setTimeout(() => reject(new Error('Timeout Firebase Storage (bucket indisponível ou conexão lenta)')), 30000)
-    );
+    const uploadTask = uploadBytesResumable(fileRef, file, { contentType });
 
-    return await Promise.race([uploadPromise, timeoutPromise]);
-  } catch (error) {
+    const downloadUrl = await new Promise<string>((resolve, reject) => {
+      const timeoutId = setTimeout(() => {
+        try { uploadTask.cancel(); } catch (_) {}
+        reject(new Error('Timeout Firebase Storage (bucket indisponível ou conexão lenta)'));
+      }, 45000);
+
+      uploadTask.on(
+        'state_changed',
+        (snap) => {
+          if (onProgress && snap.totalBytes > 0) {
+            onProgress(Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
+          }
+        },
+        (err) => {
+          clearTimeout(timeoutId);
+          reject(err);
+        },
+        async () => {
+          clearTimeout(timeoutId);
+          try {
+            const url = await getDownloadURL(uploadTask.snapshot.ref);
+            resolve(url);
+          } catch (e) {
+            reject(e);
+          }
+        }
+      );
+    });
+
+    return downloadUrl;
+  } catch (error: any) {
+    const code = String(error?.code || '');
+    const msg = String(error?.message || '');
+    if (
+      code.includes('bucket-not-found') ||
+      code.includes('object-not-found') ||
+      code.includes('unauthorized') ||
+      code.includes('unauthenticated') ||
+      code.includes('unknown') ||
+      msg.includes('404') ||
+      msg.includes('Not Found')
+    ) {
+      storageKnownUnavailable = true;
+    }
+
     if (!allowBase64Fallback) {
       throw error;
     }
     console.warn('Aviso: Falha ou timeout no upload para o Cloud Storage. Utilizando fallback local/base64...', error);
-    // Fallback gracioso para imagens pequenas: converte para Base64 para garantir que o registro do usuário não seja perdido
-    return new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        resolve((reader.result as string) || '');
-      };
-      reader.onerror = () => {
-        resolve('');
-      };
-      reader.readAsDataURL(file);
-    });
+    return await blobToDataUrl(file);
   }
 };
+
+function blobToDataUrl(file: File | Blob): Promise<string> {
+  return new Promise<string>((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve((reader.result as string) || '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+}
 
 /**
  * Converte dataURL base64 em Blob para envio otimizado ao Firebase Storage
@@ -80,21 +217,50 @@ export const dataUrlToBlob = (dataUrl: string): Blob => {
 export const uploadSesmtEvidence = async (
   fileOrBlob: File | Blob,
   kind: 'photo' | 'video',
-  inspectionType: string = 'geral'
+  inspectionType: string = 'geral',
+  onProgress?: (pct: number) => void
 ): Promise<{ url: string; sizeBytes: number; name: string }> => {
   const cleanType = (inspectionType || 'geral').replace(/[^a-zA-Z0-9_-]/g, '_');
   const timestamp = Date.now();
   const rand = Math.random().toString(36).slice(2, 7);
-  const rawName = fileOrBlob instanceof File ? fileOrBlob.name : `${kind}.webm`;
-  const ext = rawName.includes('.')
-    ? rawName.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || (kind === 'video' ? 'mp4' : 'jpg')
-    : (kind === 'video' ? 'mp4' : 'jpg');
+  const ext = resolveExtension(fileOrBlob, kind);
   const path = `sesmt_evidence/${cleanType}/${kind}_${timestamp}_${rand}.${ext}`;
 
-  // Vídeos nunca caem em Base64 no Firestore (limite de 1 MB por documento)
-  const url = await uploadFileToStorage(fileOrBlob, path, kind === 'photo');
+  if (kind === 'photo') {
+    const url = await uploadFileToStorage(fileOrBlob, path, true, onProgress);
+    return {
+      url,
+      sizeBytes: fileOrBlob.size || 0,
+      name: `${kind}_${timestamp}.${ext}`
+    };
+  }
+
+  // Vídeo: tenta Firebase Storage; se bucket não estiver provisionado/acessível, envia em chunks via Firestore + Cloud Function HTTPS
+  if (USE_MOCK) {
+    const url = URL.createObjectURL(fileOrBlob);
+    return {
+      url,
+      sizeBytes: fileOrBlob.size || 0,
+      name: `${kind}_${timestamp}.${ext}`
+    };
+  }
+
+  try {
+    const url = await uploadFileToStorage(fileOrBlob, path, false, onProgress);
+    if (url) {
+      return {
+        url,
+        sizeBytes: fileOrBlob.size || 0,
+        name: `${kind}_${timestamp}.${ext}`
+      };
+    }
+  } catch (storageErr) {
+    console.warn('Storage indisponível para vídeo SESMT, utilizando transporte em blocos via Firestore/Functions:', storageErr);
+  }
+
+  const relayUrl = await uploadVideoToFirestoreChunks(fileOrBlob, cleanType, ext, onProgress);
   return {
-    url,
+    url: relayUrl,
     sizeBytes: fileOrBlob.size || 0,
     name: `${kind}_${timestamp}.${ext}`
   };
@@ -102,10 +268,6 @@ export const uploadSesmtEvidence = async (
 
 /**
  * Upload especializado de comprovante/laudo de Exame Ocupacional (ASO)
- * @param file Arquivo selecionado (PDF, PNG, JPG, etc)
- * @param employeeId Identificador do colaborador
- * @param examType Tipo do exame (Admissional, Periódico, etc)
- * @returns URL pública de download segura
  */
 export const uploadOccupationalExamDoc = async (
   file: File,
@@ -123,7 +285,6 @@ export const uploadOccupationalExamDoc = async (
 
 /**
  * Exclusão de arquivo do Firebase Storage
- * @param fileUrlOrPath URL completa do download ou caminho relativo
  */
 export const deleteFileFromStorage = async (fileUrlOrPath: string): Promise<void> => {
   if (USE_MOCK || !fileUrlOrPath) return;
@@ -139,9 +300,6 @@ export const deleteFileFromStorage = async (fileUrlOrPath: string): Promise<void
 
 /**
  * Upload especializado de anexos do Mural Assistencial (Fotos de lesões, laudos, PDFs)
- * @param file Arquivo selecionado (Imagem ou PDF)
- * @param postId Identificador do comunicado
- * @returns Metadados do anexo com URL pública segura
  */
 export const uploadAssistPostAttachment = async (
   file: File,

@@ -3182,7 +3182,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Evidências de Não Conformidade: Até 5 Fotos e Vídeo de 15s (Tablet)',
-        desc: 'Ao marcar um item como Não Conforme em EPI, Copa ou Resíduos, o sistema exige ao menos 1 evidência — podendo anexar até 5 fotos (comprimidas automaticamente no navegador) e/ou gravar/enviar 1 vídeo de até 15 segundos com link direto para visualizar e baixar.'
+        desc: 'Ao marcar um item como Não Conforme em EPI, Copa, Resíduos, Subestação ou Geradores, o sistema exige ao menos 1 evidência — podendo anexar até 5 fotos e/ou gravar diretamente pela câmera ("Gravar") ou anexar um arquivo já existente da galeria ("Vídeo") com até 15 segundos. O envio conta com transporte resiliente em nuvem (Cloud Storage com fallback automático em blocos via Firestore e streaming HTTP `sesmtVideo`) e botão direto para Ver e Baixar.'
       },
       {
         title: 'Geração de PDF Individual em Todo o Histórico',

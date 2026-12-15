@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.115',
+      date: '15/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT) — Correção Definitiva de Gravação e Envio de Vídeos',
+      description: 'Corrigida a falha que impedia o envio de vídeos de não conformidade no SESMT quando o Firebase Storage não estava provisionado/acessível, com novo serviço de streaming em nuvem (Cloud Function sesmtVideo + Firestore em blocos) e correções na captura de câmera e seleção da galeria no tablet/celular.',
+      changes: [
+        { type: 'Nuvem Resiliente', text: 'Implementado transporte automático em blocos no Firestore (sesmt_evidence_videos) com streaming HTTPS e suporte a Range/Download (Cloud Function sesmtVideo) sempre que o bucket Storage retornar indisponível.' },
+        { type: 'Câmera & Galeria', text: 'Separado o seletor da galeria ("Vídeo" sem capture forçado) da gravação direta ("Gravar"), corrigida a pré-visualização ao vivo da câmera via useEffect, codec MP4/WebM para iOS/Android, progresso percentual (%) e timeout seguro.' }
+      ]
+    },
+    {
       version: 'v5.0.114',
       date: '14/12/2026',
       title: 'Nex-Ai CLINIC (.COMMISSIONS ⇄ .INDEX BI) — 5 Indicadores Oficiais, Série 2026 & Cálculo Automático',

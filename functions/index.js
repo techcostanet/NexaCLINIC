@@ -329,3 +329,83 @@ exports.testSmtpConnection = functions.https.onCall(async (data, context) => {
     throw new functions.https.HttpsError('internal', err.message);
   }
 });
+
+/**
+ * Streaming HTTP para vídeos de evidência do SESMT armazenados em chunks no Firestore
+ * Garante reprodução nativa (Range/206 em Safari/iOS/Android/Chrome) e download mesmo sem bucket Storage ativo.
+ */
+exports.sesmtVideo = functions
+  .runWith({ memory: '512MB', timeoutSeconds: 60 })
+  .https.onRequest(async (req, res) => {
+    res.set('Access-Control-Allow-Origin', '*');
+    res.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'Range, Content-Type');
+    if (req.method === 'OPTIONS') {
+      return res.status(204).send('');
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return res.status(405).send('Method Not Allowed');
+    }
+
+    const videoId = String(req.query.id || req.path.replace(/^\/+/, '') || '').trim();
+    if (!videoId || videoId.includes('/')) {
+      return res.status(400).json({ error: 'Parâmetro id do vídeo é obrigatório.' });
+    }
+
+    try {
+      const metaRef = db.collection('sesmt_evidence_videos').doc(videoId);
+      const metaSnap = await metaRef.get();
+      if (!metaSnap.exists) {
+        return res.status(404).json({ error: 'Vídeo não encontrado.' });
+      }
+      const meta = metaSnap.data() || {};
+      const contentType = meta.contentType || 'video/mp4';
+      const fileName = String(meta.fileName || `evidencia_${videoId}.mp4`).replace(/[^a-zA-Z0-9._-]/g, '_');
+
+      const chunksSnap = await metaRef.collection('chunks').orderBy('index', 'asc').get();
+      if (chunksSnap.empty) {
+        return res.status(404).json({ error: 'Conteúdo do vídeo indisponível.' });
+      }
+
+      const buffers = chunksSnap.docs.map(d => Buffer.from(String(d.data()?.data || ''), 'base64'));
+      const fullBuffer = Buffer.concat(buffers);
+      const totalLength = fullBuffer.length;
+
+      res.set('Content-Type', contentType);
+      res.set('Accept-Ranges', 'bytes');
+      res.set('Cache-Control', 'public, max-age=86400');
+      if (req.query.download === '1') {
+        res.set('Content-Disposition', `attachment; filename="${fileName}"`);
+      } else {
+        res.set('Content-Disposition', `inline; filename="${fileName}"`);
+      }
+
+      if (req.method === 'HEAD') {
+        res.set('Content-Length', String(totalLength));
+        return res.status(200).end();
+      }
+
+      const rangeHeader = req.headers.range;
+      if (rangeHeader) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader).trim());
+        if (match) {
+          const start = match[1] ? parseInt(match[1], 10) : 0;
+          const end = match[2] ? Math.min(parseInt(match[2], 10), totalLength - 1) : totalLength - 1;
+          if (isNaN(start) || isNaN(end) || start > end || start >= totalLength) {
+            res.set('Content-Range', `bytes */${totalLength}`);
+            return res.status(416).end();
+          }
+          const slice = fullBuffer.subarray(start, end + 1);
+          res.set('Content-Range', `bytes ${start}-${end}/${totalLength}`);
+          res.set('Content-Length', String(slice.length));
+          return res.status(206).send(slice);
+        }
+      }
+
+      res.set('Content-Length', String(totalLength));
+      return res.status(200).send(fullBuffer);
+    } catch (err) {
+      console.error('[sesmtVideo] Erro ao reproduzir vídeo:', err);
+      return res.status(500).json({ error: 'Erro interno ao carregar vídeo.' });
+    }
+  });

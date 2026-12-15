@@ -1,3 +1,13 @@
+## [v5.0.115] - 15 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT) — Correção Definitiva de Gravação e Envio de Evidências por Vídeo
+- **Infraestrutura Resiliente de Upload & Streaming (`storageService.ts`, `functions/index.js`, `firestore.rules`):**
+  - Diagnosticado que o bucket `nexa-index.firebasestorage.app` retornava `404 Not Found` (Firebase Storage não inicializado no Console), derrubando exclusivamente os uploads de vídeo enquanto fotos usavam fallback Base64.
+  - Implementado fallback automático transparente em nuvem via coleção `sesmt_evidence_videos` em blocos (chunks `< 512 KB`) + endpoint Cloud Function **`sesmtVideo`** com suporte completo a CORS, `Range: bytes` (`206 Partial Content` para reprodução em iOS/Android/Chrome) e `?download=1`, mantendo o Storage como via primária quando ativado.
+  - Corrigida detecção automática de extensão por MIME type (`mp4`, `mov`, `webm`) em vez de forçar `.webm` em gravações `video/mp4`.
+- **Captura Mobile/Tablet em `NonConformityEvidenceBox.jsx`:**
+  - Separado o botão **`Vídeo`** (seletor de arquivo/galeria **sem** `capture="environment"` forçado) do botão **`Gravar`** (câmera ao vivo com `MediaRecorder` e fallback nativo).
+  - Corrigida a vinculação da pré-visualização ao vivo (`useEffect` sobre `recordingOpen` com `.play()`), compatibilidade de codecs em Android WebView/Safari, proteção de timeout em `getVideoDuration` e exibição de progresso percentual (`%`) no upload.
+
 ## [v5.0.114] - 14 de Dezembro, 2026
 ### Nex-Ai CLINIC (.COMMISSIONS ⇄ .INDEX BI) — 5 Indicadores Oficiais, Importação JAN–OUT/2026 & Cálculo Automático
 - **Setor Comissões & Atualização de Indicadores Existentes (`hrConstants.js`, `systemService.js`, `authService.js`, `commissionIndicatorsSeed.js`, `clinicalService.js`, `mockFirebase.js`):**

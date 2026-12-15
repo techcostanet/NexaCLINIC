@@ -16,6 +16,8 @@ import { uploadSesmtEvidence, dataUrlToBlob } from '../../services/firebase/stor
 
 const MAX_PHOTOS = 5;
 const MAX_VIDEO_SECONDS = 15;
+const MAX_VIDEO_TOLERANCE_SECONDS = 16.2;
+const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
 
 export function normalizeEvidencePhotos(entry) {
   if (!entry) return [];
@@ -39,16 +41,21 @@ function getVideoDuration(file) {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const vid = document.createElement('video');
-    vid.preload = 'metadata';
-    vid.onloadedmetadata = () => {
-      const dur = Number.isFinite(vid.duration) ? vid.duration : 0;
+    let settled = false;
+    const finish = (dur) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       URL.revokeObjectURL(url);
       resolve(dur);
     };
-    vid.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve(0);
+    const timer = setTimeout(() => finish(0), 4500);
+    vid.preload = 'metadata';
+    vid.onloadedmetadata = () => {
+      const dur = Number.isFinite(vid.duration) ? vid.duration : 0;
+      finish(dur);
     };
+    vid.onerror = () => finish(0);
     vid.src = url;
   });
 }
@@ -79,7 +86,8 @@ export default function NonConformityEvidenceBox({
 
   const photoCameraRef = useRef(null);
   const photoGalleryRef = useRef(null);
-  const videoFileRef = useRef(null);
+  const videoCameraRef = useRef(null);
+  const videoGalleryRef = useRef(null);
 
   const liveVideoRef = useRef(null);
   const streamRef = useRef(null);
@@ -93,6 +101,13 @@ export default function NonConformityEvidenceBox({
       cleanupStream();
     };
   }, []);
+
+  useEffect(() => {
+    if (recordingOpen && liveVideoRef.current && streamRef.current) {
+      liveVideoRef.current.srcObject = streamRef.current;
+      liveVideoRef.current.play?.().catch(() => {});
+    }
+  }, [recordingOpen]);
 
   const cleanupStream = () => {
     if (timerRef.current) {
@@ -171,10 +186,20 @@ export default function NonConformityEvidenceBox({
 
   const uploadVideoBlob = async (blobOrFile, measuredDuration) => {
     setErrorMsg('');
+    if (!blobOrFile || !blobOrFile.size) {
+      setErrorMsg('O vídeo gravado/selecionado está vazio. Tente gravar novamente.');
+      return;
+    }
+    if (blobOrFile.size > MAX_VIDEO_BYTES) {
+      setErrorMsg(`Vídeo muito grande (${(blobOrFile.size / (1024 * 1024)).toFixed(1)} MB). O limite máximo é 25 MB (até ${MAX_VIDEO_SECONDS}s).`);
+      return;
+    }
     setUploading(true);
     setUploadLabel('Enviando vídeo para a nuvem...');
     try {
-      const uploaded = await uploadSesmtEvidence(blobOrFile, 'video', inspectionType);
+      const uploaded = await uploadSesmtEvidence(blobOrFile, 'video', inspectionType, (pct) => {
+        setUploadLabel(`Enviando vídeo (${pct}%)...`);
+      });
       if (!uploaded?.url) {
         throw new Error('Não foi possível obter o link do vídeo.');
       }
@@ -185,7 +210,8 @@ export default function NonConformityEvidenceBox({
       });
     } catch (err) {
       console.error('Erro no envio de vídeo:', err);
-      setErrorMsg('Não foi possível enviar o vídeo para a nuvem. Verifique a conexão com a internet do tablet e tente novamente.');
+      const detail = err?.message && !err.message.includes('STORAGE_UNAVAILABLE') ? ` (${err.message})` : '';
+      setErrorMsg(`Não foi possível enviar o vídeo para a nuvem${detail}. Verifique a internet e tente novamente.`);
     } finally {
       setUploading(false);
       setUploadLabel('');
@@ -199,18 +225,18 @@ export default function NonConformityEvidenceBox({
 
     setErrorMsg('');
     const dur = await getVideoDuration(file);
-    if (dur > MAX_VIDEO_SECONDS + 0.6) {
+    if (dur > MAX_VIDEO_TOLERANCE_SECONDS) {
       setErrorMsg(`O vídeo selecionado tem ${Math.round(dur)}s. O limite máximo permitido é ${MAX_VIDEO_SECONDS} segundos.`);
       return;
     }
-    await uploadVideoBlob(file, dur);
+    await uploadVideoBlob(file, dur || 1);
   };
 
   const handleOpenRecorder = async () => {
     setErrorMsg('');
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      // Fallback para seletor nativo de câmera do tablet
-      videoFileRef.current?.click();
+      // Fallback para câmera nativa de vídeo do tablet/celular
+      videoCameraRef.current?.click();
       return;
     }
     try {
@@ -230,21 +256,18 @@ export default function NonConformityEvidenceBox({
       setRecordingOpen(true);
       setIsRecording(false);
       setCountdown(MAX_VIDEO_SECONDS);
-      setTimeout(() => {
-        if (liveVideoRef.current) {
-          liveVideoRef.current.srcObject = stream;
-        }
-      }, 60);
     } catch (err) {
-      console.warn('Câmera direta indisponível, abrindo seletor nativo:', err);
-      videoFileRef.current?.click();
+      console.warn('Câmera direta indisponível, abrindo câmera nativa:', err);
+      videoCameraRef.current?.click();
     }
   };
 
   const handleStartRecording = () => {
     if (!streamRef.current) return;
+    setErrorMsg('');
     chunksRef.current = [];
     const preferredTypes = [
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
       'video/mp4',
       'video/webm;codecs=vp8,opus',
       'video/webm;codecs=vp8',
@@ -252,10 +275,15 @@ export default function NonConformityEvidenceBox({
     ];
     const mimeType = preferredTypes.find(t => MediaRecorder.isTypeSupported?.(t)) || '';
     const options = mimeType
-      ? { mimeType, videoBitsPerSecond: 550000, audioBitsPerSecond: 64000 }
-      : { videoBitsPerSecond: 550000 };
+      ? { mimeType, videoBitsPerSecond: 420000, audioBitsPerSecond: 48000 }
+      : { videoBitsPerSecond: 420000 };
 
-    const recorder = new MediaRecorder(streamRef.current, options);
+    let recorder;
+    try {
+      recorder = new MediaRecorder(streamRef.current, options);
+    } catch (_) {
+      recorder = new MediaRecorder(streamRef.current);
+    }
     recorderRef.current = recorder;
     recStartRef.current = Date.now();
 
@@ -265,19 +293,29 @@ export default function NonConformityEvidenceBox({
       }
     };
 
+    recorder.onerror = (ev) => {
+      console.error('Erro na gravação MediaRecorder:', ev);
+      cleanupStream();
+      setIsRecording(false);
+      setRecordingOpen(false);
+      setErrorMsg('Falha na gravação pela câmera do navegador. Use o botão Vídeo para gravar ou anexar pelo aparelho.');
+    };
+
     recorder.onstop = async () => {
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
       }
       const elapsedSec = Math.max(1, Math.round((Date.now() - recStartRef.current) / 1000));
-      const blobType = mimeType || 'video/webm';
+      const blobType = recorder.mimeType || mimeType || 'video/mp4';
       const blob = new Blob(chunksRef.current, { type: blobType });
       cleanupStream();
       setIsRecording(false);
       setRecordingOpen(false);
       if (blob.size > 0) {
         await uploadVideoBlob(blob, Math.min(MAX_VIDEO_SECONDS, elapsedSec));
+      } else {
+        setErrorMsg('Nenhum dado de vídeo capturado. Tente novamente ou anexe pelo botão Vídeo.');
       }
     };
 
@@ -332,10 +370,17 @@ export default function NonConformityEvidenceBox({
         style={{ display: 'none' }}
       />
       <input
-        ref={videoFileRef}
+        ref={videoCameraRef}
         type="file"
         accept="video/*"
         capture="environment"
+        onChange={handleVideoFileSelect}
+        style={{ display: 'none' }}
+      />
+      <input
+        ref={videoGalleryRef}
+        type="file"
+        accept="video/*,.mp4,.mov,.webm,.m4v"
         onChange={handleVideoFileSelect}
         style={{ display: 'none' }}
       />
@@ -387,13 +432,13 @@ export default function NonConformityEvidenceBox({
             title="Gravar vídeo de até 15 segundos"
           >
             <Video size={compact ? 15 : 17} color="#7c3aed" />
-            <span>Gravar (15s)</span>
+            <span>Gravar</span>
           </button>
 
           <button
             type="button"
             disabled={uploading}
-            onClick={() => videoFileRef.current?.click()}
+            onClick={() => videoGalleryRef.current?.click()}
             style={{
               ...styles.actionBtn,
               borderColor: '#cbd5e1',
@@ -502,7 +547,13 @@ export default function NonConformityEvidenceBox({
               <a href={videoUrl} target="_blank" rel="noopener noreferrer" style={styles.videoLinkBtn}>
                 <ExternalLink size={13} /> Ver
               </a>
-              <a href={videoUrl} download={`evidencia_sesmt.mp4`} target="_blank" rel="noopener noreferrer" style={styles.videoLinkBtn}>
+              <a
+                href={videoUrl.includes('sesmtVideo?id=') ? `${videoUrl}&download=1` : videoUrl}
+                download={`evidencia_sesmt.mp4`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={styles.videoLinkBtn}
+              >
                 <Download size={13} /> Baixar
               </a>
               <button type="button" onClick={handleRemoveVideo} style={styles.removeVideoBtn} title="Remover vídeo">
