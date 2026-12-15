@@ -1,3 +1,11 @@
+## [v5.0.119] - 15 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR — Treinamentos) — Certificado em PDF Assinado por Janaína Soares
+- **Assinatura Digital Manuscrita & Bloco Oficial (`src/components/training/CertificateView.jsx`):**
+  - Criada assinatura digital manuscrita vetorial para **`Janaína Soares`** (**`Gerente Administrativa — Unidade Betim`**) renderizada via SVG na tela/impressão e convertida em PNG de alta resolução (`createJanainaSignatureDataUrl`) para incorporação automática no arquivo PDF (`jsPDF`).
+  - Organizado o rodapé do certificado em A4 paisagem com os blocos de assinatura do **Instrutor / RT** (omitido automaticamente se coincidir com a Gerente Administrativa), **Janaína Soares (Gerente Administrativa — Unidade Betim)**, **Colaborador** e **QR Code** de autenticidade.
+- **Conclusão do Treinamento & Manuais (`EmployeeTrainingPortal.jsx`, `moduleGuidesData.js`):**
+  - Atualizado o botão de conclusão do treinamento para **`Certificado PDF`** e documentada a assinatura administrativa no manual do `.HR`.
+
 ## [v5.0.118] - 15 de Dezembro, 2026
 ### Nex-Ai CLINIC (.COMMISSIONS) — Correção de `cleanSchedulePatientName` na Aba Acesso
 - **Correção Crítica (`src/services/firebase/commissionsService.js`):**

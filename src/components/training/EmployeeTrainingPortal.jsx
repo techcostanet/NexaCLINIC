@@ -753,7 +753,7 @@ export default function EmployeeTrainingPortal({
                       style={styles.openCertBtn}
                     >
                       <Award size={20} />
-                      <span>Certificado</span>
+                      <span>Certificado PDF</span>
                     </button>
                     {embedded && onExitPortal && (
                       <button

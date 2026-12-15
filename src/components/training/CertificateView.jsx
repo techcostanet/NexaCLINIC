@@ -3,6 +3,126 @@ import QRCode from 'qrcode';
 import jsPDF from 'jspdf';
 import { Award, Download, Printer, CheckCircle2, ShieldCheck, Calendar, Clock, X, ExternalLink } from 'lucide-react';
 
+export const ADMIN_MANAGER_SIGNER = {
+  name: 'Janaína Soares',
+  role: 'Gerente Administrativa — Unidade Betim'
+};
+
+/**
+ * Gera Data URL PNG transparente de alta resolução com a assinatura manuscrita de Janaína Soares
+ * para incorporação direta no documento PDF (jsPDF).
+ */
+export function createJanainaSignatureDataUrl() {
+  if (typeof document === 'undefined') return '';
+  const canvas = document.createElement('canvas');
+  canvas.width = 720;
+  canvas.height = 220;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(2, 2); // 360x110 lógico em 2x DPI
+  ctx.strokeStyle = '#1e3a8a';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Traço principal caneta-tinteiro ("Janaína Soares")
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  // J estilizado + subida
+  ctx.moveTo(42, 28);
+  ctx.bezierCurveTo(58, 20, 82, 18, 86, 24);
+  ctx.bezierCurveTo(72, 26, 66, 56, 56, 80);
+  ctx.bezierCurveTo(48, 98, 28, 96, 30, 82);
+  ctx.bezierCurveTo(32, 70, 56, 62, 78, 58);
+  // "anaína" cursivo fluido
+  ctx.bezierCurveTo(84, 48, 96, 48, 95, 58);
+  ctx.bezierCurveTo(94, 64, 84, 66, 82, 59);
+  ctx.bezierCurveTo(88, 58, 95, 52, 99, 60);
+  ctx.bezierCurveTo(102, 52, 110, 50, 112, 60);
+  ctx.bezierCurveTo(115, 51, 124, 51, 126, 60);
+  ctx.bezierCurveTo(132, 50, 142, 50, 140, 60);
+  ctx.bezierCurveTo(138, 66, 130, 65, 132, 58);
+  ctx.bezierCurveTo(138, 59, 147, 46, 150, 58);
+  ctx.bezierCurveTo(152, 63, 156, 59, 160, 52);
+  ctx.bezierCurveTo(163, 62, 168, 50, 174, 58);
+  ctx.bezierCurveTo(179, 49, 189, 50, 188, 60);
+  ctx.bezierCurveTo(186, 65, 179, 64, 182, 57);
+  ctx.bezierCurveTo(186, 60, 193, 61, 200, 57);
+  ctx.stroke();
+
+  // S + "oares"
+  ctx.beginPath();
+  ctx.moveTo(230, 32);
+  ctx.bezierCurveTo(220, 20, 204, 26, 208, 38);
+  ctx.bezierCurveTo(212, 48, 232, 52, 226, 64);
+  ctx.bezierCurveTo(220, 73, 202, 70, 204, 60);
+  ctx.moveTo(224, 59);
+  ctx.bezierCurveTo(231, 50, 242, 51, 240, 60);
+  ctx.bezierCurveTo(238, 65, 231, 64, 234, 57);
+  ctx.bezierCurveTo(241, 51, 252, 51, 250, 60);
+  ctx.bezierCurveTo(248, 65, 242, 64, 246, 57);
+  ctx.bezierCurveTo(251, 58, 257, 50, 263, 59);
+  ctx.bezierCurveTo(268, 50, 278, 52, 276, 60);
+  ctx.bezierCurveTo(274, 64, 270, 61, 278, 54);
+  ctx.bezierCurveTo(284, 49, 293, 52, 289, 60);
+  ctx.bezierCurveTo(285, 66, 294, 65, 304, 59);
+  ctx.stroke();
+
+  // Acento agudo no "í" e rubrica final
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(148, 40);
+  ctx.bezierCurveTo(151, 36, 155, 34, 159, 31);
+  ctx.moveTo(54, 85);
+  ctx.bezierCurveTo(118, 76, 218, 72, 314, 76);
+  ctx.bezierCurveTo(286, 81, 232, 85, 186, 89);
+  ctx.stroke();
+
+  return canvas.toDataURL('image/png');
+}
+
+function JanainaSignatureSvg() {
+  return (
+    <svg
+      viewBox="0 0 360 110"
+      aria-label="Assinatura digital de Janaína Soares"
+      style={{
+        width: '175px',
+        height: '52px',
+        marginBottom: '-10px',
+        display: 'block',
+        pointerEvents: 'none'
+      }}
+    >
+      <path
+        d="M 42 28 C 58 20, 82 18, 86 24 C 72 26, 66 56, 56 80 C 48 98, 28 96, 30 82 C 32 70, 56 62, 78 58 C 84 48, 96 48, 95 58 C 94 64, 84 66, 82 59 C 88 58, 95 52, 99 60 C 102 52, 110 50, 112 60 C 115 51, 124 51, 126 60 C 132 50, 142 50, 140 60 C 138 66, 130 65, 132 58 C 138 59, 147 46, 150 58 C 152 63, 156 59, 160 52 C 163 62, 168 50, 174 58 C 179 49, 189 50, 188 60 C 186 65, 179 64, 182 57 C 186 60, 193 61, 200 57"
+        fill="none"
+        stroke="#1e3a8a"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M 230 32 C 220 20, 204 26, 208 38 C 212 48, 232 52, 226 64 C 220 73, 202 70, 204 60 M 224 59 C 231 50, 242 51, 240 60 C 238 65, 231 64, 234 57 C 241 51, 252 51, 250 60 C 248 65, 242 64, 246 57 C 251 58, 257 50, 263 59 C 268 50, 278 52, 276 60 C 274 64, 270 61, 278 54 C 284 49, 293 52, 289 60 C 285 66, 294 65, 304 59"
+        fill="none"
+        stroke="#1e3a8a"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M 148 40 C 151 36, 155 34, 159 31 M 54 85 C 118 76, 218 72, 314 76 C 286 81, 232 85, 186 89"
+        fill="none"
+        stroke="#1e3a8a"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export default function CertificateView({ submission, training, onClose }) {
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
   const [downloading, setDownloading] = useState(false);
@@ -156,29 +276,81 @@ export default function CertificateView({ submission, training, onClose }) {
       doc.setDrawColor(148, 163, 184);
       doc.setLineWidth(0.4);
 
-      // Assinatura 1: Instrutor / RT
-      doc.line(35, lineY, 115, lineY);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(30, 41, 59);
       const instName = training?.instructorName || 'Supervisão de Enfermagem / Qualidade';
       const instRole = training?.instructorRole || 'Responsável Técnico / CCIH';
-      doc.text(instName, 75, lineY + 5, { align: 'center' });
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.text(instRole, 75, lineY + 9, { align: 'center' });
+      const isInstructorJanaina = instName
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .includes('janaina soares');
 
-      // Assinatura 2: Colaborador
-      doc.line(135, lineY, 215, lineY);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(30, 41, 59);
-      doc.text(submission.employeeName || 'Assinatura do Colaborador', 175, lineY + 5, { align: 'center' });
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.text(`Data de Emissão: ${formatDate(submission.completedAt)}`, 175, lineY + 9, { align: 'center' });
+      let janainaPng = '';
+      try {
+        janainaPng = createJanainaSignatureDataUrl();
+      } catch (_) {}
+
+      if (isInstructorJanaina) {
+        // Assinatura 1: Janaína Soares (Gerente Administrativa — Unidade Betim)
+        if (janainaPng) {
+          doc.addImage(janainaPng, 'PNG', 49, lineY - 17, 52, 16);
+        }
+        doc.line(35, lineY, 115, lineY);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(30, 41, 59);
+        doc.text(ADMIN_MANAGER_SIGNER.name, 75, lineY + 5, { align: 'center' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(100, 116, 139);
+        doc.text(ADMIN_MANAGER_SIGNER.role, 75, lineY + 9, { align: 'center' });
+
+        // Assinatura 2: Colaborador
+        doc.line(135, lineY, 215, lineY);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(30, 41, 59);
+        doc.text(submission.employeeName || 'Assinatura do Colaborador', 175, lineY + 5, { align: 'center' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Data de Emissão: ${formatDate(submission.completedAt)}`, 175, lineY + 9, { align: 'center' });
+      } else {
+        // Assinatura 1: Instrutor / RT
+        doc.line(20, lineY, 82, lineY);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.2);
+        doc.setTextColor(30, 41, 59);
+        doc.text(instName, 51, lineY + 5, { align: 'center', maxWidth: 62 });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.2);
+        doc.setTextColor(100, 116, 139);
+        doc.text(instRole, 51, lineY + 10, { align: 'center', maxWidth: 62 });
+
+        // Assinatura 2: Janaína Soares (Gerente Administrativa — Unidade Betim)
+        if (janainaPng) {
+          doc.addImage(janainaPng, 'PNG', 97, lineY - 17, 52, 16);
+        }
+        doc.line(90, lineY, 156, lineY);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(30, 41, 59);
+        doc.text(ADMIN_MANAGER_SIGNER.name, 123, lineY + 5, { align: 'center' });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.2);
+        doc.setTextColor(100, 116, 139);
+        doc.text(ADMIN_MANAGER_SIGNER.role, 123, lineY + 10, { align: 'center', maxWidth: 66 });
+
+        // Assinatura 3: Colaborador
+        doc.line(164, lineY, 228, lineY);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(30, 41, 59);
+        doc.text(submission.employeeName || 'Assinatura do Colaborador', 196, lineY + 5, { align: 'center', maxWidth: 64 });
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.2);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`Data de Emissão: ${formatDate(submission.completedAt)}`, 196, lineY + 10, { align: 'center' });
+      }
 
       // QR Code no canto inferior direito
       if (qrCodeDataUrl) {
@@ -293,10 +465,23 @@ export default function CertificateView({ submission, training, onClose }) {
 
             {/* Rodapé e Assinaturas */}
             <div style={styles.certFooter}>
+              {!(training?.instructorName || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+                .includes('janaina soares') && (
+                <div style={styles.signBox}>
+                  <div style={styles.signLine}></div>
+                  <span style={styles.signName}>{training?.instructorName || 'Supervisão de Enfermagem / RT'}</span>
+                  <span style={styles.signRole}>{training?.instructorRole || 'Responsável Técnico / CCIH'}</span>
+                </div>
+              )}
+
               <div style={styles.signBox}>
+                <JanainaSignatureSvg />
                 <div style={styles.signLine}></div>
-                <span style={styles.signName}>{training?.instructorName || 'Supervisão de Enfermagem / RT'}</span>
-                <span style={styles.signRole}>{training?.instructorRole || 'Responsável Técnico / CCIH'}</span>
+                <span style={styles.signName}>{ADMIN_MANAGER_SIGNER.name}</span>
+                <span style={styles.signRole}>{ADMIN_MANAGER_SIGNER.role}</span>
               </div>
 
               <div style={styles.signBox}>
@@ -522,7 +707,7 @@ const styles = {
     flexDirection: 'column',
     alignItems: 'center',
     flex: 1,
-    minWidth: '180px'
+    minWidth: '165px'
   },
   signLine: {
     width: '100%',

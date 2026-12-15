@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.119',
+      date: '15/12/2026',
+      title: 'Nex-Ai CLINIC (.HR — Treinamentos) — Assinatura Digital da Gerência Administrativa no Certificado PDF',
+      description: 'Incluída assinatura digital manuscrita exclusiva de Janaína Soares (Gerente Administrativa — Unidade Betim) na visualização em tela, impressão e exportação em PDF dos certificados emitidos ao final de cada treinamento.',
+      changes: [
+        { type: 'Assinatura Gerencial', text: 'Criada assinatura manuscrita digital de Janaína Soares (SVG na visualização/impressão e PNG vetorial de alta definição no PDF via jsPDF) exibida no campo oficial do certificado.' },
+        { type: 'Conclusão do Treinamento', text: 'Ajustado o botão final em EmployeeTrainingPortal para "Certificado PDF" com visualização imediata, download direto em A4 paisagem e prevenção automática de duplicidade quando Janaína figurar como instrutora.' }
+      ]
+    },
+    {
       version: 'v5.0.118',
       date: '15/12/2026',
       title: 'Nex-Ai CLINIC (.COMMISSIONS) — Correção de ReferenceError em Acessos Vasculares',

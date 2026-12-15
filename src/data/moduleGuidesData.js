@@ -315,7 +315,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Certificação Digital & Validador de Autenticidade',
-        desc: 'Geração de certificados digitais em alta resolução para download e impressão, equipados com QR Code rastreável para validação de autenticidade pública no NexaCLINIC.'
+        desc: 'Geração de certificados digitais em PDF de alta resolução ao concluir o treinamento, com assinatura digital de Janaína Soares (Gerente Administrativa — Unidade Betim), assinatura do instrutor/colaborador e QR Code rastreável no NexaCLINIC.'
       },
       {
         title: 'Dossiê Vigilância Sanitária (PDF em 1 Clique)',
