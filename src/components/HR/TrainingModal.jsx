@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { 
   X, Plus, Trash2, BookOpen, Video, FileText, CheckCircle2, 
-  HelpCircle, Save, Sparkles, Layers, Award
+  HelpCircle, Save, Sparkles, Layers, Award, Globe
 } from 'lucide-react';
 import { STANDARD_SECTORS } from '../../data/hrConstants';
 import { DEFAULT_TRAININGS } from '../../services/firebase/hrService';
@@ -17,6 +17,10 @@ export default function TrainingModal({ training, onSave, onClose }) {
     if (training) {
       return {
         ...training,
+        portalVisible: Boolean(training.portalVisible),
+        portalSectors: Array.isArray(training.portalSectors) ? training.portalSectors : [],
+        portalAllowOutsourced: Boolean(training.portalAllowOutsourced),
+        portalDeadline: training.portalDeadline || '',
         preTestQuestions: training.preTestQuestions || [],
         postTestQuestions: training.postTestQuestions || []
       };
@@ -25,6 +29,10 @@ export default function TrainingModal({ training, onSave, onClose }) {
       title: '',
       description: '',
       sector: 'Geral',
+      portalVisible: false,
+      portalSectors: [],
+      portalAllowOutsourced: false,
+      portalDeadline: '',
       workloadHours: 2,
       validityMonths: 12,
       minPassingScore: 70,
@@ -62,10 +70,29 @@ export default function TrainingModal({ training, onSave, onClose }) {
     if (window.confirm(`Deseja carregar o modelo "${tmpl.title}"? Os campos serão preenchidos automaticamente.`)) {
       setFormData({
         ...tmpl,
-        id: formData.id // preserva id se estiver editando
+        id: formData.id, // preserva id se estiver editando
+        portalVisible: Boolean(formData.portalVisible),
+        portalSectors: formData.portalSectors || [],
+        portalAllowOutsourced: Boolean(formData.portalAllowOutsourced),
+        portalDeadline: formData.portalDeadline || ''
       });
       setErrorMsg('');
     }
+  };
+
+  const handleTogglePortalSector = (sectorName) => {
+    setFormData(prev => {
+      const current = Array.isArray(prev.portalSectors) ? prev.portalSectors : [];
+      if (sectorName === 'Todos') {
+        return { ...prev, portalSectors: ['Todos'] };
+      }
+      const withoutAll = current.filter(s => s !== 'Todos');
+      const exists = withoutAll.includes(sectorName);
+      const next = exists
+        ? withoutAll.filter(s => s !== sectorName)
+        : [...withoutAll, sectorName];
+      return { ...prev, portalSectors: next };
+    });
   };
 
   const handleAddQuestion = (type) => {
@@ -336,6 +363,112 @@ export default function TrainingModal({ training, onSave, onClose }) {
                     <option value="Arquivado">Arquivado</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Integração com Portal da Empresa */}
+              <div style={{
+                marginTop: '1rem',
+                padding: '0.9rem 1rem',
+                borderRadius: '10px',
+                border: formData.portalVisible ? '1.5px solid #0284c7' : '1px solid #e2e8f0',
+                backgroundColor: formData.portalVisible ? '#f0f9ff' : '#f8fafc',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem'
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Globe size={16} color={formData.portalVisible ? '#0284c7' : '#64748b'} />
+                    <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#0f172a' }}>Portal</span>
+                    <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                      Exibir este treinamento para colaboradores logados
+                    </span>
+                  </div>
+                  <label style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    cursor: 'pointer',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    color: formData.portalVisible ? '#0284c7' : '#475569'
+                  }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formData.portalVisible)}
+                      onChange={e => setFormData({
+                        ...formData,
+                        portalVisible: e.target.checked,
+                        status: e.target.checked && formData.status !== 'Ativo' ? 'Ativo' : formData.status
+                      })}
+                    />
+                    <span>Publicar</span>
+                  </label>
+                </div>
+
+                {formData.portalVisible && (
+                  <>
+                    <div>
+                      <label style={styles.label}>Setores</label>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                        {['Todos', ...STANDARD_SECTORS.map(s => (typeof s === 'string' ? s : s.name))].map(sectorName => {
+                          const currentSectors = formData.portalSectors || [];
+                          const isSelected = sectorName === 'Todos'
+                            ? currentSectors.includes('Todos') || currentSectors.length === 0
+                            : currentSectors.includes(sectorName);
+                          return (
+                            <button
+                              key={sectorName}
+                              type="button"
+                              onClick={() => handleTogglePortalSector(sectorName)}
+                              style={{
+                                padding: '0.25rem 0.6rem',
+                                borderRadius: '999px',
+                                border: isSelected ? '1px solid #0284c7' : '1px solid #cbd5e1',
+                                backgroundColor: isSelected ? '#0284c7' : '#ffffff',
+                                color: isSelected ? '#ffffff' : '#475569',
+                                fontSize: '0.74rem',
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {sectorName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                      <div style={{ minWidth: '170px' }}>
+                        <label style={styles.label}>Prazo</label>
+                        <input
+                          type="date"
+                          value={formData.portalDeadline || ''}
+                          onChange={e => setFormData({ ...formData, portalDeadline: e.target.value })}
+                          style={styles.input}
+                        />
+                      </div>
+                      <label style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        cursor: 'pointer',
+                        paddingBottom: '0.5rem',
+                        fontSize: '0.82rem',
+                        fontWeight: 600,
+                        color: '#334155'
+                      }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formData.portalAllowOutsourced)}
+                          onChange={e => setFormData({ ...formData, portalAllowOutsourced: e.target.checked })}
+                        />
+                        <span>Terceirizados</span>
+                      </label>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           )}

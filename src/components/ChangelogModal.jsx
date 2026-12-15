@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.117',
+      date: '15/12/2026',
+      title: 'Nex-Ai CLINIC (.HR ⇄ Portal da Empresa) — Treinamentos Seletivos, Central do Colaborador & Histórico na Ficha',
+      description: 'Conectado o catálogo de Treinamentos do RH diretamente ao Portal da Empresa (/portal). O RH escolhe em 1 clique quais capacitações vão para o Portal (com filtro de setores, terceirizados e prazo), colaboradores já logados executam sem redigitar CPF e acompanham notas e certificados tanto no Portal quanto na nova aba 10. Treinamentos da ficha cadastral.',
+      changes: [
+        { type: 'Publicação Seletiva (.HR)', text: 'Novo toggle "Portal" nos cards de Treinamentos (1 clique) e painel completo em TrainingModal (Publicar, Setores-alvo, Prazo e Terceirizados) com filtro Publicados/Ocultos no catálogo.' },
+        { type: 'Central no Portal (/portal)', text: 'Novo módulo "Treinamentos" no Hub do Portal da Empresa com abas Pendentes e Concluídos, execução auto-autenticada (sem Etapa 1 de CPF), controle de reciclagem/reprovação e visualizador de Certificado PDF.' },
+        { type: 'Ficha do Colaborador (.HR)', text: 'Nova aba "10. Treinamentos" no modal do funcionário em HRPanel exibindo todas as capacitações realizadas, notas Pré/Pós, ganho de eficácia, validade e abertura direta do Certificado.' }
+      ]
+    },
+    {
       version: 'v5.0.116',
       date: '15/12/2026',
       title: 'Nex-Ai CLINIC (.STOCK — Entradas) — Suporte a Impostos/Retenções (DANFSe v2.0 Trindade Barbosa) & Correção no Aprendizado',

@@ -1,3 +1,14 @@
+## [v5.0.117] - 15 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR ⇄ Portal da Empresa) — Treinamentos Seletivos, Central do Colaborador & Ficha Cadastral
+- **Controle Seletivo de Publicação no RH (`hrService.ts`, `TrainingsTab.jsx`, `TrainingModal.jsx`):**
+  - Adicionados os campos `portalVisible`, `portalSectors`, `portalAllowOutsourced` e `portalDeadline` à estrutura de treinamentos (`hr_trainings`) e helpers `isTrainingAvailableForEmployee`, `getEmployeeTrainingHistory` e `getPortalTrainingStatus`.
+  - Adicionado botão rápido **`Portal`** (`No Portal` / `Portal`) diretamente em cada card do catálogo em **`TrainingsTab.jsx`** com filtro **`Todos` / `Publicados` / `Ocultos`**, além de configuração completa de setores-alvo, terceirizados e prazo na aba **Básico** de **`TrainingModal.jsx`**.
+- **Central de Treinamentos Auto-Autenticada no Portal da Empresa (`EmployeeMealPortal.jsx`, `EmployeeTrainingPortal.jsx`):**
+  - **`EmployeeTrainingPortal.jsx`** passou a aceitar sessão ativa (`initialEmployee`, `embedded`, `onCompleted`), pulando a etapa manual de CPF quando acessado de dentro do Portal da Empresa e gravando origem (`portal`), `employeeId` e `isOutsourced`.
+  - Novo card **`Treinamentos`** no Hub de Módulos de **`EmployeeMealPortal.jsx`**, com sub-abas **`Pendentes`** (badges de prazo e reciclagem/retentativa) e **`Concluídos`** (notas Pré/Pós, ganho de eficácia, validade e modal **`Certificado`** via `CertificateView`).
+- **Aba `10. Treinamentos` na Ficha do Colaborador (`HRPanel.jsx`, `useHRLogic.jsx`):**
+  - Exportados `trainingsList` e `trainingSubmissionsList` no `useHRLogic.jsx` e adicionada a aba **`10. Treinamentos`** na ficha individual do colaborador com listagem histórica e abertura direta do certificado em PDF.
+
 ## [v5.0.116] - 15 de Dezembro, 2026
 ### Nex-Ai CLINIC (.STOCK — Entradas) — Impostos e Retenções na NFS-e (Trindade Barbosa Análises Clínicas) & Correção do Aprendizado
 - **Extração Completa de Tributos, Retenções e Valor Líquido (`danfePdfParser.js`, `documentModelsEngine.js`, `DocumentModelTrainerModal.jsx`, `useStockLogic.jsx`, `StockPanel.jsx`):**

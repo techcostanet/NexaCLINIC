@@ -2105,6 +2105,8 @@ export function useHRLogic(currentUser) {
     cnhAlertEmployees,
     contractTypeBreakdown,
     trainingMetrics,
+    trainingsList,
+    trainingSubmissionsList,
     DEFAULT_DASHBOARD_LAYOUT,
     mergeDashboardWithDefaults,
     filteredEmployees,

@@ -19,6 +19,8 @@ import TrainingsTab from './HR/TrainingsTab';
 import MealDeductionsTab from './HR/MealDeductionsTab';
 import OccupationalExamsTab from './common/OccupationalExamsTab';
 import { STANDARD_ROLES, STANDARD_SECTORS, normalizeSingleWord, normalizeSectorName } from '../data/hrConstants';
+import { getEmployeeTrainingHistory } from '../services/firebase/hrService';
+import CertificateView from './training/CertificateView';
 import ModuleHeader from './common/ModuleHeader';
 
 export const formatDateBR = (dateVal) => {
@@ -50,6 +52,7 @@ export const formatNumberBR = (val, decimals = 2) => {
 export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }) {
   const logic = useHRLogic(currentUser);
   const [vtEmpSearch, setVtEmpSearch] = useState('');
+  const [empViewingCert, setEmpViewingCert] = useState(null);
   const {
     activeTab,
     setActiveTab,
@@ -61,6 +64,8 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
     setSectors,
     auditLogs,
     setAuditLogs,
+    trainingsList,
+    trainingSubmissionsList,
     loading,
     setLoading,
     actionLoading,
@@ -2184,6 +2189,9 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
               <div onClick={() => setEmpActiveTab('vaccines')} style={{ ...styles.wizardStep, ...(empActiveTab === 'vaccines' ? styles.wizardStepActive : {}) }}>7. Vacinas ({empForm.vaccinations.length})</div>
               <div onClick={() => setEmpActiveTab('documents')} style={{ ...styles.wizardStep, ...(empActiveTab === 'documents' ? styles.wizardStepActive : {}) }}>8. Arquivos ({empForm.documents.length})</div>
               <div onClick={() => setEmpActiveTab('absences')} style={{ ...styles.wizardStep, ...(empActiveTab === 'absences' ? styles.wizardStepActive : {}) }}>9. Ausências ({empForm.absences ? empForm.absences.length : 0})</div>
+              <div onClick={() => setEmpActiveTab('trainings')} style={{ ...styles.wizardStep, ...(empActiveTab === 'trainings' ? styles.wizardStepActive : {}) }}>
+                10. Treinamentos ({getEmployeeTrainingHistory(editingEmp || empForm, trainingSubmissionsList).length})
+              </div>
             </div>
 
             <form onSubmit={handleSaveEmployee} style={styles.modalForm}>
@@ -2870,6 +2878,117 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                   </div>
                 )}
 
+                {/* SUBTAB 10: Treinamentos & Certificados */}
+                {empActiveTab === 'trainings' && (() => {
+                  const empHistory = getEmployeeTrainingHistory(editingEmp || empForm, trainingSubmissionsList);
+                  const approvedCount = empHistory.filter(s => s.passed || s.status === 'Aprovado').length;
+                  return (
+                    <div>
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '0.75rem',
+                        marginBottom: '1rem',
+                        padding: '0.75rem 1rem',
+                        borderRadius: '10px',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #e2e8f0'
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <GraduationCap size={18} color="#4f46e5" />
+                          <span style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0f172a' }}>
+                            Histórico de Capacitações
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.75rem', fontSize: '0.8rem', fontWeight: 700 }}>
+                          <span style={{ color: '#475569' }}>Registros: {empHistory.length}</span>
+                          <span style={{ color: '#15803d' }}>Certificados: {approvedCount}</span>
+                        </div>
+                      </div>
+
+                      <table style={styles.table}>
+                        <thead>
+                          <tr>
+                            <th>Treinamento</th>
+                            <th>Pré</th>
+                            <th>Pós</th>
+                            <th>Ganho</th>
+                            <th>Data</th>
+                            <th>Validade</th>
+                            <th>Status</th>
+                            <th>Certificado</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {empHistory.length === 0 ? (
+                            <tr>
+                              <td colSpan="8" style={styles.noDataCell}>
+                                Nenhum treinamento concluído para este colaborador.
+                              </td>
+                            </tr>
+                          ) : (
+                            empHistory.map((sub, idx) => {
+                              const isApproved = Boolean(sub.passed || sub.status === 'Aprovado');
+                              const matchedTraining = (trainingsList || []).find(t => t.id === sub.trainingId) || {
+                                id: sub.trainingId,
+                                title: sub.trainingTitle,
+                                workloadHours: 2
+                              };
+                              return (
+                                <tr key={sub.id || idx}>
+                                  <td style={{ fontWeight: '600' }}>{sub.trainingTitle}</td>
+                                  <td>{sub.preScore ?? 0}%</td>
+                                  <td style={{ fontWeight: '700', color: isApproved ? '#15803d' : '#dc2626' }}>
+                                    {sub.postScore ?? 0}%
+                                  </td>
+                                  <td style={{ color: '#0d9488', fontWeight: '600' }}>
+                                    {(sub.gainEfficacy || 0) >= 0 ? `+${sub.gainEfficacy || 0}%` : `${sub.gainEfficacy}%`}
+                                  </td>
+                                  <td>{formatDateBR(sub.completedAt)}</td>
+                                  <td>{sub.expiresAt ? formatDateBR(sub.expiresAt) : 'Vitalício'}</td>
+                                  <td>
+                                    <span style={{
+                                      padding: '0.2rem 0.5rem',
+                                      borderRadius: '12px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: '700',
+                                      backgroundColor: isApproved ? '#dcfce7' : '#fee2e2',
+                                      color: isApproved ? '#166534' : '#991b1b'
+                                    }}>
+                                      {isApproved ? 'Aprovado' : 'Reprovado'}
+                                    </span>
+                                  </td>
+                                  <td>
+                                    {isApproved ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setEmpViewingCert({ submission: sub, training: matchedTraining })}
+                                        style={{
+                                          ...styles.actionEditBtn,
+                                          color: '#4f46e5',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '0.25rem'
+                                        }}
+                                      >
+                                        <Award size={14} /> Abrir
+                                      </button>
+                                    ) : (
+                                      <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>-</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
+
               </div>
               <div style={styles.modalFooter}>
                 <button type="button" onClick={() => setShowEmpModal(false)} className="btn btn-secondary">Cancelar</button>
@@ -2880,6 +2999,14 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
             </form>
           </div>
         </div>
+      )}
+
+      {empViewingCert && (
+        <CertificateView
+          submission={empViewingCert.submission}
+          training={empViewingCert.training}
+          onClose={() => setEmpViewingCert(null)}
+        />
       )}
 
       {/* Vale-Transporte Modal */}

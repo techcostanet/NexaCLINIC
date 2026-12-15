@@ -306,7 +306,11 @@ export const MODULE_GUIDES = {
         desc: 'Criação e gestão de programas de capacitação continuada com questionários pré e pós-treinamento para mensuração científica de eficácia (RDC 63/2011 da ANVISA e NR-32).'
       },
       {
-        title: 'Portal do Colaborador (Mobile & QR Code)',
+        title: 'Portal da Empresa (Treinamentos Seletivos & Auto-Autenticados)',
+        desc: 'O RH escolhe em 1 clique quais treinamentos ficam visíveis no Portal da Empresa (/portal), com segmentação por setor, prazo limite e liberação opcional para terceirizados. O colaborador logado acessa Pendentes e Concluídos sem redigitar CPF, visualiza suas notas e baixa o Certificado em PDF, enquanto tudo é gravado na aba Treinamentos de sua ficha.'
+      },
+      {
+        title: 'Portal do Colaborador (Link Direto & QR Code)',
         desc: 'Acesso público e responsivo onde o funcionário digita seu CPF no celular, responde ao pré-teste, estuda o conteúdo com tempo mínimo, realiza o pós-teste e recebe seu certificado.'
       },
       {
@@ -420,7 +424,17 @@ export const MODULE_GUIDES = {
           'Ajuste o Título, Carga Horária, Validade de Reciclagem (ex: 12 meses), Nota Mínima e Tempo Mínimo de Leitura.',
           'Configure o Conteúdo (vídeo ou texto explicativo), as questões do Pré-teste e as questões do Pós-teste com o gabarito.',
           'Clique em "Salvar Treinamento".',
+          'Ative a opção "Portal" no modal (escolhendo Setores, Prazo e Terceirizados) ou clique diretamente no botão "Portal" do card no catálogo para liberar ou ocultar no Portal da Empresa (/portal).',
           'No card do treinamento, clique em "Divulgar" para copiar o link direto ou imprimir o cartaz com QR Code para fixação no mural do setor.'
+        ]
+      },
+      {
+        title: 'Como o Colaborador Realiza pelo Portal da Empresa (/portal)',
+        steps: [
+          'O colaborador acessa o Portal da Empresa (/portal) com CPF e senha.',
+          'No Hub de Módulos, toca no card "Treinamentos" (com contador de pendências e certificados).',
+          'Na aba "Pendentes", seleciona o treinamento liberado para seu setor e clica em "Iniciar" (já identificado automaticamente, sem redigitar CPF).',
+          'Ao concluir o Pós-teste, o sistema registra as notas Pré/Pós, o ganho de eficácia e o Certificado na ficha do colaborador no RH (aba "10. Treinamentos") e na aba "Concluídos" do próprio Portal.'
         ]
       },
       {
@@ -529,7 +543,11 @@ export const MODULE_GUIDES = {
         resposta: 'Cada certificado gerado possui um código alfanumérico único e um QR Code. Qualquer pessoa ou fiscal sanitário que escanear o código é redirecionado para a página oficial do NexaCLINIC, que valida se o certificado é autêntico, a data de emissão, o CPF do titular e a clínica emissora.'
       },
       {
-        pergunta: 'O colaborador precisa ter login e senha no sistema para fazer o treinamento?',
+        pergunta: 'O colaborador precisa redigitar o CPF quando faz o treinamento pelo Portal da Empresa (/portal)?',
+        resposta: 'Não. Ao entrar pelo Portal da Empresa já autenticado, o sistema aproveita a sessão ativa para preencher automaticamente o colaborador, pular a etapa de identificação e vincular o resultado e o certificado diretamente à sua ficha no RH (aba 10. Treinamentos).'
+      },
+      {
+        pergunta: 'O colaborador precisa ter login e senha no sistema para fazer o treinamento via QR Code?',
         resposta: 'Não. O portal foi desenvolvido para acesso simplificado via link externo e QR Code no celular, exigindo apenas o CPF do funcionário para vincular seu histórico e emitir o certificado.'
       },
       {

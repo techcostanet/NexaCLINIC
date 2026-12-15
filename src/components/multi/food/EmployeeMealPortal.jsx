@@ -30,7 +30,11 @@ import {
   LayoutGrid,
   Eraser,
   Landmark,
-  Save
+  Save,
+  GraduationCap,
+  Award,
+  ShieldCheck,
+  BookOpen
 } from 'lucide-react';
 import {
   getMealSettings,
@@ -50,6 +54,15 @@ import {
 } from '../../../services/firebase/mealService';
 import { getTenantSettings } from '../../../services/firebase/systemService';
 import { formatCurrency, formatDateBR } from '../../../services/firebase/foodWasteService';
+import {
+  getTrainings,
+  getTrainingSubmissions,
+  isTrainingAvailableForEmployee,
+  getEmployeeTrainingHistory,
+  getPortalTrainingStatus
+} from '../../../services/firebase/hrService';
+import EmployeeTrainingPortal from '../../training/EmployeeTrainingPortal';
+import CertificateView from '../../training/CertificateView';
 
 export default function EmployeeMealPortal({ onExitPortal }) {
   const [session, setSession] = useState(() => {
@@ -86,13 +99,18 @@ export default function EmployeeMealPortal({ onExitPortal }) {
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
 
-  // Navegação modular do Portal da Empresa ('home' | 'refeicao')
+  // Navegação modular do Portal da Empresa ('home' | 'refeicao' | 'treinamentos')
   const [activeModule, setActiveModule] = useState('home');
 
   // Portal dashboard state
   const [settings, setSettings] = useState(null);
   const [orders, setOrders] = useState([]);
   const [packages, setPackages] = useState([]);
+  const [portalTrainings, setPortalTrainings] = useState([]);
+  const [employeeTrainingSubmissions, setEmployeeTrainingSubmissions] = useState([]);
+  const [trainingTab, setTrainingTab] = useState('pendentes'); // 'pendentes' | 'concluidos'
+  const [activeTrainingId, setActiveTrainingId] = useState(null);
+  const [viewingCertificate, setViewingCertificate] = useState(null);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [actionLoading, setActionLoading] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState(null);
@@ -252,9 +270,24 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     setSession(null);
     setPassword('');
     setActiveModule('home');
+    setActiveTrainingId(null);
+    setViewingCertificate(null);
     try {
       localStorage.removeItem('nexai_meal_session');
     } catch (_) {}
+  };
+
+  const loadTrainingsData = async () => {
+    try {
+      const [allTrns, allSubs] = await Promise.all([
+        getTrainings(),
+        getTrainingSubmissions()
+      ]);
+      setPortalTrainings(allTrns || []);
+      setEmployeeTrainingSubmissions(allSubs || []);
+    } catch (err) {
+      console.warn('Erro ao carregar treinamentos no portal:', err);
+    }
   };
 
   const loadData = async () => {
@@ -275,14 +308,18 @@ export default function EmployeeMealPortal({ onExitPortal }) {
       }
 
       await cleanupMealTestOrdersPabloAdrianV1();
-      const [sets, ords, pkgs] = await Promise.all([
+      const [sets, ords, pkgs, allTrns, allSubs] = await Promise.all([
         getMealSettings(),
         getEmployeeOrders(session.id),
-        getEmployeeMealPackages(session.id)
+        getEmployeeMealPackages(session.id),
+        getTrainings(),
+        getTrainingSubmissions()
       ]);
       setSettings(sets);
       setOrders(ords);
       setPackages(pkgs || []);
+      setPortalTrainings(allTrns || []);
+      setEmployeeTrainingSubmissions(allSubs || []);
     } catch (err) {
       console.error('Erro ao carregar dados do portal:', err);
     } finally {
@@ -1157,7 +1194,13 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         )}
 
         {/* VISÃO HUB DE MÓDULOS DO PORTAL DA EMPRESA */}
-        {portalMode === 'meals' && activeModule === 'home' && (
+        {portalMode === 'meals' && activeModule === 'home' && (() => {
+          const myHistory = getEmployeeTrainingHistory(session, employeeTrainingSubmissions);
+          const availablePortalTrainings = portalTrainings.filter(t => isTrainingAvailableForEmployee(t, session));
+          const pendingPortalCount = availablePortalTrainings.filter(t => getPortalTrainingStatus(t, myHistory).isPending).length;
+          const approvedHistoryCount = myHistory.filter(s => s.passed || s.status === 'Aprovado').length;
+
+          return (
           <section style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1238,9 +1281,390 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                 </div>
                 <ChevronRight size={22} color="#94a3b8" />
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTrainingId(null);
+                  setTrainingTab('pendentes');
+                  setActiveModule('treinamentos');
+                }}
+                style={{
+                  backgroundColor: '#ffffff',
+                  border: '1.5px solid #cbd5e1',
+                  borderRadius: '16px',
+                  padding: '18px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '14px',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  boxShadow: '0 4px 10px rgba(15, 23, 42, 0.04)'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                  <div style={{
+                    width: '52px',
+                    height: '52px',
+                    borderRadius: '14px',
+                    background: 'linear-gradient(135deg, #6366f1 0%, #4338ca 100%)',
+                    color: '#ffffff',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    <GraduationCap size={26} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#0f172a' }}>
+                      Treinamentos
+                    </div>
+                    <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: '2px' }}>
+                      Capacitações, notas de avaliação e certificados
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap' }}>
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        backgroundColor: pendingPortalCount > 0 ? '#fef3c7' : '#dcfce7',
+                        color: pendingPortalCount > 0 ? '#b45309' : '#166534'
+                      }}>
+                        {pendingPortalCount > 0 ? `${pendingPortalCount} pendente${pendingPortalCount > 1 ? 's' : ''}` : 'Em dia'}
+                      </span>
+                      {approvedHistoryCount > 0 && (
+                        <span style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          backgroundColor: '#e0e7ff',
+                          color: '#3730a3'
+                        }}>
+                          {approvedHistoryCount} certificado{approvedHistoryCount > 1 ? 's' : ''}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight size={22} color="#94a3b8" />
+              </button>
             </div>
           </section>
-        )}
+          );
+        })()}
+
+        {/* MÓDULO TREINAMENTOS */}
+        {portalMode === 'meals' && activeModule === 'treinamentos' && (() => {
+          if (activeTrainingId) {
+            return (
+              <EmployeeTrainingPortal
+                trainingId={activeTrainingId}
+                initialEmployee={session}
+                embedded={true}
+                onCompleted={(newSub) => {
+                  setEmployeeTrainingSubmissions(prev => [newSub, ...prev]);
+                }}
+                onExitPortal={() => {
+                  setActiveTrainingId(null);
+                  loadTrainingsData();
+                }}
+              />
+            );
+          }
+
+          const myHistory = getEmployeeTrainingHistory(session, employeeTrainingSubmissions);
+          const availablePortalTrainings = portalTrainings
+            .filter(t => isTrainingAvailableForEmployee(t, session))
+            .map(t => ({
+              training: t,
+              status: getPortalTrainingStatus(t, myHistory)
+            }));
+
+          const pendingItems = availablePortalTrainings
+            .filter(item => item.status.isPending)
+            .sort((a, b) => (a.training.portalDeadline || '9999-12-31').localeCompare(b.training.portalDeadline || '9999-12-31'));
+
+          return (
+            <section style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <button
+                  type="button"
+                  onClick={() => setActiveModule('home')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '6px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#ffffff',
+                    color: '#334155',
+                    fontWeight: 700,
+                    fontSize: '0.82rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <ArrowLeft size={15} />
+                  <span>Módulos</span>
+                </button>
+                <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#4338ca' }}>
+                  Treinamentos
+                </span>
+              </div>
+
+              {/* Sub-abas Pendentes / Concluídos */}
+              <div style={styles.daySelectorContainer}>
+                <button
+                  type="button"
+                  onClick={() => setTrainingTab('pendentes')}
+                  style={{
+                    ...styles.dayTabBtn,
+                    backgroundColor: trainingTab === 'pendentes' ? '#4f46e5' : '#ffffff',
+                    color: trainingTab === 'pendentes' ? '#ffffff' : '#475569',
+                    borderColor: trainingTab === 'pendentes' ? '#4f46e5' : '#cbd5e1'
+                  }}
+                >
+                  <BookOpen size={15} />
+                  <span>Pendentes ({pendingItems.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTrainingTab('concluidos')}
+                  style={{
+                    ...styles.dayTabBtn,
+                    backgroundColor: trainingTab === 'concluidos' ? '#4f46e5' : '#ffffff',
+                    color: trainingTab === 'concluidos' ? '#ffffff' : '#475569',
+                    borderColor: trainingTab === 'concluidos' ? '#4f46e5' : '#cbd5e1'
+                  }}
+                >
+                  <Award size={15} />
+                  <span>Concluídos ({myHistory.length})</span>
+                </button>
+              </div>
+
+              {trainingTab === 'pendentes' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {pendingItems.length === 0 ? (
+                    <div style={{
+                      backgroundColor: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '14px',
+                      padding: '28px 18px',
+                      textAlign: 'center',
+                      color: '#64748b'
+                    }}>
+                      <CheckCircle2 size={36} color="#10b981" style={{ marginBottom: '8px' }} />
+                      <div style={{ fontWeight: 700, color: '#0f172a', fontSize: '0.95rem' }}>
+                        Tudo em dia!
+                      </div>
+                      <div style={{ fontSize: '0.82rem', marginTop: '4px' }}>
+                        Não há treinamentos pendentes para você no momento.
+                      </div>
+                    </div>
+                  ) : (
+                    pendingItems.map(({ training: t, status }) => {
+                      const isOverdue = Boolean(t.portalDeadline && t.portalDeadline < getTodayDateStr());
+                      return (
+                        <div
+                          key={t.id}
+                          style={{
+                            backgroundColor: '#ffffff',
+                            border: '1.5px solid #e2e8f0',
+                            borderRadius: '14px',
+                            padding: '16px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '10px',
+                            boxShadow: '0 2px 6px rgba(15, 23, 42, 0.04)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                            <span style={{
+                              fontSize: '0.7rem',
+                              fontWeight: 800,
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              backgroundColor: '#eef2ff',
+                              color: '#4338ca',
+                              textTransform: 'uppercase'
+                            }}>
+                              {t.sector || 'Geral'}
+                            </span>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                              {status.statusLabel !== 'Pendente' && (
+                                <span style={{
+                                  fontSize: '0.7rem',
+                                  fontWeight: 700,
+                                  padding: '3px 8px',
+                                  borderRadius: '999px',
+                                  backgroundColor: status.statusLabel === 'Reprovado' ? '#fee2e2' : '#fef3c7',
+                                  color: status.statusLabel === 'Reprovado' ? '#b91c1c' : '#b45309'
+                                }}>
+                                  {status.statusLabel}
+                                </span>
+                              )}
+                              {t.portalDeadline && (
+                                <span style={{
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  padding: '3px 8px',
+                                  borderRadius: '999px',
+                                  backgroundColor: isOverdue ? '#fee2e2' : '#fffbeb',
+                                  color: isOverdue ? '#b91c1c' : '#b45309'
+                                }}>
+                                  Prazo: {formatDateBR(t.portalDeadline)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div>
+                            <div style={{ fontSize: '1rem', fontWeight: 800, color: '#0f172a' }}>
+                              {t.title}
+                            </div>
+                            {t.description && (
+                              <div style={{ fontSize: '0.82rem', color: '#475569', marginTop: '4px', lineHeight: 1.4 }}>
+                                {t.description}
+                              </div>
+                            )}
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', paddingTop: '4px', borderTop: '1px solid #f1f5f9' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.76rem', color: '#64748b', fontWeight: 600 }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <Clock size={13} /> {t.workloadHours || 2}h
+                              </span>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <ShieldCheck size={13} /> Mín: {t.minPassingScore || 70}%
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTrainingId(t.id)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                padding: '9px 16px',
+                                borderRadius: '10px',
+                                border: 'none',
+                                backgroundColor: '#4f46e5',
+                                color: '#ffffff',
+                                fontWeight: 700,
+                                fontSize: '0.85rem',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <span>{status.isFailedRetry || status.isExpired ? 'Refazer' : 'Iniciar'}</span>
+                              <ArrowRight size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {trainingTab === 'concluidos' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {myHistory.length === 0 ? (
+                    <div style={{
+                      backgroundColor: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '14px',
+                      padding: '28px 18px',
+                      textAlign: 'center',
+                      color: '#64748b',
+                      fontSize: '0.88rem'
+                    }}>
+                      Você ainda não concluiu nenhum treinamento pelo Portal.
+                    </div>
+                  ) : (
+                    myHistory.map((sub, idx) => {
+                      const isApproved = Boolean(sub.passed || sub.status === 'Aprovado');
+                      const matchedTraining = portalTrainings.find(t => t.id === sub.trainingId) || {
+                        id: sub.trainingId,
+                        title: sub.trainingTitle,
+                        workloadHours: 2
+                      };
+
+                      return (
+                        <div
+                          key={sub.id || idx}
+                          style={{
+                            backgroundColor: '#ffffff',
+                            border: '1.5px solid #e2e8f0',
+                            borderRadius: '14px',
+                            padding: '14px 16px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '8px'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 800, fontSize: '0.94rem', color: '#0f172a' }}>
+                              {sub.trainingTitle}
+                            </span>
+                            <span style={{
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              backgroundColor: isApproved ? '#dcfce7' : '#fee2e2',
+                              color: isApproved ? '#166534' : '#b91c1c'
+                            }}>
+                              {isApproved ? 'Aprovado' : 'Reprovado'}
+                            </span>
+                          </div>
+
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '0.78rem', color: '#475569' }}>
+                            <span>Pré: <strong>{sub.preScore ?? 0}%</strong></span>
+                            <span>Pós: <strong style={{ color: isApproved ? '#15803d' : '#b91c1c' }}>{sub.postScore ?? 0}%</strong></span>
+                            <span>Ganho: <strong style={{ color: '#0d9488' }}>{(sub.gainEfficacy || 0) >= 0 ? `+${sub.gainEfficacy || 0}` : sub.gainEfficacy}%</strong></span>
+                            <span>Data: <strong>{formatDateBR(sub.completedAt)}</strong></span>
+                            {sub.expiresAt && (
+                              <span>Validade: <strong>{formatDateBR(sub.expiresAt)}</strong></span>
+                            )}
+                          </div>
+
+                          {isApproved && (
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '4px', borderTop: '1px solid #f1f5f9' }}>
+                              <button
+                                type="button"
+                                onClick={() => setViewingCertificate({ submission: sub, training: matchedTraining })}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
+                                  padding: '7px 14px',
+                                  borderRadius: '8px',
+                                  border: '1px solid #6366f1',
+                                  backgroundColor: '#eef2ff',
+                                  color: '#4338ca',
+                                  fontWeight: 700,
+                                  fontSize: '0.8rem',
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                <Award size={15} />
+                                <span>Certificado</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </section>
+          );
+        })()}
 
         {/* MÓDULO REFEIÇÃO */}
         {portalMode === 'meals' && activeModule === 'refeicao' && (
@@ -1820,6 +2244,15 @@ export default function EmployeeMealPortal({ onExitPortal }) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* MODAL DE CERTIFICADO DE TREINAMENTO */}
+      {viewingCertificate && (
+        <CertificateView
+          submission={viewingCertificate.submission}
+          training={viewingCertificate.training}
+          onClose={() => setViewingCertificate(null)}
+        />
       )}
     </div>
   );

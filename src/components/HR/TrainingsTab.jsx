@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   GraduationCap, Plus, Search, Filter, QrCode, Edit2, Trash2, 
   Award, CheckCircle2, AlertTriangle, Clock, ExternalLink, FileText, 
-  ShieldCheck, ArrowUpRight, TrendingUp, Users, RefreshCw
+  ShieldCheck, ArrowUpRight, TrendingUp, Users, RefreshCw, Globe
 } from 'lucide-react';
 import { 
   getTrainings, 
@@ -30,6 +30,8 @@ export default function TrainingsTab({ currentUser }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [sectorFilter, setSectorFilter] = useState('Todos');
   const [statusFilter, setStatusFilter] = useState('Todos');
+  const [portalFilter, setPortalFilter] = useState('Todos'); // 'Todos' | 'Portal' | 'Ocultos'
+  const [portalTogglingId, setPortalTogglingId] = useState(null);
 
   // Modais
   const [showTrainingModal, setShowTrainingModal] = useState(false);
@@ -83,6 +85,29 @@ export default function TrainingsTab({ currentUser }) {
       } catch (e) {
         console.error('Erro ao excluir:', e);
       }
+    }
+  };
+
+  const handleTogglePortal = async (training) => {
+    if (!training?.id) return;
+    const nextVisible = !training.portalVisible;
+    let nextStatus = training.status;
+    if (nextVisible && training.status !== 'Ativo') {
+      if (!window.confirm(`Este treinamento está "${training.status}". Deseja ativá-lo e publicar no Portal?`)) {
+        return;
+      }
+      nextStatus = 'Ativo';
+    }
+    setPortalTogglingId(training.id);
+    try {
+      const updates = { portalVisible: nextVisible, status: nextStatus };
+      await updateTraining(training.id, updates);
+      setTrainings(prev => prev.map(item => (item.id === training.id ? { ...item, ...updates } : item)));
+    } catch (e) {
+      console.error('Erro ao alterar exibição no Portal:', e);
+      alert('Erro ao atualizar exibição no Portal.');
+    } finally {
+      setPortalTogglingId(null);
     }
   };
 
@@ -260,103 +285,192 @@ export default function TrainingsTab({ currentUser }) {
       </div>
 
       {/* CONTEÚDO DA SUB-ABA 1: CATÁLOGO */}
-      {subTab === 'catalogo' && (
-        <div style={styles.catalogGrid}>
-          {trainings.map(t => {
-            const trnSubmissions = submissions.filter(s => s.trainingId === t.id);
-            const trnApproved = trnSubmissions.filter(s => s.passed || s.status === 'Aprovado');
+      {subTab === 'catalogo' && (() => {
+        const portalCount = trainings.filter(t => t.portalVisible && t.status === 'Ativo').length;
+        const hiddenCount = trainings.length - portalCount;
+        const visibleCatalog = trainings.filter(t => {
+          if (portalFilter === 'Portal') return Boolean(t.portalVisible && t.status === 'Ativo');
+          if (portalFilter === 'Ocultos') return !(t.portalVisible && t.status === 'Ativo');
+          return true;
+        });
 
-            return (
-              <div key={t.id} style={styles.trainingCard}>
-                <div style={styles.cardHeader}>
-                  <span style={styles.cardSectorTag}>{t.sector || 'Geral'}</span>
-                  <span style={{
-                    ...styles.statusTag,
-                    backgroundColor: t.status === 'Ativo' ? '#dcfce7' : '#f1f5f9',
-                    color: t.status === 'Ativo' ? '#166534' : '#64748b'
-                  }}>
-                    {t.status}
-                  </span>
-                </div>
-
-                <h3 style={styles.cardTitle}>{t.title}</h3>
-                <p style={styles.cardDesc}>{t.description}</p>
-
-                <div style={styles.cardMeta}>
-                  <span style={styles.metaItem}>
-                    <Clock size={12} /> {t.workloadHours || 2}h
-                  </span>
-                  <span style={styles.metaItem}>
-                    <ShieldCheck size={12} /> Mín: {t.minPassingScore || 70}%
-                  </span>
-                  <span style={styles.metaItem}>
-                    <Users size={12} /> {trnApproved.length} certificados
-                  </span>
-                  {t.visualSlides && t.visualSlides.length > 0 && (
-                    <span style={{ ...styles.metaItem, backgroundColor: '#ecfeff', color: '#0891b2', borderColor: '#bae6fd' }}>
-                      {t.visualSlides.length} slides
-                    </span>
-                  )}
-                </div>
-
-                <div style={styles.cardActions}>
-                  {t.documentUrl && (
-                    <a 
-                      href={t.documentUrl} 
-                      download
-                      target="_blank" 
-                      rel="noreferrer"
-                      style={{ ...styles.cardActionBtn, color: '#0891b2', textDecoration: 'none' }}
-                      title={t.documentUrl.toLowerCase().endsWith('.pptx') ? 'Baixar Apresentação de Slides (PPTX)' : 'Abrir Documento Complementar'}
-                    >
-                      <FileText size={15} />
-                      <span>{t.documentUrl.toLowerCase().endsWith('.pptx') ? 'Slides' : 'PDF'}</span>
-                    </a>
-                  )}
-                  <button 
-                    onClick={() => {
-                      setSelectedForQr(t);
-                      setShowQrModal(true);
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.5rem',
+              padding: '0.6rem 0.9rem',
+              backgroundColor: '#f8fafc',
+              borderRadius: '10px',
+              border: '1px solid #e2e8f0'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <Globe size={15} color="#0284c7" />
+                <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', marginRight: '0.25rem' }}>
+                  Portal:
+                </span>
+                {[
+                  { key: 'Todos', label: `Todos (${trainings.length})` },
+                  { key: 'Portal', label: `Publicados (${portalCount})` },
+                  { key: 'Ocultos', label: `Ocultos (${hiddenCount})` }
+                ].map(item => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setPortalFilter(item.key)}
+                    style={{
+                      padding: '0.25rem 0.65rem',
+                      borderRadius: '999px',
+                      border: portalFilter === item.key ? '1px solid #0284c7' : '1px solid #cbd5e1',
+                      backgroundColor: portalFilter === item.key ? '#0284c7' : '#ffffff',
+                      color: portalFilter === item.key ? '#ffffff' : '#475569',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
                     }}
-                    style={styles.cardActionBtn}
-                    title="Gerar Link e QR Code de Divulgação"
                   >
-                    <QrCode size={15} />
-                    <span>Divulgar</span>
+                    {item.label}
                   </button>
-                  <button 
-                    onClick={() => {
-                      setEditingTraining(t);
-                      setShowTrainingModal(true);
-                    }}
-                    style={styles.cardActionBtn}
-                    title="Editar Treinamento"
-                  >
-                    <Edit2 size={15} />
-                    <span>Editar</span>
-                  </button>
-                  <button 
-                    onClick={() => handleDeleteTraining(t.id)}
-                    style={{ ...styles.cardActionBtn, color: '#ef4444' }}
-                    title="Excluir Treinamento"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
+                ))}
               </div>
-            );
-          })}
-
-          {trainings.length === 0 && !loading && (
-            <div style={styles.emptyCard}>
-              <GraduationCap size={36} color="#94a3b8" />
-              <p style={{ margin: '0.5rem 0 0 0', color: '#64748b', fontSize: '0.9rem' }}>
-                Nenhum treinamento cadastrado. Clique no botão "+ Treinamento" para iniciar.
-              </p>
+              <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                Clique no botão <strong>Portal</strong> do card para liberar ou ocultar para os funcionários.
+              </span>
             </div>
-          )}
-        </div>
-      )}
+
+            <div style={styles.catalogGrid}>
+              {visibleCatalog.map(t => {
+                const trnSubmissions = submissions.filter(s => s.trainingId === t.id);
+                const trnApproved = trnSubmissions.filter(s => s.passed || s.status === 'Aprovado');
+                const isPublished = Boolean(t.portalVisible && t.status === 'Ativo');
+
+                return (
+                  <div key={t.id} style={styles.trainingCard}>
+                    <div style={styles.cardHeader}>
+                      <span style={styles.cardSectorTag}>{t.sector || 'Geral'}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePortal(t)}
+                          disabled={portalTogglingId === t.id}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.25rem',
+                            padding: '0.2rem 0.5rem',
+                            borderRadius: '999px',
+                            border: isPublished ? '1px solid #0284c7' : '1px solid #cbd5e1',
+                            backgroundColor: isPublished ? '#e0f2fe' : '#f8fafc',
+                            color: isPublished ? '#0369a1' : '#64748b',
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                            cursor: portalTogglingId === t.id ? 'wait' : 'pointer'
+                          }}
+                          title={isPublished ? 'Visível no Portal da Empresa (clique para ocultar)' : 'Oculto no Portal da Empresa (clique para publicar)'}
+                        >
+                          <Globe size={11} />
+                          <span>{isPublished ? 'No Portal' : 'Portal'}</span>
+                        </button>
+                        <span style={{
+                          ...styles.statusTag,
+                          backgroundColor: t.status === 'Ativo' ? '#dcfce7' : '#f1f5f9',
+                          color: t.status === 'Ativo' ? '#166534' : '#64748b'
+                        }}>
+                          {t.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    <h3 style={styles.cardTitle}>{t.title}</h3>
+                    <p style={styles.cardDesc}>{t.description}</p>
+
+                    <div style={styles.cardMeta}>
+                      <span style={styles.metaItem}>
+                        <Clock size={12} /> {t.workloadHours || 2}h
+                      </span>
+                      <span style={styles.metaItem}>
+                        <ShieldCheck size={12} /> Mín: {t.minPassingScore || 70}%
+                      </span>
+                      <span style={styles.metaItem}>
+                        <Users size={12} /> {trnApproved.length} certificados
+                      </span>
+                      {t.visualSlides && t.visualSlides.length > 0 && (
+                        <span style={{ ...styles.metaItem, backgroundColor: '#ecfeff', color: '#0891b2', borderColor: '#bae6fd' }}>
+                          {t.visualSlides.length} slides
+                        </span>
+                      )}
+                      {isPublished && t.portalDeadline && (
+                        <span style={{ ...styles.metaItem, color: '#b45309' }}>
+                          Prazo: {t.portalDeadline.split('-').reverse().join('/')}
+                        </span>
+                      )}
+                    </div>
+
+                    <div style={styles.cardActions}>
+                      {t.documentUrl && (
+                        <a 
+                          href={t.documentUrl} 
+                          download
+                          target="_blank" 
+                          rel="noreferrer"
+                          style={{ ...styles.cardActionBtn, color: '#0891b2', textDecoration: 'none' }}
+                          title={t.documentUrl.toLowerCase().endsWith('.pptx') ? 'Baixar Apresentação de Slides (PPTX)' : 'Abrir Documento Complementar'}
+                        >
+                          <FileText size={15} />
+                          <span>{t.documentUrl.toLowerCase().endsWith('.pptx') ? 'Slides' : 'PDF'}</span>
+                        </a>
+                      )}
+                      <button 
+                        onClick={() => {
+                          setSelectedForQr(t);
+                          setShowQrModal(true);
+                        }}
+                        style={styles.cardActionBtn}
+                        title="Gerar Link e QR Code de Divulgação"
+                      >
+                        <QrCode size={15} />
+                        <span>Divulgar</span>
+                      </button>
+                      <button 
+                        onClick={() => {
+                          setEditingTraining(t);
+                          setShowTrainingModal(true);
+                        }}
+                        style={styles.cardActionBtn}
+                        title="Editar Treinamento"
+                      >
+                        <Edit2 size={15} />
+                        <span>Editar</span>
+                      </button>
+                      <button 
+                        onClick={() => handleDeleteTraining(t.id)}
+                        style={{ ...styles.cardActionBtn, color: '#ef4444' }}
+                        title="Excluir Treinamento"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {visibleCatalog.length === 0 && !loading && (
+                <div style={styles.emptyCard}>
+                  <GraduationCap size={36} color="#94a3b8" />
+                  <p style={{ margin: '0.5rem 0 0 0', color: '#64748b', fontSize: '0.9rem' }}>
+                    {portalFilter !== 'Todos'
+                      ? 'Nenhum treinamento encontrado neste filtro do Portal.'
+                      : 'Nenhum treinamento cadastrado. Clique no botão "+ Treinamento" para iniciar.'}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* CONTEÚDO DA SUB-ABA 2: PARTICIPAÇÕES & AUDITORIA */}
       {subTab === 'participacoes' && (

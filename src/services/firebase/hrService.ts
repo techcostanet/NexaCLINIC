@@ -339,6 +339,10 @@ export interface Training {
   instructorName?: string;
   instructorRole?: string;
   unitId?: string;
+  portalVisible?: boolean; // Publicado no Portal da Empresa
+  portalSectors?: string[]; // Setores habilitados ([] ou ['Todos'] = todos)
+  portalAllowOutsourced?: boolean; // Permite acesso de colaboradores terceirizados
+  portalDeadline?: string; // YYYY-MM-DD (Prazo limite opcional)
   createdAt?: string;
   updatedAt?: string;
 }
@@ -354,6 +358,8 @@ export interface TrainingSubmission {
   sector?: string;
   unitId?: string;
   unit?: string;
+  isOutsourced?: boolean;
+  origin?: 'portal' | 'link';
   preScore: number; // % (0 a 100)
   postScore: number; // % (0 a 100)
   gainEfficacy: number; // postScore - preScore
@@ -369,6 +375,145 @@ export interface TrainingSubmission {
   };
   createdAt?: string;
 }
+
+const normalizeTrainingText = (val?: string): string =>
+  (val || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+
+export const normalizeTrainingCpf = (cpf?: string): string =>
+  (cpf || '').replace(/\D/g, '');
+
+export const isTrainingAvailableForEmployee = (
+  training: Training,
+  employee?: { sector?: string; isOutsourced?: boolean } | null
+): boolean => {
+  if (!training || training.status !== 'Ativo' || !training.portalVisible) {
+    return false;
+  }
+
+  const configuredSectors = Array.isArray(training.portalSectors)
+    ? training.portalSectors.filter(Boolean)
+    : [];
+  const normalizedConfigured = configuredSectors.map(normalizeTrainingText);
+  const empSector = normalizeTrainingText(employee?.sector);
+  const isOutsourced = Boolean(employee?.isOutsourced);
+
+  if (isOutsourced) {
+    const explicitlyAllowsOutsourced =
+      training.portalAllowOutsourced === true ||
+      normalizedConfigured.includes('terceirizado');
+    if (!explicitlyAllowsOutsourced) {
+      return false;
+    }
+    if (configuredSectors.length === 0 || normalizedConfigured.includes('todos') || normalizedConfigured.includes('geral')) {
+      return true;
+    }
+    return normalizedConfigured.includes('terceirizado') || (empSector !== '' && normalizedConfigured.includes(empSector));
+  }
+
+  if (configuredSectors.length > 0) {
+    if (normalizedConfigured.includes('todos') || normalizedConfigured.includes('geral')) {
+      return true;
+    }
+    if (!empSector) return false;
+    return normalizedConfigured.includes(empSector);
+  }
+
+  const baseSector = normalizeTrainingText(training.sector || 'Geral');
+  if (!baseSector || baseSector === 'geral' || baseSector === 'todos') {
+    return true;
+  }
+  return empSector === baseSector;
+};
+
+export const getEmployeeTrainingHistory = (
+  employee: { id?: string; cpf?: string } | null | undefined,
+  submissions: TrainingSubmission[] = []
+): TrainingSubmission[] => {
+  if (!employee) return [];
+  const cleanCpf = normalizeTrainingCpf(employee.cpf);
+  return (submissions || [])
+    .filter(s => {
+      if (employee.id && s.employeeId && s.employeeId === employee.id) return true;
+      if (cleanCpf && normalizeTrainingCpf(s.cpf) === cleanCpf) return true;
+      return false;
+    })
+    .sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
+};
+
+export interface PortalTrainingStatus {
+  latestSubmission: TrainingSubmission | null;
+  approvedSubmission: TrainingSubmission | null;
+  isCompleted: boolean;
+  isExpired: boolean;
+  isPending: boolean;
+  isFailedRetry: boolean;
+  statusLabel: 'Aprovado' | 'Reciclagem' | 'Reprovado' | 'Pendente';
+}
+
+export const getPortalTrainingStatus = (
+  training: Training,
+  employeeSubmissions: TrainingSubmission[] = [],
+  now: Date = new Date()
+): PortalTrainingStatus => {
+  const attempts = (employeeSubmissions || [])
+    .filter(s => s.trainingId === training.id)
+    .sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || ''));
+
+  const latestSubmission = attempts[0] || null;
+  const approvedSubmission = attempts.find(s => s.passed || s.status === 'Aprovado') || null;
+
+  if (approvedSubmission) {
+    const isExpired = Boolean(
+      approvedSubmission.expiresAt && new Date(approvedSubmission.expiresAt).getTime() < now.getTime()
+    );
+    if (!isExpired) {
+      return {
+        latestSubmission,
+        approvedSubmission,
+        isCompleted: true,
+        isExpired: false,
+        isPending: false,
+        isFailedRetry: false,
+        statusLabel: 'Aprovado'
+      };
+    }
+    return {
+      latestSubmission,
+      approvedSubmission,
+      isCompleted: false,
+      isExpired: true,
+      isPending: true,
+      isFailedRetry: false,
+      statusLabel: 'Reciclagem'
+    };
+  }
+
+  if (latestSubmission) {
+    return {
+      latestSubmission,
+      approvedSubmission: null,
+      isCompleted: false,
+      isExpired: false,
+      isPending: true,
+      isFailedRetry: true,
+      statusLabel: 'Reprovado'
+    };
+  }
+
+  return {
+    latestSubmission: null,
+    approvedSubmission: null,
+    isCompleted: false,
+    isExpired: false,
+    isPending: true,
+    isFailedRetry: false,
+    statusLabel: 'Pendente'
+  };
+};
 
 import { NEPHROLOGY_TRAININGS } from '../../data/nephrologyTrainingsData';
 
@@ -490,18 +635,26 @@ export const createTraining = async (trainingData: Omit<Training, 'id'>): Promis
 };
 
 export const updateTraining = async (id: string, trainingData: Partial<Training>): Promise<Training> => {
+  const dataToUpdate = {
+    ...trainingData,
+    updatedAt: new Date().toISOString()
+  };
   try {
     const { getFirestore, doc, updateDoc } = await import('firebase/firestore');
     const db = getFirestore(app);
-    const dataToUpdate = {
-      ...trainingData,
-      updatedAt: new Date().toISOString()
-    };
     await updateDoc(doc(db, 'hr_trainings', id), dataToUpdate);
   } catch (e) {
     console.warn('Erro ao atualizar treinamento no Firestore:', e);
   }
-  return { id, ...trainingData } as Training;
+  try {
+    const local = localStorage.getItem('nexa_trainings_cache');
+    if (local) {
+      const parsed: Training[] = JSON.parse(local);
+      const updatedCache = parsed.map(t => (t.id === id ? { ...t, ...dataToUpdate } : t));
+      localStorage.setItem('nexa_trainings_cache', JSON.stringify(updatedCache));
+    }
+  } catch (_) {}
+  return { id, ...dataToUpdate } as Training;
 };
 
 export const deleteTraining = async (id: string): Promise<boolean> => {

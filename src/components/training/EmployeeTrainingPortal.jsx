@@ -11,7 +11,13 @@ import {
 import CertificateView from './CertificateView';
 import VisualSlideDeck from './VisualSlideDeck';
 
-export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
+export default function EmployeeTrainingPortal({
+  trainingId,
+  onExitPortal,
+  initialEmployee = null,
+  embedded = false,
+  onCompleted = null
+}) {
   const [training, setTraining] = useState(null);
   const [loading, setLoading] = useState(true);
   const [step, setStep] = useState(1); // 1: Identificação, 2: Pré-teste, 3: Conteúdo, 4: Pós-teste, 5: Conclusão
@@ -41,9 +47,26 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
   const [submissionResult, setSubmissionResult] = useState(null);
   const [showCertificate, setShowCertificate] = useState(false);
 
+  const maskCpfInput = (val) => {
+    const raw = (val || '').replace(/\D/g, '').slice(0, 11);
+    let masked = raw;
+    if (raw.length > 9) {
+      masked = `${raw.slice(0, 3)}.${raw.slice(3, 6)}.${raw.slice(6, 9)}-${raw.slice(9, 11)}`;
+    } else if (raw.length > 6) {
+      masked = `${raw.slice(0, 3)}.${raw.slice(3, 6)}.${raw.slice(6)}`;
+    } else if (raw.length > 3) {
+      masked = `${raw.slice(0, 3)}.${raw.slice(3)}`;
+    }
+    return masked;
+  };
+
   useEffect(() => {
     async function load() {
       setLoading(true);
+      setPreAnswers({});
+      setPostAnswers({});
+      setSubmissionResult(null);
+      setShowCertificate(false);
       try {
         const trn = await getTrainingById(trainingId);
         if (trn) {
@@ -52,6 +75,27 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
           setSecondsRemaining(minSec);
           setTimerFinished(minSec <= 0);
           setAllSlidesViewed(!(trn.visualSlides && trn.visualSlides.length > 0));
+
+          if (initialEmployee && (initialEmployee.name || initialEmployee.cpf)) {
+            const preAuthInfo = {
+              id: initialEmployee.id || '',
+              name: initialEmployee.name || '',
+              cpf: initialEmployee.cpf || '',
+              role: initialEmployee.role || 'Colaborador',
+              sector: initialEmployee.sector || 'Geral',
+              unitId: initialEmployee.unitId || '',
+              unit: initialEmployee.unit || '',
+              isOutsourced: Boolean(initialEmployee.isOutsourced)
+            };
+            setEmployeeInfo(preAuthInfo);
+            setCpf(maskCpfInput(preAuthInfo.cpf));
+            setManualName(preAuthInfo.name);
+            setManualSector(preAuthInfo.sector);
+            const hasPreTest = trn.preTestQuestions && trn.preTestQuestions.length > 0;
+            setStep(hasPreTest ? 2 : 3);
+          } else {
+            setStep(1);
+          }
         }
       } catch (e) {
         console.error('Erro ao carregar treinamento:', e);
@@ -64,7 +108,7 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
     } else {
       setLoading(false);
     }
-  }, [trainingId]);
+  }, [trainingId, initialEmployee?.id, initialEmployee?.cpf]);
 
   // Contagem regressiva no passo 3 (Conteúdo)
   useEffect(() => {
@@ -84,19 +128,6 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [step, secondsRemaining]);
-
-  const maskCpfInput = (val) => {
-    const raw = val.replace(/\D/g, '').slice(0, 11);
-    let masked = raw;
-    if (raw.length > 9) {
-      masked = `${raw.slice(0, 3)}.${raw.slice(3, 6)}.${raw.slice(6, 9)}-${raw.slice(9, 11)}`;
-    } else if (raw.length > 6) {
-      masked = `${raw.slice(0, 3)}.${raw.slice(3, 6)}.${raw.slice(6)}`;
-    } else if (raw.length > 3) {
-      masked = `${raw.slice(0, 3)}.${raw.slice(3)}`;
-    }
-    return masked;
-  };
 
   const handleCpfChange = async (e) => {
     const formatted = maskCpfInput(e.target.value);
@@ -202,6 +233,8 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
         sector: employeeInfo?.sector || manualSector || 'Geral',
         unitId: employeeInfo?.unitId || '',
         unit: employeeInfo?.unit || '',
+        isOutsourced: Boolean(employeeInfo?.isOutsourced),
+        origin: embedded || initialEmployee ? 'portal' : 'link',
         preScore: preScore,
         postScore: calculated,
         gainEfficacy: gain,
@@ -221,6 +254,9 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
       const result = await createTrainingSubmission(payload);
       setSubmissionResult(result);
       setStep(5);
+      if (typeof onCompleted === 'function') {
+        onCompleted(result);
+      }
     } catch (e) {
       console.error('Erro ao registrar conclusão do treinamento:', e);
       alert('Erro ao registrar suas respostas. Tente novamente.');
@@ -262,30 +298,65 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
   }
 
   return (
-    <div style={styles.page}>
-      {/* Topo do Portal */}
-      <header style={styles.header}>
-        <div style={styles.headerInner}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <img 
-              src="/logo.png" 
-              alt="Logo Nexa" 
-              style={{ height: '36px', maxWidth: '120px', objectFit: 'contain' }}
-              onError={(e) => { e.currentTarget.style.display = 'none'; }}
-            />
-            <div>
-              <span style={styles.brandTitle}>NexaCLINIC</span>
-              <span style={styles.brandSub}>Capacitação Continuada em Nefrologia</span>
-            </div>
-          </div>
+    <div style={embedded ? { display: 'flex', flexDirection: 'column', gap: '0.75rem', fontFamily: 'Inter, system-ui, -apple-system, sans-serif' } : styles.page}>
+      {embedded ? (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '0.5rem',
+          flexWrap: 'wrap'
+        }}>
+          {onExitPortal && (
+            <button
+              type="button"
+              onClick={onExitPortal}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#ffffff',
+                color: '#334155',
+                fontWeight: 700,
+                fontSize: '0.82rem',
+                cursor: 'pointer'
+              }}
+            >
+              <ArrowLeft size={15} />
+              <span>Voltar</span>
+            </button>
+          )}
           <div style={styles.stepBadge}>
             Etapa {step} de 5
           </div>
         </div>
-      </header>
+      ) : (
+        <header style={styles.header}>
+          <div style={styles.headerInner}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <img 
+                src="/logo.png" 
+                alt="Logo Nexa" 
+                style={{ height: '36px', maxWidth: '120px', objectFit: 'contain' }}
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
+              />
+              <div>
+                <span style={styles.brandTitle}>NexaCLINIC</span>
+                <span style={styles.brandSub}>Capacitação Continuada em Nefrologia</span>
+              </div>
+            </div>
+            <div style={styles.stepBadge}>
+              Etapa {step} de 5
+            </div>
+          </div>
+        </header>
+      )}
 
       {/* Container Principal */}
-      <main style={styles.main}>
+      <main style={embedded ? { width: '100%' } : styles.main}>
         <div style={styles.card}>
           
           {/* Cabeçalho do Treinamento */}
@@ -676,14 +747,36 @@ export default function EmployeeTrainingPortal({ trainingId, onExitPortal }) {
                     </div>
                   </div>
 
-                  <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'center' }}>
+                  <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                     <button 
                       onClick={() => setShowCertificate(true)}
                       style={styles.openCertBtn}
                     >
                       <Award size={20} />
-                      <span>Gerar Certificado em PDF</span>
+                      <span>Certificado</span>
                     </button>
+                    {embedded && onExitPortal && (
+                      <button
+                        type="button"
+                        onClick={onExitPortal}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          padding: '0.75rem 1.25rem',
+                          borderRadius: '10px',
+                          border: '1px solid #cbd5e1',
+                          backgroundColor: '#ffffff',
+                          color: '#334155',
+                          fontWeight: 700,
+                          fontSize: '0.9rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <ArrowLeft size={16} />
+                        <span>Concluir</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
