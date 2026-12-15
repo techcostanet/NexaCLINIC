@@ -28,22 +28,7 @@ export function normalizeTextToken(str) {
 export function decodeFebrabanFreeField(barcode44) {
   const b = cleanDigitsOnly(barcode44);
   if (b.length !== 44 || b.startsWith('8')) {
-    // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
-  if (bankCode === '208') {
-    const agency = b.slice(19, 23);
-    const agencyDac = b.slice(23, 24);
-    const nossoNumero = b.slice(24, 35);
-    const account = b.slice(35, 43);
-    return {
-      bankCode,
-      wallet: '1',
-      nossoNumero,
-      agencyCode: `${agency}-${agencyDac}`,
-      accountSignature: `208:${agency}:${account}`
-    };
-  }
-
-  return { bankCode: '', wallet: '', nossoNumero: '', agencyCode: '', accountSignature: '' };
+    return { bankCode: '', wallet: '', nossoNumero: '', agencyCode: '', accountSignature: '' };
   }
 
   const bankCode = b.slice(0, 3);
@@ -440,6 +425,48 @@ export const BUILT_IN_DOCUMENT_MODELS = [
       { field: 'notes', mode: 'section', labelHeader: 'INFORMACOES COMPLEMENTARES' }
     ],
     createdAt: '2026-12-14T11:28:00.000Z'
+  },
+  {
+    id: 'builtin-danfse-v2-trindade-barbosa',
+    isBuiltIn: true,
+    docCategory: 'invoice',
+    invoiceType: 'service',
+    layoutFamily: 'DANFSE_V2_NACIONAL_RETENCOES',
+    modelName: 'DANFSe v2.0 Nacional (Com Retenções) — Trindade Barbosa Análises Clínicas',
+    supplierName: 'TRINDADE BARBOSA ANALISES CLINICAS LTDA',
+    supplierCnpj: '13150241000169',
+    supplierPhone: '(31) 9991-0000',
+    supplierEmail: 'fiscal@fattocontabilidade.com.br',
+    supplierAddress: 'Rua TIRADENTES, 2887, INDUSTRIAL 1A E 2A SECAO',
+    supplierCity: 'Contagem / MG',
+    supplierCep: '32.230-020',
+    defaultCategory: 'Serviços Médicos e Laboratoriais',
+    sampleNumber: '8894',
+    sampleValue: 42369.79,
+    sampleGrossValue: 45146.28,
+    sampleRetentions: 2776.49,
+    hasTaxesAndRetentions: true,
+    defaultServiceDescription: 'PRESTAÇÃO DE SERVIÇOS DE SAÚDE REFERENTES A EXAMES LABORATORIAIS',
+    defaultNotes: 'Totais Aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: R$ 6.072,17 ; Estaduais: R$ 0,00 ; Municipais: R$ 1.182,83',
+    headerKeywords: ['DANFSE V2.0', 'TRINDADE BARBOSA ANALISES CLINICAS', 'TOTAL DAS RETENCOES', 'VALOR LIQUIDO DA NFS-E'],
+    anchors: [
+      { field: 'number', mode: 'next_line', labelHeader: 'NUMERO DA NFS-E' },
+      { field: 'competence', mode: 'next_line', labelHeader: 'COMPETENCIA DA NFS-E' },
+      { field: 'issueDate', mode: 'next_line', labelHeader: 'DATA E HORA DA EMISSAO DA NFS-E' },
+      { field: 'dpsNumber', mode: 'next_line', labelHeader: 'NUMERO DA DPS' },
+      { field: 'series', mode: 'next_line', labelHeader: 'SERIE DA DPS' },
+      { field: 'supplierName', mode: 'next_line', labelHeader: 'NOME / NOME EMPRESARIAL' },
+      { field: 'serviceDescription', mode: 'next_line', labelHeader: 'DESCRICAO DO SERVICO' },
+      { field: 'grossValue', mode: 'next_line', labelHeader: 'VALOR DA OPERACAO / SERVICO' },
+      { field: 'totalRetentions', mode: 'next_line', labelHeader: 'TOTAL DAS RETENCOES' },
+      { field: 'totalValue', mode: 'next_line', labelHeader: 'VALOR LIQUIDO DA NFS-E' },
+      { field: 'irrfValue', mode: 'next_line', labelHeader: 'IRRF' },
+      { field: 'csrfValue', mode: 'next_line', labelHeader: 'CONTRIBUICOES SOCIAIS - RETIDAS' },
+      { field: 'issqnValue', mode: 'next_line', labelHeader: 'ISSQN APURADO' },
+      { field: 'ibsCbsTotal', mode: 'next_line', labelHeader: 'TOTAL DO IBS/CBS' },
+      { field: 'notes', mode: 'section', labelHeader: 'INFORMACOES COMPLEMENTARES' }
+    ],
+    createdAt: '2026-12-15T09:10:00.000Z'
   }
 ];
 
@@ -597,22 +624,7 @@ export function buildLearnedModelPayload({
   );
 
   if (docCategory === 'boleto') {
-    // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
-  if (bankCode === '208') {
-    const agency = b.slice(19, 23);
-    const agencyDac = b.slice(23, 24);
-    const nossoNumero = b.slice(24, 35);
-    const account = b.slice(35, 43);
     return {
-      bankCode,
-      wallet: '1',
-      nossoNumero,
-      agencyCode: `${agency}-${agencyDac}`,
-      accountSignature: `208:${agency}:${account}`
-    };
-  }
-
-  return {
       id: existingId || `model-boleto-${cnpjClean || Date.now()}`,
       docCategory: 'boleto',
       layoutFamily: headerKeywords[0] || 'CUSTOM_BOLETO',
@@ -635,21 +647,6 @@ export function buildLearnedModelPayload({
     };
   }
 
-  // Banco BTG Pactual (208): 19..23 agencia(4), 23..24 dacAg(1), 24..35 campoNossoNum(11), 35..43 codigoBenef/conta(8)
-  if (bankCode === '208') {
-    const agency = b.slice(19, 23);
-    const agencyDac = b.slice(23, 24);
-    const nossoNumero = b.slice(24, 35);
-    const account = b.slice(35, 43);
-    return {
-      bankCode,
-      wallet: '1',
-      nossoNumero,
-      agencyCode: `${agency}-${agencyDac}`,
-      accountSignature: `208:${agency}:${account}`
-    };
-  }
-
   return {
     id: existingId || `model-invoice-${cnpjClean || Date.now()}`,
     docCategory: 'invoice',
@@ -665,6 +662,9 @@ export function buildLearnedModelPayload({
     defaultCategory: fields.serviceCategory || 'Serviços Terceirizados',
     sampleNumber: (fields.number || '').trim(),
     sampleValue: parseFloat(fields.totalValue) || 0,
+    sampleGrossValue: parseFloat(fields.grossValue) || parseFloat(fields.totalValue) || 0,
+    sampleRetentions: parseFloat(fields.totalRetentions) || 0,
+    hasTaxesAndRetentions: Boolean(parseFloat(fields.totalRetentions) > 0 || parseFloat(fields.irrfValue) > 0 || parseFloat(fields.csrfValue) > 0 || parseFloat(fields.issqnValue) > 0),
     defaultServiceDescription: (fields.serviceDescription || '').trim(),
     defaultNotes: (fields.notes || '').trim(),
     headerKeywords,
@@ -784,6 +784,19 @@ export function applyLearnedInvoiceModels(extracted, rawLines = [], fullText = '
         const v = parseFloat(mVal[1].replace(/\./g, '').replace(',', '.')) || 0;
         if (v > 0) result.totalValue = v;
       }
+    }
+    const parseAnchoredMoney = (raw) => {
+      if (!raw) return 0;
+      const m = String(raw).match(/([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})/);
+      return m ? (parseFloat(m[1].replace(/\./g, '').replace(',', '.')) || 0) : 0;
+    };
+    if ((!result.grossValue || result.grossValue <= 0) && anchored.grossValue) {
+      const gv = parseAnchoredMoney(anchored.grossValue);
+      if (gv > 0) result.grossValue = gv;
+    }
+    if ((!result.totalRetentions || result.totalRetentions <= 0) && anchored.totalRetentions) {
+      const rv = parseAnchoredMoney(anchored.totalRetentions);
+      if (rv > 0) result.totalRetentions = rv;
     }
     if ((!result.serviceDescription || result.isFallbackDescription) && anchored.serviceDescription) {
       result.serviceDescription = anchored.serviceDescription;

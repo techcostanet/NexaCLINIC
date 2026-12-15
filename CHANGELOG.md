@@ -1,3 +1,14 @@
+## [v5.0.116] - 15 de Dezembro, 2026
+### Nex-Ai CLINIC (.STOCK — Entradas) — Impostos e Retenções na NFS-e (Trindade Barbosa Análises Clínicas) & Correção do Aprendizado
+- **Extração Completa de Tributos, Retenções e Valor Líquido (`danfePdfParser.js`, `documentModelsEngine.js`, `DocumentModelTrainerModal.jsx`, `useStockLogic.jsx`, `StockPanel.jsx`):**
+  - Parser de PDFs adaptado para capturar **`grossValue`** (`Valor da Operação / Serviço`), **`totalRetentions`** (`Total das Retenções`), **`IRRF`**, **`CSRF` (`PIS/COFINS/CSLL Retidos`)**, **`INSS`**, **`ISSQN`** (`Apurado` / `Alíquota` / `Retenção`), **`IBS/CBS`** e **`netValue`** (`Valor Líquido da NFS-e`), direcionando automaticamente o Valor Líquido para o Contas a Pagar e conferência de boletos.
+  - Exibição detalhada do quadro **Impostos e Retenções** no modal **`Modelos`** (aprendizado), na **Etapa 2** e **Revisão** do assistente de importação e no modal de detalhes da nota fiscal arquivada.
+- **Novo Modelo Pré-Gravado & Correção Crítica no Motor de Modelos (`documentModelsEngine.js`):**
+  - Gravado nativamente **`builtin-danfse-v2-trindade-barbosa`** (**Trindade Barbosa Análises Clínicas Ltda**, CNPJ `13.150.241/0001-69`, NFS-e `8894`, Bruto `R$ 45.146,28`, Retenções `R$ 2.776,49`, Líquido `R$ 42.369,79`, categoria `Serviços Médicos e Laboratoriais`).
+  - Corrigidos trechos residuais em `decodeFebrabanFreeField` e `buildLearnedModelPayload` (`bankCode is not defined`) que causavam erro ao clicar em **Gravar** para salvar novos modelos personalizados de notas/boletos pelo sistema.
+- **Manual em PDF Gerado (`docs/ESTOQUE/Manual_Aprendizado_Notas_e_Boletos_NexAi.pdf`):**
+  - Gerado guia prático passo a passo para o usuário aprender novos modelos de notas (com ou sem retenções) e boletos diretamente pelo módulo `.STOCK`.
+
 ## [v5.0.115] - 15 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT) — Correção Definitiva de Gravação e Envio de Evidências por Vídeo
 - **Infraestrutura Resiliente de Upload & Streaming (`storageService.ts`, `functions/index.js`, `firestore.rules`):**

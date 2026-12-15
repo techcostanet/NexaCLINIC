@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.116',
+      date: '15/12/2026',
+      title: 'Nex-Ai CLINIC (.STOCK — Entradas) — Suporte a Impostos/Retenções (DANFSe v2.0 Trindade Barbosa) & Correção no Aprendizado',
+      description: 'Adaptado todo o fluxo de importação e aprendizado de notas em PDF para extrair Valor Bruto, Retenções (IRRF, CSRF PIS/COFINS/CSLL, INSS, ISSQN) e IBS/CBS, priorizando o Valor Líquido no Contas a Pagar. Gravado modelo oficial Trindade Barbosa Análises Clínicas e corrigido bug ao gravar modelos personalizados pela interface.',
+      changes: [
+        { type: 'Impostos & Retenções', text: 'Extração estruturada de Bruto, Total das Retenções, IRRF, CSRF, INSS, ISSQN, IBS/CBS e Valor Líquido na DANFSe v2.0, exibida no Aprendizado, Assistente de Entrada e Detalhes da Nota.' },
+        { type: 'Trindade Barbosa', text: 'Novo modelo pré-gravado "DANFSe v2.0 Nacional (Com Retenções) — Trindade Barbosa Análises Clínicas" (CNPJ 13.150.241/0001-69, categoria Serviços Médicos e Laboratoriais).' },
+        { type: 'Gravação de Modelos', text: 'Corrigido bug de referência (bankCode) em documentModelsEngine.js que impedia gravar novos modelos personalizados pelo usuário na tela Modelos.' }
+      ]
+    },
+    {
       version: 'v5.0.115',
       date: '15/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT) — Correção Definitiva de Gravação e Envio de Vídeos',

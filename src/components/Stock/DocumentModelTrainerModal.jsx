@@ -22,7 +22,14 @@ const EMPTY_INVOICE_FIELDS = {
   dpsNumber: '',
   competence: '',
   issueDate: '',
+  grossValue: '',
+  totalRetentions: '',
   totalValue: '',
+  irrfValue: '',
+  csrfValue: '',
+  inssValue: '',
+  issqnValue: '',
+  ibsCbsTotal: '',
   accessKey: '',
   supplierName: '',
   supplierCnpj: '',
@@ -135,7 +142,14 @@ export default function DocumentModelTrainerModal({
           dpsNumber: parsed.dpsNumber || '',
           competence: parsed.competence || '',
           issueDate: parsed.issueDate || '',
+          grossValue: parsed.grossValue > 0 ? String(parsed.grossValue) : '',
+          totalRetentions: parsed.totalRetentions > 0 ? String(parsed.totalRetentions) : '',
           totalValue: parsed.totalValue > 0 ? String(parsed.totalValue) : '',
+          irrfValue: parsed.taxes?.irrfValue > 0 ? String(parsed.taxes.irrfValue) : '',
+          csrfValue: parsed.taxes?.csrfValue > 0 ? String(parsed.taxes.csrfValue) : '',
+          inssValue: parsed.taxes?.inssValue > 0 ? String(parsed.taxes.inssValue) : '',
+          issqnValue: parsed.taxes?.issqnValue > 0 ? String(parsed.taxes.issqnValue) : '',
+          ibsCbsTotal: parsed.taxes?.ibsCbsTotal > 0 ? String(parsed.taxes.ibsCbsTotal) : '',
           accessKey: parsed.accessKey || '',
           supplierName: cleanSupName,
           supplierCnpj: formatCnpjDisplay(parsed.supplierCnpj || ''),
@@ -290,7 +304,14 @@ export default function DocumentModelTrainerModal({
         dpsNumber: '',
         competence: '',
         issueDate: '',
+        grossValue: m.sampleGrossValue ? String(m.sampleGrossValue) : '',
+        totalRetentions: m.sampleRetentions ? String(m.sampleRetentions) : '',
         totalValue: m.sampleValue ? String(m.sampleValue) : '',
+        irrfValue: '',
+        csrfValue: '',
+        inssValue: '',
+        issqnValue: '',
+        ibsCbsTotal: '',
         accessKey: '',
         supplierName: m.supplierName || '',
         supplierCnpj: formatCnpjDisplay(m.supplierCnpj || ''),
@@ -628,7 +649,7 @@ export default function DocumentModelTrainerModal({
                           />
                         </div>
                         <div className="form-group">
-                          <label style={styles.label}>Valor</label>
+                          <label style={styles.label}>Líquido</label>
                           <input
                             type="number"
                             step="0.01"
@@ -656,6 +677,82 @@ export default function DocumentModelTrainerModal({
                             <option value="Utilidades Hospitalares">Utilidades Hospitalares</option>
                             <option value="Outros Serviços">Outros Serviços</option>
                           </select>
+                        </div>
+                      </div>
+
+                      <div style={{ padding: '0.65rem', borderRadius: '8px', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', marginBottom: '0.55rem' }}>
+                        <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#334155', marginBottom: '0.45rem' }}>
+                          Impostos e Retenções (NFS-e)
+                        </div>
+                        <div style={styles.grid3}>
+                          <div className="form-group" style={{ marginBottom: '0.35rem' }}>
+                            <label style={styles.label}>Bruto</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              className="form-control"
+                              value={invoiceFields.grossValue}
+                              onChange={e => setInvoiceFields(p => ({ ...p, grossValue: e.target.value }))}
+                              placeholder="0.00"
+                            />
+                          </div>
+                          <div className="form-group" style={{ marginBottom: '0.35rem' }}>
+                            <label style={styles.label}>Retenções</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              className="form-control"
+                              value={invoiceFields.totalRetentions}
+                              onChange={e => setInvoiceFields(p => ({ ...p, totalRetentions: e.target.value }))}
+                              placeholder="0.00"
+                            />
+                          </div>
+                          <div className="form-group" style={{ marginBottom: '0.35rem' }}>
+                            <label style={styles.label}>IRRF</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              className="form-control"
+                              value={invoiceFields.irrfValue}
+                              onChange={e => setInvoiceFields(p => ({ ...p, irrfValue: e.target.value }))}
+                              placeholder="0.00"
+                            />
+                          </div>
+                        </div>
+                        <div style={styles.grid3}>
+                          <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label style={styles.label}>CSRF</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              className="form-control"
+                              value={invoiceFields.csrfValue}
+                              onChange={e => setInvoiceFields(p => ({ ...p, csrfValue: e.target.value }))}
+                              placeholder="0.00"
+                            />
+                          </div>
+                          <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label style={styles.label}>ISSQN</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              className="form-control"
+                              value={invoiceFields.issqnValue}
+                              onChange={e => setInvoiceFields(p => ({ ...p, issqnValue: e.target.value }))}
+                              placeholder="0.00"
+                            />
+                          </div>
+                          <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label style={styles.label}>IBS/CBS</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              className="form-control"
+                              value={invoiceFields.ibsCbsTotal}
+                              onChange={e => setInvoiceFields(p => ({ ...p, ibsCbsTotal: e.target.value }))}
+                              placeholder="0.00"
+                            />
+                          </div>
                         </div>
                       </div>
 

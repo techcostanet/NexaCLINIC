@@ -591,7 +591,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Leitor Inteligente de Arquivos (XML & PDF DANFE / NFS-e / DANFSe v2.0 / NFCom Mod. 62 / Faturas Telecom)',
-        desc: 'Importação com auto-reconhecimento de formato: XML SEFAZ para NF-e, XML NFCom (Modelo 62 — comunicação/telecom), XML ABRASF/Sistema Nacional NFS-e e PDFs oficiais (DANFE, DANFCom, Faturas de Serviços Telecom com Chave de Codificação Digital como Blink/BTT, espelhos municipais e DANFSe v2.0 Nacional), extraindo número, série, DPS, competência, prestador, CNPJ (com ou sem pontuação), endereço, contato, valor líquido, descrição do serviço, código de barras/boleto, observações complementares e parcelas.'
+        desc: 'Importação com auto-reconhecimento de formato: XML SEFAZ para NF-e, XML NFCom (Modelo 62 — comunicação/telecom), XML ABRASF/Sistema Nacional NFS-e e PDFs oficiais (DANFE, DANFCom, Faturas de Serviços Telecom com Chave de Codificação Digital como Blink/BTT, espelhos municipais e DANFSe v2.0 Nacional), extraindo número, série, DPS, competência, prestador, CNPJ (com ou sem pontuação), endereço, contato, Valor Bruto, Impostos e Retenções (IRRF, CSRF PIS/COFINS/CSLL, INSS, ISSQN e IBS/CBS), Valor Líquido a Pagar, descrição do serviço, código de barras/boleto, observações complementares e parcelas.'
       },
       {
         title: 'Lançamento e Digitação Manual de Notas',

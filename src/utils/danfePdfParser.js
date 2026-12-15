@@ -290,16 +290,22 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
         }
       }
     }
-    const cityMatch =
+    let cityMatch =
       prestadorText.match(/([A-ZÀ-Ý][a-zà-ÿ]+(?:\s+(?:de|da|do|dos|das|[A-ZÀ-Ý][a-zà-ÿ]+)){0,3})\s*[-/]\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/) ||
       prestadorText.match(/[-–]\s*([A-ZÀ-Ý]{3,}(?:\s+[A-ZÀ-Ý]{2,}){0,3})\s*[-/\r\n]+\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/);
+    if (!cityMatch) {
+      const munLineInfo = findNextLineAfterLabel(/MUNIC[ÍI]PIO\s*\/\s*SIGLA\s*UF/i, prestadorLineLimit, prestadorStartIndex);
+      if (munLineInfo?.nextLine) {
+        cityMatch = munLineInfo.nextLine.match(/([A-ZÀ-Ýa-zà-ÿ\s]{2,32})\s*\/\s*(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b/i);
+      }
+    }
     if (cityMatch) {
       const rawCity = cityMatch[1].trim();
       if (rawCity && rawCity.length <= 32) {
         const formattedCity = rawCity === rawCity.toUpperCase()
           ? rawCity.toLowerCase().replace(/\b\w/g, ch => ch.toUpperCase())
           : rawCity;
-        supplierCity = `${formattedCity} / ${cityMatch[2]}`;
+        supplierCity = `${formattedCity} / ${cityMatch[2].toUpperCase()}`;
       }
     }
 
@@ -350,12 +356,59 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
       }
     }
 
-    // 7. Valor Total do Documento (suporta OCR onde "R$" pode ser lido como "R$", "RS" ou "R5", ignorando R$ 0,00)
+    // 7. Impostos, Retenções, Valor Bruto e Valor Líquido (suporta OCR onde "R$" pode ser lido como "R$", "RS" ou "R5")
     let totalValue = 0;
     const moneyNumRx = '([0-9]{1,3}(?:\\.[0-9]{3})*,[0-9]{2})';
     const currPrefix = '(?:R[\\$S5]\\s*)?';
 
+    const extractLabeledMoney = (labelRx) => {
+      const rx = new RegExp(`(?:${labelRx.source})[\\s:\\r\\n]*${currPrefix}${moneyNumRx}`, 'i');
+      const m = fullText.match(rx);
+      if (m?.[1]) {
+        const v = parseCurrencyValue(m[1]);
+        if (v > 0) return v;
+      }
+      const info = findNextLineAfterLabel(labelRx);
+      if (info) {
+        const combined = `${info.line} ${info.nextLine}`;
+        const matches = combined.match(/[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}/g) || [];
+        const pos = matches.map(parseCurrencyValue).find(v => v > 0);
+        if (pos > 0) return pos;
+      }
+      return 0;
+    };
+
+    const grossValue =
+      extractLabeledMoney(/VALOR\s+DA\s+OPERA[ÇC][ÃA]O\s*\/\s*SERVI[ÇC]O/) ||
+      extractLabeledMoney(/VALOR\s+TOTAL\s+DA\s+NFS-?E/) ||
+      extractLabeledMoney(/VALOR\s+DOS\s+SERVI[ÇC]OS/) ||
+      0;
+
+    const netValueDirect =
+      extractLabeledMoney(/VALOR\s+L[ÍI]QUIDO\s+DA\s+NFS-?E(?:\s*\+\s*IBS\/CBS)?/) ||
+      extractLabeledMoney(/VALOR\s+L[ÍI]QUIDO\b/) ||
+      0;
+
+    const issqnValue = extractLabeledMoney(/ISSQN\s+APURADO/);
+    const issqnRateMatch = fullText.match(/AL[ÍI]QUOTA\s+APLICADA[\s:\r\n]*([0-9]{1,2},[0-9]{2})\s*%/i);
+    const issqnRate = issqnRateMatch ? parseCurrencyValue(issqnRateMatch[1]) : 0;
+    const issqnRetained = /RETEN[ÇC][ÃA]O\s+DO\s+ISSQN[\s:\r\n]+(?!N[ÃA]O\s+RETIDO)RETID[OA]/i.test(fullText);
+
+    const irrfValue = extractLabeledMoney(/\bIRRF\b/);
+    const inssValue = extractLabeledMoney(/CONTRIBUI[ÇC][ÃA]O\s+PREVIDENCI[ÁA]RIA\s*-\s*RETIDA|\bINSS\s+RETIDO\b/);
+    const csrfValue = extractLabeledMoney(/CONTRIBUI[ÇC][ÕO]ES\s+SOCIAIS\s*-\s*RETIDAS|PIS\/COFINS\/CSLL\s+RETID[OA]S/);
+    const ibsValue = extractLabeledMoney(/VALOR\s+TOTAL\s+APURADO\s*-\s*IBS/);
+    const cbsValue = extractLabeledMoney(/VALOR\s+TOTAL\s+APURADO\s*-\s*CBS/);
+    const ibsCbsTotal = extractLabeledMoney(/TOTAL\s+DO\s+IBS\/CBS/) || Math.round((ibsValue + cbsValue) * 100) / 100;
+
+    let totalRetentions = extractLabeledMoney(/TOTAL\s+DAS\s+RETEN[ÇC][ÕO]ES(?:\s*\([^\)]+\))?/);
+    const sumDetailedRetentions = Math.round((irrfValue + inssValue + csrfValue + (issqnRetained ? issqnValue : 0)) * 100) / 100;
+    if (totalRetentions <= 0 && sumDetailedRetentions > 0) {
+      totalRetentions = sumDetailedRetentions;
+    }
+
     const totalCandidates = [
+      netValueDirect > 0 ? String(netValueDirect).replace('.', ',') : null,
       fullText.match(new RegExp(`VALOR\\s+L[ÍI]QUIDO\\s+DA\\s+NFS-?E(?:\\s*\\+\\s*IBS\\/CBS)?[\\s:\\r\\n]*${currPrefix}${moneyNumRx}`, 'i'))?.[1],
       fullText.match(new RegExp(`VALOR\\s+TOTAL\\s+NFCOM[\\s:\\r\\n]*${currPrefix}${moneyNumRx}`, 'i'))?.[1],
       fullText.match(new RegExp(`VALOR\\s+DA\\s+OPERA[ÇC][ÃA]O\\s*\\/\\s*SERVI[ÇC]O[\\s:\\r\\n]*${currPrefix}${moneyNumRx}`, 'i'))?.[1],
@@ -366,12 +419,33 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
     ];
 
     for (const cand of totalCandidates) {
-      const parsedVal = parseCurrencyValue(cand);
+      const parsedVal = typeof cand === 'string' && !cand.includes('.') && cand.includes(',')
+        ? parseCurrencyValue(cand)
+        : parseCurrencyValue(cand);
       if (parsedVal > 0) {
         totalValue = parsedVal;
         break;
       }
     }
+
+    if (netValueDirect > 0) {
+      totalValue = netValueDirect;
+    } else if (grossValue > 0 && totalRetentions > 0 && (totalValue <= 0 || Math.abs(totalValue - grossValue) < 0.05)) {
+      totalValue = Math.round((grossValue - totalRetentions) * 100) / 100;
+    }
+
+    const taxesPayload = {
+      issqnValue,
+      issqnRate,
+      issqnRetained,
+      irrfValue,
+      inssValue,
+      csrfValue,
+      ibsValue,
+      cbsValue,
+      ibsCbsTotal
+    };
+    const hasAnyTaxes = grossValue > 0 || totalRetentions > 0 || irrfValue > 0 || csrfValue > 0 || inssValue > 0 || issqnValue > 0 || ibsCbsTotal > 0;
 
     // Layout em grade DANFSe v2.0 / DANFCom onde os valores ficam na linha abaixo do cabeçalho de totais
     if (totalValue <= 0) {
@@ -448,6 +522,7 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
     if (notesMatch && notesMatch[1]) {
       const cleanedNotes = notesMatch[1]
         .replace(/INFORMA[ÇC][ÕO]ES\s+COMPLEMENTARES/gi, '')
+        .replace(/DATA\s+CIENTIFICA[ÇC][ÃA]O[\s\S]*$/i, '')
         .replace(/\s+/g, ' ')
         .trim();
       if (cleanedNotes && cleanedNotes !== '-') {
@@ -588,7 +663,11 @@ export async function parseDanfePdf(arrayBuffer, fileName = '') {
       competence: competence || '',
       accessKey: accessKey || '',
       issueDate,
+      grossValue: grossValue > 0 ? grossValue : (totalValue > 0 ? totalValue : 0),
+      totalRetentions: totalRetentions > 0 ? totalRetentions : 0,
+      netValue: totalValue > 0 ? totalValue : (sumInstallments > 0 ? sumInstallments : 0),
       totalValue: totalValue > 0 ? totalValue : (sumInstallments > 0 ? sumInstallments : 0),
+      taxes: hasAnyTaxes ? taxesPayload : null,
       supplierName: supplierName || '',
       supplierCnpj: supplierCnpj || '',
       supplierPhone: supplierPhone || '',

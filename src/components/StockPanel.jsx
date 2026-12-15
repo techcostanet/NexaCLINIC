@@ -4083,6 +4083,31 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                       </div>
                     </div>
 
+                    {((parseFloat(xmlData?.totalRetentions) > 0) || (parseFloat(xmlData?.grossValue) > 0 && parseFloat(xmlData?.grossValue) !== parseFloat(xmlData?.totalValue)) || xmlData?.taxes) && (
+                      <div style={{
+                        marginBottom: '0.75rem',
+                        padding: '0.65rem 0.85rem',
+                        borderRadius: '8px',
+                        border: '1px solid #fed7aa',
+                        backgroundColor: '#fff7ed',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '0.75rem',
+                        alignItems: 'center',
+                        fontSize: '0.78rem',
+                        color: '#9a3412'
+                      }}>
+                        <span><strong>Bruto:</strong> R$ {(parseFloat(xmlData?.grossValue) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                        <span><strong>Retenções:</strong> R$ {(parseFloat(xmlData?.totalRetentions) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                        <span><strong>Líquido:</strong> <strong style={{ color: '#0369a1' }}>R$ {(parseFloat(xmlData?.totalValue) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></span>
+                        {xmlData?.taxes?.irrfValue > 0 && <span>IRRF: R$ {xmlData.taxes.irrfValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                        {xmlData?.taxes?.csrfValue > 0 && <span>CSRF: R$ {xmlData.taxes.csrfValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                        {xmlData?.taxes?.inssValue > 0 && <span>INSS: R$ {xmlData.taxes.inssValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                        {xmlData?.taxes?.issqnValue > 0 && <span>ISSQN: R$ {xmlData.taxes.issqnValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                        {xmlData?.taxes?.ibsCbsTotal > 0 && <span>IBS/CBS: R$ {xmlData.taxes.ibsCbsTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                      </div>
+                    )}
+
                     <div className="form-group" style={{ marginBottom: '0.65rem' }}>
                       <label style={{ fontSize: '0.74rem', fontWeight: 700 }}>Chave</label>
                       <input
@@ -4675,6 +4700,7 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                               onChange={e => setXmlData(prev => ({ ...prev, serviceCategory: e.target.value }))}
                             >
                               <option value="Serviços Terceirizados">Serviços Terceirizados</option>
+                              <option value="Serviços Médicos e Laboratoriais">Serviços Médicos e Laboratoriais</option>
                               <option value="Locação de Equipamentos">Locação de Equipamentos</option>
                               <option value="Manutenção e Conservação">Manutenção e Conservação</option>
                               <option value="Tecnologia da Informação">Tecnologia da Informação</option>
@@ -5018,7 +5044,14 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                       const sumReviewInst = (xmlData?.installments || []).reduce((acc, inst) => acc + (parseFloat(inst.amount) || 0), 0);
                       const totalReviewVal = (parseFloat(xmlData?.totalValue) > 0) ? parseFloat(xmlData.totalValue) : sumReviewInst;
                       return (
-                        <p>Valor: <strong>R$ {totalReviewVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></p>
+                        <p>
+                          Valor Líquido: <strong>R$ {totalReviewVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
+                          {(parseFloat(xmlData?.totalRetentions) > 0) && (
+                            <span style={{ marginLeft: '0.65rem', fontSize: '0.78rem', color: '#9a3412' }}>
+                              (Bruto: R$ {(parseFloat(xmlData?.grossValue) || totalReviewVal).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} • Retenções: R$ {parseFloat(xmlData.totalRetentions).toLocaleString('pt-BR', { minimumFractionDigits: 2 })})
+                            </span>
+                          )}
+                        </p>
                       );
                     })()}
                     {xmlData?.installments && xmlData.installments.length > 0 && (
@@ -5209,6 +5242,19 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                     </div>
                   </div>
                 </div>
+
+                {((parseFloat(selectedInvoiceDetail.totalRetentions) > 0) || selectedInvoiceDetail.taxes) && (
+                  <div style={{ backgroundColor: '#fff7ed', border: '1px solid #fed7aa', padding: '0.75rem', borderRadius: '6px', fontSize: '0.8rem', color: '#9a3412', display: 'flex', flexWrap: 'wrap', gap: '0.85rem' }}>
+                    <span><strong>Bruto:</strong> R$ {(parseFloat(selectedInvoiceDetail.grossValue) || parseFloat(selectedInvoiceDetail.totalValue) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                    <span><strong>Retenções:</strong> R$ {(parseFloat(selectedInvoiceDetail.totalRetentions) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                    <span><strong>Líquido:</strong> R$ {(parseFloat(selectedInvoiceDetail.totalValue) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                    {selectedInvoiceDetail.taxes?.irrfValue > 0 && <span>IRRF: R$ {selectedInvoiceDetail.taxes.irrfValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                    {selectedInvoiceDetail.taxes?.csrfValue > 0 && <span>CSRF: R$ {selectedInvoiceDetail.taxes.csrfValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                    {selectedInvoiceDetail.taxes?.inssValue > 0 && <span>INSS: R$ {selectedInvoiceDetail.taxes.inssValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                    {selectedInvoiceDetail.taxes?.issqnValue > 0 && <span>ISSQN: R$ {selectedInvoiceDetail.taxes.issqnValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                    {selectedInvoiceDetail.taxes?.ibsCbsTotal > 0 && <span>IBS/CBS: R$ {selectedInvoiceDetail.taxes.ibsCbsTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>}
+                  </div>
+                )}
 
                 {selectedInvoiceDetail.notes && (
                   <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', padding: '0.75rem', borderRadius: '6px', fontSize: '0.8rem', color: '#92400e' }}>
