@@ -573,24 +573,85 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                         </div>
                       )}
 
-                      {card.id === 'experience_kpi' && (
-                        <div style={{ display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'space-between' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span style={styles.kpiLabel}>Experiência</span>
-                            <div style={{ width: '32px', height: '32px', borderRadius: '8px', backgroundColor: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <UserCheck size={17} color="#f59e0b" />
+                      {card.id === 'experience_kpi' && (() => {
+                        const baseList = currentEmployees && currentEmployees.length > 0 ? currentEmployees : employees;
+                        const nowMs = Date.now();
+                        const probationList = (baseList || [])
+                          .filter(e => isEmployeeInProbation(e))
+                          .map(e => {
+                            let daysElapsed = null;
+                            if (e.admissionDate) {
+                              const adm = new Date(e.admissionDate);
+                              if (!isNaN(adm.getTime())) {
+                                daysElapsed = Math.max(0, Math.floor((nowMs - adm.getTime()) / (1000 * 60 * 60 * 24)));
+                              }
+                            }
+                            const daysRemaining = daysElapsed !== null ? 90 - daysElapsed : null;
+                            return { ...e, daysElapsed, daysRemaining };
+                          })
+                          .sort((a, b) => {
+                            if (a.daysElapsed === null && b.daysElapsed === null) return (a.name || '').localeCompare(b.name || '');
+                            if (a.daysElapsed === null) return 1;
+                            if (b.daysElapsed === null) return -1;
+                            return b.daysElapsed - a.daysElapsed;
+                          });
+
+                        return (
+                          <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: '0.5rem' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem' }}>
+                                <span style={styles.kpiLabel}>Experiência</span>
+                                <span style={{ fontSize: '1.15rem', fontWeight: '800', color: '#f59e0b' }}>
+                                  ({probationList.length})
+                                </span>
+                              </div>
+                              <div style={{ width: '32px', height: '32px', borderRadius: '8px', backgroundColor: 'rgba(245,158,11,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                <UserCheck size={17} color="#f59e0b" />
+                              </div>
+                            </div>
+
+                            <div style={{ ...styles.listWrapper, maxHeight: '190px', overflowY: 'auto', paddingRight: '4px' }}>
+                              {probationList.length === 0 ? (
+                                <p style={styles.noDataMini}>Nenhum colaborador em período de experiência.</p>
+                              ) : (
+                                probationList.map((emp, idx) => {
+                                  const isUrgent = emp.daysRemaining !== null && emp.daysRemaining <= 15;
+                                  return (
+                                    <div key={emp.id || idx} style={styles.listItem}>
+                                      <div style={{ minWidth: 0, flex: 1 }}>
+                                        <strong
+                                          onClick={() => handleOpenEmpEdit(emp)}
+                                          style={{ color: '#ec4899', cursor: 'pointer', textDecoration: 'underline', display: 'block', fontSize: '0.78rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                                          title={`Abrir ficha de ${emp.name}`}
+                                        >
+                                          {emp.name}
+                                        </strong>
+                                        <span style={styles.listSubText}>
+                                          {emp.role || 'Colaborador'}
+                                          {emp.admissionDate ? ` • Adm: ${formatDateBR(emp.admissionDate)}` : ''}
+                                        </span>
+                                      </div>
+                                      <span
+                                        style={{
+                                          ...styles.listBadge,
+                                          backgroundColor: isUrgent ? '#fee2e2' : '#fef3c7',
+                                          color: isUrgent ? '#b91c1c' : '#b45309',
+                                          whiteSpace: 'nowrap'
+                                        }}
+                                        title={emp.daysRemaining !== null
+                                          ? (emp.daysRemaining >= 0 ? `Faltam ${emp.daysRemaining} dia(s) para 90d` : `Passou ${Math.abs(emp.daysRemaining)} dia(s) de 90d`)
+                                          : 'Contrato de Experiência'}
+                                      >
+                                        {emp.daysElapsed !== null ? `${emp.daysElapsed} dias` : 'Experiência'}
+                                      </span>
+                                    </div>
+                                  );
+                                })
+                              )}
                             </div>
                           </div>
-                          <div>
-                            <span style={{ ...styles.kpiVal, color: '#f59e0b' }}>
-                              {employees.filter(e => isEmployeeInProbation(e)).length}
-                            </span>
-                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginTop: '0.2rem' }}>
-                              Contratos probatórios em curso
-                            </span>
-                          </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {card.id === 'trainings_kpi' && (
                         <div style={{ display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'space-between' }}>
@@ -1019,6 +1080,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                             ) : (
                               expiringContracts.map((e, idx) => {
                                 const target = e.expTargetDate ? e.expTargetDate : new Date(new Date(e.admissionDate).getTime() + 90 * 24 * 60 * 60 * 1000);
+                                const daysElapsed = e.admissionDate ? Math.max(0, Math.floor((Date.now() - new Date(e.admissionDate).getTime()) / (1000 * 60 * 60 * 24))) : null;
                                 return (
                                   <div key={idx} style={styles.listItem}>
                                     <div>
@@ -1026,7 +1088,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                                       <span style={styles.listSubText}>{e.role} {e.expStageLabel ? `• ${e.expStageLabel}` : ''}</span>
                                     </div>
                                     <span style={{ ...styles.listBadge, backgroundColor: '#fef3c7', color: '#d97706' }}>
-                                      Vence: {formatDateBR(target)}
+                                      {daysElapsed !== null ? `${daysElapsed}d • ` : ''}Vence: {formatDateBR(target)}
                                     </span>
                                   </div>
                                 );

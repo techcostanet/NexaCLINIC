@@ -668,8 +668,84 @@ export const deleteTraining = async (id: string): Promise<boolean> => {
   return true;
 };
 
+let _pabloTrainingCleanupPromise: Promise<void> | null = null;
+
+export const cleanupTestTrainingSubmissionsPabloV1 = async (): Promise<void> => {
+  if (_pabloTrainingCleanupPromise) return _pabloTrainingCleanupPromise;
+
+  _pabloTrainingCleanupPromise = (async () => {
+    const isPabloTest = (name?: string) => {
+      const norm = String(name || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+      return norm.includes('pablo clemente');
+    };
+
+    try {
+      const localRaw = localStorage.getItem('nexa_training_submissions');
+      if (localRaw) {
+        const parsed = JSON.parse(localRaw);
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed.filter(item => !isPabloTest(item?.employeeName));
+          if (cleaned.length !== parsed.length) {
+            localStorage.setItem('nexa_training_submissions', JSON.stringify(cleaned));
+          }
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const { getFirestore, doc, getDoc, getDocs, collection, deleteDoc, setDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      const sentinelRef = doc(db, 'settings', 'hr_training_cleanup_pablo_v1');
+      const sentinelSnap = await getDoc(sentinelRef);
+      if (sentinelSnap.exists()) return;
+
+      const snap = await getDocs(collection(db, 'hr_training_submissions'));
+      const targets = snap.docs.filter(d => isPabloTest(d.data()?.employeeName));
+      await Promise.all(targets.map(d => deleteDoc(doc(db, 'hr_training_submissions', d.id))));
+
+      await setDoc(sentinelRef, {
+        cleanedAt: new Date().toISOString(),
+        deletedCount: targets.length
+      }, { merge: true });
+    } catch (err) {
+      console.warn('Aviso ao limpar submissão de teste do Pablo em hr_training_submissions:', err);
+    }
+  })();
+
+  return _pabloTrainingCleanupPromise;
+};
+
+export const deleteTrainingSubmission = async (id: string): Promise<boolean> => {
+  if (!id) return false;
+  try {
+    const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await deleteDoc(doc(db, 'hr_training_submissions', id));
+  } catch (e) {
+    console.warn('Erro ao excluir submissão de treinamento no Firestore:', e);
+  }
+  try {
+    const localRaw = localStorage.getItem('nexa_training_submissions');
+    if (localRaw) {
+      const parsed = JSON.parse(localRaw);
+      if (Array.isArray(parsed)) {
+        localStorage.setItem(
+          'nexa_training_submissions',
+          JSON.stringify(parsed.filter((item: any) => item.id !== id))
+        );
+      }
+    }
+  } catch (_) {}
+  return true;
+};
+
 export const getTrainingSubmissions = async (trainingId?: string): Promise<TrainingSubmission[]> => {
   try {
+    await cleanupTestTrainingSubmissionsPabloV1();
     const { getFirestore, collection, getDocs } = await import('firebase/firestore');
     const db = getFirestore(app);
     let q = collection(db, 'hr_training_submissions');

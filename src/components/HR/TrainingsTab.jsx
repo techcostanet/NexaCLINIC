@@ -10,6 +10,7 @@ import {
   updateTraining, 
   deleteTraining, 
   getTrainingSubmissions,
+  deleteTrainingSubmission,
   syncNephrologyTrainings,
   DEFAULT_TRAININGS
 } from '../../services/firebase/hrService';
@@ -84,6 +85,17 @@ export default function TrainingsTab({ currentUser }) {
         await loadData();
       } catch (e) {
         console.error('Erro ao excluir:', e);
+      }
+    }
+  };
+
+  const handleDeleteSubmission = async (id, empName) => {
+    if (window.confirm(`Deseja remover o registro de participação de ${empName || 'colaborador'}?`)) {
+      try {
+        await deleteTrainingSubmission(id);
+        setSubmissions(prev => prev.filter(s => s.id !== id));
+      } catch (e) {
+        console.error('Erro ao excluir participação:', e);
       }
     }
   };
@@ -526,7 +538,7 @@ export default function TrainingsTab({ currentUser }) {
                   <th style={styles.th}>Pós</th>
                   <th style={styles.th}>Eficácia</th>
                   <th style={styles.th}>Status</th>
-                  <th style={{ ...styles.th, textAlign: 'center' }}>Certificado</th>
+                  <th style={{ ...styles.th, textAlign: 'center' }}>Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -554,18 +566,26 @@ export default function TrainingsTab({ currentUser }) {
                         </span>
                       </td>
                       <td style={{ ...styles.td, textAlign: 'center' }}>
-                        {isApp ? (
-                          <button 
-                            onClick={() => setViewingCertificate({ submission: s, training: trn })}
-                            style={styles.certBtn}
-                            title="Visualizar e Imprimir Certificado Oficial"
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                          {isApp && (
+                            <button 
+                              onClick={() => setViewingCertificate({ submission: s, training: trn })}
+                              style={styles.certBtn}
+                              title="Visualizar e Imprimir Certificado Oficial"
+                            >
+                              <Award size={14} />
+                              <span>Certificado</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSubmission(s.id, s.employeeName)}
+                            style={{ ...styles.cardActionBtn, padding: '0.32rem 0.45rem', color: '#ef4444' }}
+                            title="Excluir participação"
                           >
-                            <Award size={14} />
-                            <span>Certificado</span>
+                            <Trash2 size={14} />
                           </button>
-                        ) : (
-                          <span style={{ color: '#94a3b8', fontSize: '0.75rem' }}>-</span>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   );

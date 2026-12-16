@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.120',
+      date: '16/12/2026',
+      title: 'Nex-Ai CLINIC (.HR) — Card Experiência com Nomes & Dias e Limpeza de Treinamento Teste',
+      description: 'Ajustes no Painel de Controle e na aba Treinamentos do módulo RH: listagem completa dos colaboradores em experiência com contagem de dias no card e remoção do registro de teste do Pablo Clemente Costa.',
+      changes: [
+        { type: 'Painel (.HR)', text: 'Card Experiência passa a exibir cada colaborador em período probatório, cargo, data de admissão e quantidade de dias decorridos (além dos dias no card Contratos).' },
+        { type: 'Treinamentos', text: 'Limpeza automática da participação de teste de Pablo Clemente Costa nos contadores e inclusão de exclusão direta de participações na aba Participações.' }
+      ]
+    },
+    {
       version: 'v5.0.119',
       date: '15/12/2026',
       title: 'Nex-Ai CLINIC (.HR — Treinamentos) — Assinatura Digital da Gerência Administrativa no Certificado PDF',

@@ -1,3 +1,11 @@
+## [v5.0.120] - 16 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR) — Card Experiência Detalhado & Limpeza de Submissão de Teste em Treinamentos
+- **Painel de Controle — Card `Experiência` (`HRPanel.jsx`):**
+  - Atualizado o card **`Experiência`** para listar todos os colaboradores em período probatório (com clique direto para abrir a ficha do colaborador), cargo, data de admissão e badge com a **quantidade de dias** em experiência (`X dias`), destacando em alerta vermelho quem está nos últimos 15 dias do prazo de 90 dias; exibida também a contagem de dias decorridos no card **`Contratos`**.
+- **Aba Treinamentos (`hrService.ts`, `TrainingsTab.jsx`):**
+  - Adicionada limpeza automática única (`cleanupTestTrainingSubmissionsPabloV1` / `settings/hr_training_cleanup_pablo_v1`) removendo os registros de teste de **Pablo Clemente Costa** em `hr_training_submissions` e cache local, corrigindo todos os contadores de participações e conformidade no painel.
+  - Adicionado botão de exclusão na tabela **Participações** (`deleteTrainingSubmission` / coluna `Ações`) para permitir a remoção direta de participações pelo RH.
+
 ## [v5.0.119] - 15 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR — Treinamentos) — Certificado em PDF Assinado por Janaína Soares
 - **Assinatura Digital Manuscrita & Bloco Oficial (`src/components/training/CertificateView.jsx`):**
