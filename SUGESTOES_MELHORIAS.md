@@ -674,4 +674,33 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `storage.rules`, `src/services/firebase/storageService.ts`.
 - **Complexidade:** Baixa.
 
+---
+
+### [SM-044] Notificação por E-mail ao Comprador na Autorização da Diretoria
+- **Data:** 17/12/2026
+- **Módulo:** `.PURCHASING` (Compras) / `.CONFIG` (Notificações)
+- **Título:** Disparo Automático de E-mail ao Comprador Quando Pedido For Autorizado pela Diretoria
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada na v5.0.121 durante a adaptação do módulo Compras para operação autônoma (`Solicitar -> Aprovar -> Comprar`).
+- **Descrição Técnica:**
+  - Ao executar `handleApproveDirector(req, true)` em `PurchasingPanel.jsx` (mudando o status do pedido para `Aguardando Cotação`), disparar notificação por e-mail via `emailService.ts` / `purchasingQuotes` (respeitando a configuração de notificações em `.CONFIG`) informando código `#SOL`, setor, solicitante, prioridade e resumo dos itens liberados para aquisição.
+- **Benefício Operacional:** Elimina a necessidade do comprador ficar verificando manualmente a esteira para descobrir quando a diretoria liberou um pedido para compra, reduzindo o tempo entre aprovação e aquisição.
+- **Arquivos Envolvidos:** `src/components/PurchasingPanel.jsx`, `src/services/firebase/emailService.ts`, `src/services/firebase/systemService.js`.
+- **Complexidade:** Baixa.
+
+---
+
+### [SM-045] Confirmação de Recebimento pelo Solicitante (Entrega sem Estoque)
+- **Data:** 17/12/2026
+- **Módulo:** `.PURCHASING` (Compras)
+- **Título:** Etapa Opcional de Confirmação de Entrega / Recebimento Físico pelo Solicitante no Modo Autônomo
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada na v5.0.121 após finalizar o fluxo do comprador mantendo Compras desconectado do Estoque da Farmácia (`purchasingStockConnected = false`).
+- **Descrição Técnica:**
+  - Permitir que, após o comprador registrar a compra (`Finalizado` ou novo sub-status `Comprado / Em Entrega`), o solicitante ou recepção confirme o recebimento físico do pedido direto na linha ou em `PurchaseDetailsModal.jsx` (com data, responsável pelo recebimento e observação de conferência), sem depender de movimentações de entrada no Estoque.
+- **Benefício Operacional:** Garante rastreabilidade ponta a ponta até a entrega efetiva no setor demandante e dá visibilidade ao comprador e ao solicitante sobre o que já chegou na clínica mesmo sem controle de almoxarifado ativo.
+- **Arquivos Envolvidos:** `src/components/PurchasingPanel.jsx`, `src/components/purchasing/PurchaseDetailsModal.jsx`.
+- **Complexidade:** Baixa.
+
+
 
