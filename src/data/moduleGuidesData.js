@@ -282,8 +282,8 @@ export const MODULE_GUIDES = {
         desc: 'Monitoramento em tempo real com contagem regressiva e alertas no painel de controle para exames vencidos, em até 7 dias (crítico), 14 dias (atenção) e 30 dias (alerta).'
       },
       {
-        title: 'Cargos e Setores Padronizados (1 Palavra A-Z)',
-        desc: 'Catálogo de cargos e 25 setores hospitalares padronizados estritamente com termo único, primeira letra maiúscula e ordenação alfabética (A-Z), com normalização automática de cadastros legados.'
+        title: 'Cargos e Setores Padronizados (Unificados A-Z)',
+        desc: 'Catálogo mestre unificado cobrindo todos os perfis de usuários, departamentos e áreas operacionais da clínica (Administração, Comissões, CCIH, Engenharia, Multiprofissional, Financeiro, Faturamento, RH, SESMT, Compras, Fisioterapia, Psicologia, Social, Reuso, Osmose, CME, Salões, etc.) sincronizado em Compras, RH, TI, Manutenção e Treinamentos.'
       },
       {
         title: 'Múltiplas Visualizações de Funcionários',

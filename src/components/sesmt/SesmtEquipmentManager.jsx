@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { dbService } from '../../firebase';
+import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
 import { 
   Shield, 
   Flame, 
@@ -30,7 +31,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 
-const SECTORS_LIST = [
+const SECTORS_LIST = Array.from(new Set([
   'Bloco Cirúrgico',
   'Salão-1',
   'Salão-2',
@@ -51,8 +52,9 @@ const SECTORS_LIST = [
   'Sala de Máquinas',
   'DML',
   'Copa',
-  'Acesso Externo'
-];
+  'Acesso Externo',
+  ...CLINIC_SECTOR_NAMES
+]));
 
 export const EXTINGUISHER_TYPES = [
   'ABC',

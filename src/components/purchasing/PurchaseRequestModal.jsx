@@ -3,6 +3,7 @@ import {
   ShoppingBag, Plus, Trash2, X, AlertCircle, Package, Sparkles, Check, 
   Layers, Search, ChevronDown, CheckCircle2
 } from 'lucide-react';
+import { CLINIC_ALL_SECTORS } from '../../data/hrConstants';
 
 const normalizeText = (str) => {
   return (str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -302,16 +303,16 @@ export default function PurchaseRequestModal({
                   style={styles.modalInput}
                   required
                 >
-                  <option value="geral">Geral</option>
-                  <option value="enfermagem">Enfermagem</option>
-                  <option value="administrativo">Administrativo</option>
-                  <option value="manutencao">Manutenção</option>
-                  <option value="recepcao">Recepção</option>
-                  <option value="ti">TI</option>
-                  <option value="laboratorio">Laboratório</option>
-                  <option value="nutricao">Nutrição</option>
-                  <option value="limpeza">Higienização</option>
-                  <option value="farmacia">Farmácia</option>
+                  {CLINIC_ALL_SECTORS.map(sec => (
+                    <option key={sec.id} value={sec.id}>
+                      {sec.name}
+                    </option>
+                  ))}
+                  {sector && !CLINIC_ALL_SECTORS.some(sec => sec.id === sector || sec.name.toLowerCase() === sector.toLowerCase()) && (
+                    <option value={sector}>
+                      {sector === 'administrativo' ? 'Administrativo' : sector === 'limpeza' ? 'Higienização' : sector}
+                    </option>
+                  )}
                 </select>
               </div>
 

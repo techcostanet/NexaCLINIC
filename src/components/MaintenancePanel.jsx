@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import QRCode from 'qrcode';
 import { dbService } from '../firebase';
 import { useUnit } from '../contexts/UnitContext';
+import { CLINIC_SECTOR_NAMES } from '../data/hrConstants';
 import ModuleHeader from './common/ModuleHeader';
 import ITServiceOrdersTab from './maintenance/ITServiceOrdersTab';
 import MaintenanceReportsModal from './maintenance/MaintenanceReportsModal';
@@ -73,7 +74,8 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
       "Farmácia Clínica",
       "Área Técnica",
       "Administrativo",
-      "Copa"
+      "Copa",
+      ...CLINIC_SECTOR_NAMES
     ];
     const existingSectors = currentEquipments.map(e => e.sector).filter(Boolean);
     return Array.from(new Set([...defaultSectors, ...existingSectors]));

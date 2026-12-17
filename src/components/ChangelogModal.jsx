@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.122',
+      date: '17/12/2026',
+      title: 'Nex-Ai CLINIC (Sistema Global) — Unificação & Expansão Completa de Setores (Perfis + Operacional)',
+      description: 'Expandido o catálogo mestre STANDARD_SECTORS (43 setores oficiais de RH/BI/Firestore) e criada a lista unificada CLINIC_ALL_SECTORS / CLINIC_SECTOR_NAMES (57 áreas e setores), atualizando Compras, Manutenção, Chamados TI, Ativos, Equipamentos SESMT e Treinamentos.',
+      changes: [
+        { type: 'Catálogo Mestre (hrConstants)', text: 'Incluídos Multiprofissional, Engenharia, CCIH, CME, CTA, DML, Laboratório, Cirúrgico, Lavatório, Osmose, Reuso, Ouvidoria, Portaria e Subestação em STANDARD_SECTORS + áreas operacionais (Salão 1/2/3, Sala Amarela, Bloco Cirúrgico, Posto de Enfermagem, etc.) em CLINIC_ALL_SECTORS.' },
+        { type: 'Compras, TI & Manutenção', text: 'Substituídas todas as listas parciais e fixas (PurchaseRequestModal, MaintenancePanel, ITServiceOrdersTab, ITAssetsModal, ITNewTaskModal, ITEditModal, MachineTicketPortal) pela base única unificada.' },
+        { type: 'SESMT & Treinamentos', text: 'Atualizados filtros e cadastros de SesmtEquipmentManager, TrainingsTab, TrainingDossierModal e EmployeeTrainingPortal para exibir todos os setores da instituição.' }
+      ]
+    },
+    {
       version: 'v5.0.121',
       date: '17/12/2026',
       title: 'Nex-Ai CLINIC (.PURCHASING) — Compras Desconectado do Estoque & Fluxo Completo Solicitar → Aprovar → Comprar',

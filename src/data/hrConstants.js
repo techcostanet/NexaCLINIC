@@ -37,35 +37,75 @@ export const STANDARD_ROLES = [
 ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
 export const STANDARD_SECTORS = [
-  { id: 'administracao', name: 'Administração', description: 'Diretoria e Gestão' },
-  { id: 'almoxarifado', name: 'Almoxarifado', description: 'Almoxarifado' },
+  { id: 'administracao', name: 'Administração', description: 'Diretoria e Gestão Administrativa' },
+  { id: 'almoxarifado', name: 'Almoxarifado', description: 'Almoxarifado Central' },
   { id: 'ambulatorio', name: 'Ambulatório', description: 'Ambulatório e Consultórios' },
   { id: 'atendimento', name: 'Atendimento', description: 'Atendimento ao Paciente' },
+  { id: 'ccih', name: 'CCIH', description: 'Controle de Infecção Hospitalar' },
+  { id: 'cirurgico', name: 'Cirúrgico', description: 'Bloco Cirúrgico e Acessos' },
   { id: 'clinica', name: 'Clínica', description: 'Área Clínica Geral' },
-  { id: 'commissions', name: 'Comissões', description: 'Indicadores de Comissões e CCIH' },
+  { id: 'cme', name: 'CME', description: 'Central de Material e Esterilização' },
+  { id: 'commissions', name: 'Comissões', description: 'Comissões Clínicas e CCIH' },
   { id: 'compras', name: 'Compras', description: 'Compras e Suprimentos' },
+  { id: 'consultorios', name: 'Consultórios', description: 'Consultórios Clínicos e Médicos' },
   { id: 'copa', name: 'Copa', description: 'Copa e Serviços de Alimentação' },
+  { id: 'cta', name: 'CTA', description: 'Central de Terapia e Apoio' },
   { id: 'diretoria', name: 'Diretoria', description: 'Diretoria Geral' },
-  { id: 'enfermagem', name: 'Enfermagem', description: 'Equipe de Enfermagem' },
-  { id: 'estoque', name: 'Estoque', description: 'Controle de Estoque' },
-  { id: 'farmacia', name: 'Farmácia', description: 'Farmácia Hospitalar' },
+  { id: 'dml', name: 'DML', description: 'Depósito de Material de Limpeza' },
+  { id: 'enfermagem', name: 'Enfermagem', description: 'Equipe e Coordenação de Enfermagem' },
+  { id: 'engenharia', name: 'Engenharia', description: 'Engenharia Clínica' },
+  { id: 'estoque', name: 'Estoque', description: 'Controle de Estoque e Logística' },
+  { id: 'farmacia', name: 'Farmácia', description: 'Farmácia Clínica e Hospitalar' },
   { id: 'faturamento', name: 'Faturamento', description: 'Faturamento e APACs' },
   { id: 'financeiro', name: 'Financeiro', description: 'Financeiro e Controladoria' },
   { id: 'fisioterapia', name: 'Fisioterapia', description: 'Fisioterapia e Reabilitação' },
   { id: 'hemodialise', name: 'Hemodiálise', description: 'Salões de Hemodiálise' },
   { id: 'higienizacao', name: 'Higienização', description: 'Higienização e Limpeza' },
-  { id: 'manutencao', name: 'Manutenção', description: 'Manutenção e Engenharia Clínica' },
-  { id: 'medica', name: 'Médico', description: 'Corpo Clínico' },
+  { id: 'laboratorio', name: 'Laboratório', description: 'Laboratório Clínico e Análises' },
+  { id: 'lavatorio', name: 'Lavatório', description: 'Lavatórios e Assepsia' },
+  { id: 'manutencao', name: 'Manutenção', description: 'Manutenção Predial e Equipamentos' },
+  { id: 'medica', name: 'Médico', description: 'Corpo Clínico e Nefrologia' },
+  { id: 'multiprofissional', name: 'Multiprofissional', description: 'Equipe Multiprofissional Integrada' },
   { id: 'nutricao', name: 'Nutrição', description: 'Nutrição Clínica' },
-  { id: 'peritoneal', name: 'Peritoneal', description: 'Diálise Peritoneal' },
+  { id: 'osmose', name: 'Osmose', description: 'Tratamento de Água (ETA / Osmose)' },
+  { id: 'ouvidoria', name: 'Ouvidoria', description: 'Ouvidoria e Experiência do Paciente' },
+  { id: 'peritoneal', name: 'Peritoneal', description: 'Diálise Peritoneal (DP)' },
+  { id: 'portaria', name: 'Portaria', description: 'Portaria e Controle de Acesso' },
   { id: 'psicologia', name: 'Psicologia', description: 'Psicologia Clínica' },
   { id: 'qualidade', name: 'Qualidade', description: 'Qualidade e Auditoria' },
-  { id: 'recepcao', name: 'Recepção', description: 'Recepção e Portaria' },
-  { id: 'rh', name: 'RH', description: 'Recursos Humanos' },
-  { id: 'sesmt', name: 'SESMT', description: 'Segurança do Trabalho' },
+  { id: 'recepcao', name: 'Recepção', description: 'Recepção e Cadastro' },
+  { id: 'reuso', name: 'Reuso', description: 'Reúso de Dialisadores' },
+  { id: 'rh', name: 'RH', description: 'Recursos Humanos e DP' },
+  { id: 'sesmt', name: 'SESMT', description: 'Segurança e Medicina do Trabalho' },
   { id: 'social', name: 'Social', description: 'Serviço Social' },
-  { id: 'ti', name: 'TI', description: 'Tecnologia da Informação' }
+  { id: 'subestacao', name: 'Subestação', description: 'Subestação e Geradores' },
+  { id: 'ti', name: 'TI', description: 'Tecnologia da Informação e CPD' }
 ].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+// Espaços físicos e áreas operacionais extras usados em Compras, TI, Manutenção e Chamados
+const EXTRA_CLINIC_OPERATIONAL_AREAS = [
+  { id: 'acesso_externo', name: 'Acesso Externo' },
+  { id: 'area_tecnica', name: 'Área Técnica' },
+  { id: 'bloco_cirurgico', name: 'Bloco Cirúrgico' },
+  { id: 'corredor_central', name: 'Corredor Central' },
+  { id: 'hemodialise_externa', name: 'Hemodiálise Externa' },
+  { id: 'posto_enfermagem', name: 'Posto de Enfermagem' },
+  { id: 'recepcao_2', name: 'Recepção 2' },
+  { id: 'sala_amarela', name: 'Sala Amarela' },
+  { id: 'sala_maquinas', name: 'Sala de Máquinas' },
+  { id: 'sala_servidores', name: 'Sala de Servidores' },
+  { id: 'salao_1', name: 'Salão 1' },
+  { id: 'salao_2', name: 'Salão 2' },
+  { id: 'salao_3', name: 'Salão 3' }
+];
+
+export const CLINIC_ALL_SECTORS = [
+  { id: 'geral', name: 'Geral', description: 'Uso Geral da Clínica' },
+  ...([...STANDARD_SECTORS, ...EXTRA_CLINIC_OPERATIONAL_AREAS]
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')))
+];
+
+export const CLINIC_SECTOR_NAMES = CLINIC_ALL_SECTORS.map(s => s.name);
 
 export const normalizeSingleWord = (val) => {
   if (!val) return '';
@@ -107,7 +147,7 @@ export const normalizeSectorName = (val) => {
   if (!val) return '';
   const trimmed = String(val).trim();
   const upper = trimmed.toUpperCase();
-  if (upper === 'RH' || upper === 'SESMT' || upper === 'TI' || upper === 'DP') {
+  if (upper === 'RH' || upper === 'SESMT' || upper === 'TI' || upper === 'DP' || upper === 'CME' || upper === 'CTA' || upper === 'CCIH' || upper === 'DML') {
     return upper;
   }
   const lower = trimmed.toLowerCase();
@@ -117,18 +157,31 @@ export const normalizeSectorName = (val) => {
   if (lower.includes('médic') || lower.includes('medic') || lower.includes('corpo')) return 'Médico';
   if (lower.includes('enferm')) return 'Enfermagem';
   if (lower.includes('farmac') || lower.includes('almox')) return 'Farmácia';
+  if (lower.includes('estoq')) return 'Estoque';
   if (lower.includes('recep') || lower.includes('atend')) return 'Recepção';
   if (lower.includes('fatur') || lower.includes('apac')) return 'Faturamento';
-  if (lower.includes('manut') || lower.includes('engenharia')) return 'Manutenção';
+  if (lower.includes('engenh')) return 'Engenharia';
+  if (lower.includes('manut')) return 'Manutenção';
   if (lower.includes('qualid') || lower.includes('bi')) return 'Qualidade';
+  if (lower.includes('comiss') || lower.includes('ccih')) return 'Comissões';
+  if (lower.includes('multi')) return 'Multiprofissional';
   if (lower.includes('psico')) return 'Psicologia';
   if (lower.includes('nutri')) return 'Nutrição';
+  if (lower.includes('fisio')) return 'Fisioterapia';
   if (lower.includes('social')) return 'Social';
+  if (lower.includes('laborat')) return 'Laboratório';
+  if (lower.includes('reus') || lower.includes('reús')) return 'Reuso';
+  if (lower.includes('osmos') || lower.includes('eta')) return 'Osmose';
+  if (lower.includes('cirurg') || lower.includes('cirúrg')) return 'Cirúrgico';
+  if (lower.includes('lavat')) return 'Lavatório';
+  if (lower.includes('subest') || lower.includes('gerador')) return 'Subestação';
+  if (lower.includes('portar')) return 'Portaria';
+  if (lower.includes('ouvid')) return 'Ouvidoria';
   if (lower.includes('rh') || lower.includes('humano')) return 'RH';
   if (lower.includes('financ') || lower.includes('control')) return 'Financeiro';
   if (lower.includes('compr') || lower.includes('suprim')) return 'Compras';
   if (lower.includes('sesmt') || lower.includes('seguran')) return 'SESMT';
-  if (lower.includes('ti') || lower.includes('informát')) return 'TI';
+  if (lower.includes('ti') || lower.includes('informát') || lower.includes('cpd')) return 'TI';
   if (lower.includes('higien') || lower.includes('limpez')) return 'Higienização';
   if (lower.includes('diret') || lower.includes('admin')) return 'Administração';
 

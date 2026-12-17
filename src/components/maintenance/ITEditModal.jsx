@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Edit, X, Save, AlertTriangle, Layers, Tag, User, MapPin } from 'lucide-react';
+import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
 
 const CATEGORIES = [
   { id: 'Hardware', name: 'Hardware', subcategories: ['Desktop', 'Notebook', 'Monitor', 'Nobreak', 'Periféricos', 'Cabos', 'Outro'] },
@@ -13,7 +14,7 @@ const CATEGORIES = [
   { id: 'Outros', name: 'Outros', subcategories: ['Dúvida Operacional', 'Treinamento', 'Melhoria', 'Geral'] }
 ];
 
-const SECTORS = [
+const SECTORS = Array.from(new Set([
   "Recepção",
   "Salão A de Hemodiálise",
   "Salão B de Hemodiálise",
@@ -34,8 +35,9 @@ const SECTORS = [
   "Diretoria",
   "Sala de Servidores",
   "Copa",
-  "Geral"
-];
+  "Geral",
+  ...CLINIC_SECTOR_NAMES
+])).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
 const TASK_TYPES = ['Preventiva', 'Corretiva', 'Infraestrutura', 'Segurança', 'Melhoria', 'Servidor', 'Backup', 'Rede', 'Antivírus', 'Outro'];
 

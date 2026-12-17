@@ -18,6 +18,7 @@ import TrainingModal from './TrainingModal';
 import TrainingQrModal from './TrainingQrModal';
 import TrainingDossierModal from './TrainingDossierModal';
 import CertificateView from '../training/CertificateView';
+import { STANDARD_SECTORS } from '../../data/hrConstants';
 
 export default function TrainingsTab({ currentUser }) {
   const [trainings, setTrainings] = useState([]);
@@ -507,7 +508,10 @@ export default function TrainingsTab({ currentUser }) {
                 style={styles.filterSelect}
               >
                 <option value="Todos">Setor: Todos</option>
-                {Array.from(new Set(submissions.map(s => s.sector).filter(Boolean))).map(s => (
+                {Array.from(new Set([
+                  ...STANDARD_SECTORS.map(s => s.name),
+                  ...submissions.map(s => s.sector).filter(Boolean)
+                ])).sort((a, b) => a.localeCompare(b, 'pt-BR')).map(s => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>

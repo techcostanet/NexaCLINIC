@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import CertificateView from './CertificateView';
 import VisualSlideDeck from './VisualSlideDeck';
+import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
 
 export default function EmployeeTrainingPortal({
   trainingId,
@@ -435,11 +436,17 @@ export default function EmployeeTrainingPortal({
                       <label style={styles.label}>Setor</label>
                       <input 
                         type="text" 
+                        list="portal-training-sectors"
                         value={manualSector} 
                         onChange={(e) => setManualSector(e.target.value)}
-                        placeholder="Ex: Enfermagem, Recepção, Limpeza"
+                        placeholder="Ex: Enfermagem, Recepção, Higienização"
                         style={styles.input}
                       />
+                      <datalist id="portal-training-sectors">
+                        {CLINIC_SECTOR_NAMES.map(sec => (
+                          <option key={sec} value={sec} />
+                        ))}
+                      </datalist>
                     </div>
                   </div>
                 </div>

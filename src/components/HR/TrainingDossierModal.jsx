@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { X, FileText, Download, ShieldCheck, Filter, Calendar, Award } from 'lucide-react';
+import { STANDARD_SECTORS } from '../../data/hrConstants';
 
 export default function TrainingDossierModal({ 
   trainings = [], 
@@ -242,7 +243,10 @@ export default function TrainingDossierModal({
                 style={styles.select}
               >
                 <option value="all">Todos</option>
-                {Array.from(new Set(submissions.map(s => s.sector).filter(Boolean))).map(sec => (
+                {Array.from(new Set([
+                  ...STANDARD_SECTORS.map(s => s.name),
+                  ...submissions.map(s => s.sector).filter(Boolean)
+                ])).sort((a, b) => a.localeCompare(b, 'pt-BR')).map(sec => (
                   <option key={sec} value={sec}>{sec}</option>
                 ))}
               </select>

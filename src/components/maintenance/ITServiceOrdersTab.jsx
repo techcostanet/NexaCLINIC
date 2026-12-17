@@ -16,6 +16,7 @@ import ITAssetsModal from './ITAssetsModal';
 import ITWikiModal from './ITWikiModal';
 import ITEditModal from './ITEditModal';
 import ITUrgencyModal from './ITUrgencyModal';
+import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
 
 const IT_CATEGORIES = [
   { id: 'Hardware', name: 'Hardware', subcategories: ['Desktop', 'Notebook', 'Monitor', 'Nobreak', 'Periféricos', 'Cabos', 'Outro'] },
@@ -29,7 +30,7 @@ const IT_CATEGORIES = [
   { id: 'Outros', name: 'Outros', subcategories: ['Dúvida Operacional', 'Treinamento', 'Melhoria', 'Geral'] }
 ];
 
-const CLINIC_SECTORS = [
+const CLINIC_SECTORS = Array.from(new Set([
   "Recepção",
   "Salão A de Hemodiálise",
   "Salão B de Hemodiálise",
@@ -50,8 +51,9 @@ const CLINIC_SECTORS = [
   "Diretoria",
   "Sala de Servidores",
   "Copa",
-  "Geral"
-];
+  "Geral",
+  ...CLINIC_SECTOR_NAMES
+])).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
 const SLA_HOURS = {
   'Crítico': 2,

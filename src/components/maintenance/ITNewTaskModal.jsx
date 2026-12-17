@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Check, Wrench, Calendar, Tag, User, MapPin, AlertTriangle } from 'lucide-react';
+import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
 
 const TASK_TYPES = [
   'Preventiva',
@@ -9,7 +10,7 @@ const TASK_TYPES = [
   'Correção'
 ];
 
-const CLINIC_SECTORS = [
+const CLINIC_SECTORS = Array.from(new Set([
   "Recepção",
   "Salão A de Hemodiálise",
   "Salão B de Hemodiálise",
@@ -30,8 +31,9 @@ const CLINIC_SECTORS = [
   "Diretoria",
   "Sala de Servidores",
   "Copa",
-  "Geral"
-];
+  "Geral",
+  ...CLINIC_SECTOR_NAMES
+])).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
 export default function ITNewTaskModal({ isOpen, onClose, onSave, currentUser }) {
   const [title, setTitle] = useState('');

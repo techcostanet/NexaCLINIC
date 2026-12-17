@@ -1,3 +1,14 @@
+## [v5.0.122] - 17 de Dezembro, 2026
+### Nex-Ai CLINIC (Global) — Catálogo Mestre Unificado & Expansão de Setores em Todo o Sistema
+- **Base Mestre Unificada (`src/data/hrConstants.js`):**
+  - Expandido **`STANDARD_SECTORS`** (de 28 para **43 setores**, sincronizados automaticamente com a coleção `sectors` do Firestore via `systemService.getSectors()`), incorporando setores alinhados aos perfis de usuários e áreas da clínica: **`CCIH`**, **`Cirúrgico`**, **`CME`**, **`Consultórios`**, **`CTA`**, **`DML`**, **`Engenharia`**, **`Laboratório`**, **`Lavatório`**, **`Multiprofissional`**, **`Osmose`**, **`Ouvidoria`**, **`Portaria`**, **`Reuso`** e **`Subestação`**.
+  - Criados **`CLINIC_ALL_SECTORS`** e **`CLINIC_SECTOR_NAMES`** (57 opções reunindo `Geral`, todos os setores de `STANDARD_SECTORS` e áreas físicas como `Salão 1/2/3`, `Sala Amarela`, `Bloco Cirúrgico`, `Posto de Enfermagem`, `Sala de Máquinas`, `Sala de Servidores`, `Recepção Principal`, `Recepção 2`, `Corredor Central`, `Área Técnica`, `Hemodiálise Externa` e `Acesso Externo`).
+  - Atualizada a função `normalizeSectorName` com reconhecimento automático dos novos setores.
+- **Atualização Global nos Módulos:**
+  - **Compras (`.PURCHASING`):** `PurchaseRequestModal.jsx` passou a listar todos os **57 setores/áreas** em `CLINIC_ALL_SECTORS` (preservando compatibilidade com chaves legadas).
+  - **Manutenção & TI (`.MAINTENANCE`):** `MaintenancePanel.jsx`, `ITServiceOrdersTab.jsx`, `ITAssetsModal.jsx`, `ITNewTaskModal.jsx`, `ITEditModal.jsx` e `MachineTicketPortal.jsx` unificados com `CLINIC_SECTOR_NAMES`.
+  - **SESMT & Treinamentos (`.SESMT` / `.HR`):** Atualizados `SesmtEquipmentManager.jsx`, `TrainingsTab.jsx`, `TrainingDossierModal.jsx` e `EmployeeTrainingPortal.jsx`.
+
 ## [v5.0.121] - 17 de Dezembro, 2026
 ### Nex-Ai CLINIC (.PURCHASING) — Operação Autônoma (Desconectada do Estoque) & Fluxo Completo para o Comprador
 - **Desconexão Segura com Chave de Retorno Futuro (`ConfigPanel.jsx`, `PurchasingPanel.jsx`, `PurchaseRequestModal.jsx`):**

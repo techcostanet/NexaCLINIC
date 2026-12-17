@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { dbService, authService } from '../../firebase';
+import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
 import { 
   Wrench, CheckCircle2, AlertTriangle, Clock, Send, 
   HardDrive, ChevronLeft, ShieldCheck, Activity, AlertCircle, RefreshCw
@@ -322,11 +323,17 @@ export default function MachineTicketPortal({ equipmentId, onExitPortal }) {
                   <label style={styles.label}>Setor</label>
                   <input 
                     type="text"
+                    list="machine-ticket-sectors"
                     placeholder="Localização da máquina"
                     value={sector}
                     onChange={(e) => setSector(e.target.value)}
                     style={styles.input}
                   />
+                  <datalist id="machine-ticket-sectors">
+                    {CLINIC_SECTOR_NAMES.map(s => (
+                      <option key={s} value={s} />
+                    ))}
+                  </datalist>
                 </div>
 
                 <div style={styles.inputGroup}>

@@ -4,6 +4,7 @@ import {
   Trash2, Edit, Check, Laptop, Wifi, Server, Cpu, ShieldCheck
 } from 'lucide-react';
 import { dbService } from '../../firebase';
+import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
 
 const ASSET_TYPES = [
   'Todos',
@@ -18,27 +19,30 @@ const ASSET_TYPES = [
 
 const CLINIC_SECTORS = [
   "Todos",
-  "Recepção",
-  "Salão A de Hemodiálise",
-  "Salão B de Hemodiálise",
-  "Salão C de Hemodiálise",
-  "Enfermagem",
-  "Posto de Enfermagem",
-  "Consultório Médico",
-  "Farmácia Clínica",
-  "Laboratório",
-  "CTA",
-  "Reúso de Dialisadores",
-  "CME",
-  "Faturamento",
-  "Financeiro",
-  "RH",
-  "Compras",
-  "SESMT",
-  "Diretoria",
-  "Sala de Servidores",
-  "Copa",
-  "Geral"
+  ...Array.from(new Set([
+    "Recepção",
+    "Salão A de Hemodiálise",
+    "Salão B de Hemodiálise",
+    "Salão C de Hemodiálise",
+    "Enfermagem",
+    "Posto de Enfermagem",
+    "Consultório Médico",
+    "Farmácia Clínica",
+    "Laboratório",
+    "CTA",
+    "Reúso de Dialisadores",
+    "CME",
+    "Faturamento",
+    "Financeiro",
+    "RH",
+    "Compras",
+    "SESMT",
+    "Diretoria",
+    "Sala de Servidores",
+    "Copa",
+    "Geral",
+    ...CLINIC_SECTOR_NAMES
+  ])).sort((a, b) => a.localeCompare(b, 'pt-BR'))
 ];
 
 export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
