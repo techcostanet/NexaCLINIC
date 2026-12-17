@@ -149,6 +149,15 @@ export const deleteStockTransfer = async (id) => {
 // Serviço Universal de E-mail do Sistema (NexaCONFIG - Módulo de T.I.)
 // =========================================================================
 
+export const DEFAULT_PURCHASING_DEADLINE_ALERTS = {
+  enabled: true,
+  firstNoticeDay: 16,
+  lastNoticeDay: 18,
+  sendHour: 8,
+  recipientUserIds: [],
+  extraEmails: ''
+};
+
 export const DEFAULT_EMAIL_SETTINGS = {
   enabled: true,
   senderName: 'Nex-Ai CLINIC — Notificações Automáticas',
@@ -545,6 +554,40 @@ export const testMuralEmailForwarding = async (targetEmail, currentSettings) => 
   };
 
   return await forwardMuralPostByEmail(samplePost, target);
+};
+
+/**
+ * Aciona na Cloud Function o envio de lembretes de prazo de pedido de compra (dia 16 / dia 18)
+ * utilizando o canal de e-mail integração configurado no sistema.
+ */
+export const triggerPurchasingDeadlineAlerts = async ({
+  noticeType = 'first',
+  testRecipientEmail = '',
+  isTest = false,
+  configOverride = null
+} = {}) => {
+  const payload = {
+    noticeType: noticeType === 'last' ? 'last' : 'first',
+    testRecipientEmail: (testRecipientEmail || '').trim(),
+    isTest: Boolean(isTest || testRecipientEmail),
+    ...(configOverride ? { configOverride } : {})
+  };
+
+  try {
+    const res = await fetch('https://us-central1-nexa-index.cloudfunctions.net/sendPurchasingDeadlineAlertsNow', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: payload })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json?.error) {
+      throw new Error(json?.error?.message || `HTTP ${res.status}`);
+    }
+    return json?.result || { success: true };
+  } catch (err) {
+    console.error('Erro ao acionar sendPurchasingDeadlineAlertsNow:', err);
+    throw err;
+  }
 };
 
 

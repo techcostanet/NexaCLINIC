@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.126',
+      date: '17/12/2026',
+      title: 'Nex-Ai CLINIC (.CONFIG / .PURCHASING / Nuvem) — Campo E-mail em Usuários, Aba Compras em Config & Alertas Dia 16 e Dia 18',
+      description: 'Adicionado campo de e-mail para recebimento de alertas em cada usuário, criada a aba Compras em .CONFIG e ativado o agendamento automático via e-mail integracao@dialize.com.br.',
+      changes: [
+        { type: 'E-mail de Alertas em Usuários', text: 'Novo campo E-mail (notificationEmail) separado do Login no modal e na listagem de .CONFIG > Usuários, permitindo informar o endereço real de recebimento mesmo para contas com login @nexa.com.' },
+        { type: 'Nova Aba .CONFIG > Compras', text: 'Criada aba exclusiva para configurar operação (Autônomo/Estoque) e alertas mensais de prazo (1º aviso dia 16 e último aviso dia 18), seleção de destinatários, teste imediato e histórico.' },
+        { type: 'Disparo Agendado (Integração)', text: 'Cloud Functions scheduledPurchasingDeadlineAlerts e sendPurchasingDeadlineAlertsNow enviando e-mails automáticos pelo remetente integracao@dialize.com.br configurado em settings/email.' }
+      ]
+    },
+    {
       version: 'v5.0.125',
       date: '17/12/2026',
       title: 'Nex-Ai CLINIC (.PURCHASING) — Aba Pedidos Estritamente Pessoal (Inclusive Admin/Gestores) & Numeração Única Transacional',

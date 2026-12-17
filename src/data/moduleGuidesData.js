@@ -3035,8 +3035,12 @@ export const MODULE_GUIDES = {
         desc: 'Matriz granular de permissões por perfil (Leitura, Escrita ou Sem Acesso) para todos os módulos do ecossistema Nex-Ai CLINIC.'
       },
       {
-        title: 'Gestão de Usuários & Senhas Provisórias',
-        desc: 'Criação e manutenção de contas de colaboradores com geração de senhas temporárias seguras e bloqueio instantâneo.'
+        title: 'Gestão de Usuários, E-mail de Alertas & Senhas Provisórias',
+        desc: 'Criação e manutenção de contas separando o Login de acesso do campo E-mail (utilizado para entrega real de avisos e notificações do sistema), com geração de senhas temporárias seguras e bloqueio instantâneo.'
+      },
+      {
+        title: 'Aba Compras — Operação & Alertas de Prazo (Dia 16 e Dia 18)',
+        desc: 'Nova aba dedicada em .CONFIG para alternar a operação de Compras (Autônomo vs Estoque) e programar alertas automáticos mensais por e-mail (1º aviso no dia 16 e último aviso no dia 18) para os usuários selecionados, disparados via e-mail de integração (integracao@dialize.com.br).'
       },
       {
         title: 'Servidor de E-mails SMTP & Logs de Disparo',
@@ -3120,6 +3124,16 @@ export const MODULE_GUIDES = {
           'Na aba "Procedimentos", utilize a barra de busca por nome/código ou clique nos botões de filtro rápido ("Cirurgias", "Médico", "Prontuário", "APAC").',
           'Localize o procedimento desejado e clique no botão "Editar".',
           'Ajuste o valor monetário ou alterne os módulos autorizados e clique em "Salvar". Os novos valores sincronizam automaticamente com os honorários médicos.'
+        ]
+      },
+      {
+        title: 'Como Configurar Alertas de Prazo de Pedidos de Compra (Dia 16 e Dia 18)',
+        steps: [
+          'Primeiro garanta que os usuários tenham um endereço válido preenchido no campo "E-mail" dentro de Nex-Ai.CONFIG > Usuários.',
+          'Acesse Nex-Ai.CONFIG e clique na aba "Compras".',
+          'Mantenha o status "Ativo" e confira os dias configurados: Primeiro (padrão Dia 16), Último (padrão Dia 18) e Horário de Brasília.',
+          'Na lista de Destinatários, marque os usuários que devem receber os lembretes (ou clique em "Cadastrar" caso algum ainda esteja sem e-mail) e adicione e-mails extras se necessário.',
+          'Clique em "Salvar" para gravar na nuvem. O sistema enviará automaticamente pelo e-mail integracao@dialize.com.br nos dias 16 e 18, e você pode validar antes pelos botões "Testar 1º" ou "Testar Último".'
         ]
       }
     ],

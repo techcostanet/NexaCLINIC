@@ -12,7 +12,7 @@ const db = admin.firestore();
  * Obtém transportador Nodemailer com base nas configurações em settings/email
  * Possui fallback corporativo padrão (Titan Email) para resiliência máxima.
  */
-async function getTransporter() {
+async function getTransporter(senderNameOverride = null) {
   let s = {};
   try {
     const settingsSnap = await db.doc('settings/email').get();
@@ -46,7 +46,7 @@ async function getTransporter() {
       smtpUser,
       smtpPassword,
       senderEmail: s.senderEmail || smtpUser,
-      senderName: s.senderName || 'Nex-Ai CLINIC — SESMT'
+      senderName: senderNameOverride || s.senderName || 'Nex-Ai CLINIC — SESMT'
     }
   };
 }
@@ -409,3 +409,298 @@ exports.sesmtVideo = functions
       return res.status(500).json({ error: 'Erro interno ao carregar vídeo.' });
     }
   });
+
+function resolveUserNotificationEmail(u) {
+  if (!u) return '';
+  const notif = String(u.notificationEmail || '').trim().toLowerCase();
+  if (notif && notif.includes('@')) return notif;
+  const loginEmail = String(u.email || '').trim().toLowerCase();
+  if (loginEmail && loginEmail.includes('@') && !loginEmail.endsWith('@nexa.com')) {
+    return loginEmail;
+  }
+  return '';
+}
+
+async function resolvePurchasingAlertRecipients(alertCfg = {}) {
+  const recipientUserIds = Array.isArray(alertCfg.recipientUserIds) ? alertCfg.recipientUserIds : [];
+  const recipientMap = new Map();
+
+  if (recipientUserIds.length > 0) {
+    const usersSnap = await db.collection('users').get();
+    const idSet = new Set(recipientUserIds.map(String));
+    usersSnap.docs.forEach(docSnap => {
+      const u = docSnap.data() || {};
+      const docId = docSnap.id;
+      const uid = u.uid || docId;
+      if (!idSet.has(docId) && !idSet.has(uid)) return;
+      if (u.status === 'inactive') return;
+      const email = resolveUserNotificationEmail(u);
+      if (email && !recipientMap.has(email)) {
+        recipientMap.set(email, { email, name: u.name || 'Colaborador', uid });
+      }
+    });
+  }
+
+  const rawExtras = String(alertCfg.extraEmails || '')
+    .split(/[,;\n]+/)
+    .map(e => e.trim().toLowerCase())
+    .filter(e => e && e.includes('@'));
+
+  rawExtras.forEach(email => {
+    if (!recipientMap.has(email)) {
+      recipientMap.set(email, { email, name: 'Destinatário', uid: '' });
+    }
+  });
+
+  return Array.from(recipientMap.values());
+}
+
+function buildPurchasingDeadlineEmail({ noticeType, firstDay, lastDay, recipientName, isTest }) {
+  const isLast = noticeType === 'last';
+  const testPrefix = isTest ? '[TESTE] ' : '';
+  const subject = isLast
+    ? `${testPrefix}[Nex-Ai.PROCURE] ÚLTIMO AVISO: Encerramento do Prazo de Pedidos (Dia ${lastDay})`
+    : `${testPrefix}[Nex-Ai.PROCURE] 1º Aviso: Prazo para Pedidos de Compra até Dia ${lastDay}`;
+
+  const greetingName = recipientName && recipientName !== 'Destinatário' ? recipientName : 'Equipe';
+  const badgeText = isLast ? `ÚLTIMO AVISO — DIA ${lastDay}` : `1º AVISO — DIA ${firstDay}`;
+  const headerGradient = isLast
+    ? 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)'
+    : 'linear-gradient(135deg, #0891b2 0%, #0369a1 100%)';
+  const accentColor = isLast ? '#dc2626' : '#0891b2';
+  const headline = isLast
+    ? `Hoje (dia ${lastDay}) é o último dia para enviar seus pedidos de compra.`
+    : `A janela mensal de pedidos de compra está aberta (1º aviso — dia ${firstDay}).`;
+  const detailParagraph = isLast
+    ? `Este é o último lembrete automático antes do encerramento do prazo mensal no dia ${lastDay}. Caso ainda não tenha registrado sua contagem e enviado seu pedido, acesse o sistema hoje mesmo.`
+    : `Lembre-se de realizar a contagem física do estoque na aba Contagem antes de registrar seu Pedido de Compra. O prazo final encerra no dia ${lastDay}.`;
+
+  const textBody = `${headline}
+
+Olá, ${greetingName}!
+
+${detailParagraph}
+
+Cronograma mensal configurado:
+- 1º Aviso: dia ${firstDay} de cada mês
+- Último Aviso: dia ${lastDay} de cada mês
+
+Acesse o Nex-Ai CLINIC > Compras & Cotações (.PROCURE):
+1. Entre na aba "Contagem" e registre a conferência física dos insumos;
+2. Gere o Pedido diretamente pela contagem ou pela aba "Pedidos" clicando em "+ Novo Pedido".
+
+E-mail enviado automaticamente pelo canal de integração do Nex-Ai CLINIC.`;
+
+  const htmlBody = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 14px; background-color: #ffffff; color: #1e293b;">
+      <div style="background: ${headerGradient}; padding: 20px 24px; border-radius: 10px; color: #ffffff;">
+        <div style="font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9;">
+          ${isTest ? 'SIMULAÇÃO / TESTE • ' : ''}${badgeText}
+        </div>
+        <h2 style="margin: 6px 0 0 0; font-size: 1.25rem; font-weight: 800;">
+          Prazo de Pedidos de Compra — Nex-Ai.PROCURE
+        </h2>
+      </div>
+
+      <div style="padding: 20px 0;">
+        <p style="margin: 0 0 12px 0; font-size: 0.96rem;">Olá, <strong>${greetingName}</strong>,</p>
+        <p style="margin: 0 0 14px 0; font-size: 0.96rem; font-weight: 700; color: ${accentColor};">
+          ${headline}
+        </p>
+        <p style="margin: 0 0 18px 0; font-size: 0.9rem; line-height: 1.55; color: #475569;">
+          ${detailParagraph}
+        </p>
+
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid ${accentColor}; border-radius: 8px; padding: 14px 16px; margin-bottom: 18px;">
+          <div style="font-size: 0.78rem; font-weight: 800; color: #334155; text-transform: uppercase; margin-bottom: 8px;">
+            Passo a passo recomendado
+          </div>
+          <ol style="margin: 0; padding-left: 18px; font-size: 0.86rem; color: #334155; line-height: 1.6;">
+            <li>Acesse o módulo <strong>Compras &amp; Cotações</strong> no sistema;</li>
+            <li>Na aba <strong>Contagem</strong>, confira o saldo físico encontrado antes de pedir;</li>
+            <li>Clique em <strong>Salvar e Gerar Pedido</strong> ou use <strong>+ Novo Pedido</strong> na aba Pedidos.</li>
+          </ol>
+        </div>
+
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.84rem; background: #f1f5f9; border-radius: 8px;">
+          <tr>
+            <td style="padding: 10px 14px; color: #475569;"><strong>1º Aviso:</strong> Dia ${firstDay}</td>
+            <td style="padding: 10px 14px; color: #475569; text-align: right;"><strong>Último Aviso:</strong> Dia ${lastDay}</td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="padding-top: 14px; border-top: 1px solid #f1f5f9; font-size: 0.74rem; color: #94a3b8; text-align: center; line-height: 1.5;">
+        Nex-Ai CLINIC &bull; Compras &amp; Suprimentos<br />
+        Disparo automático configurado em Nex-Ai.CONFIG &gt; Compras.
+      </div>
+    </div>
+  `;
+
+  return { subject, textBody, htmlBody };
+}
+
+async function dispatchPurchasingDeadlineAlerts({ noticeType = 'first', testRecipientEmail = '', isTest = false, configOverride = null } = {}) {
+  const tenantSnap = await db.doc('tenant_settings/main').get();
+  const tenantData = tenantSnap.exists ? (tenantSnap.data() || {}) : {};
+  const alertCfg = configOverride || tenantData.purchasingDeadlineAlerts || {};
+
+  const firstDay = Number(alertCfg.firstNoticeDay) || 16;
+  const lastDay = Number(alertCfg.lastNoticeDay) || 18;
+
+  const recipients = testRecipientEmail
+    ? [{ email: String(testRecipientEmail).trim().toLowerCase(), name: 'Teste', uid: '' }]
+    : await resolvePurchasingAlertRecipients(alertCfg);
+
+  if (recipients.length === 0) {
+    return { sentCount: 0, recipients: [], skippedReason: 'no_recipients' };
+  }
+
+  const { transporter, settings } = await getTransporter('Nex-Ai CLINIC — Compras');
+  const senderAddress = settings.senderEmail || settings.smtpUser || 'integracao@dialize.com.br';
+  const senderName = 'Nex-Ai CLINIC — Compras';
+
+  const results = [];
+  for (const recipient of recipients) {
+    const { subject, textBody, htmlBody } = buildPurchasingDeadlineEmail({
+      noticeType,
+      firstDay,
+      lastDay,
+      recipientName: recipient.name,
+      isTest
+    });
+
+    try {
+      const info = await transporter.sendMail({
+        from: `"${senderName}" <${senderAddress}>`,
+        to: recipient.email,
+        replyTo: settings.replyToEmail || senderAddress,
+        subject,
+        text: textBody,
+        html: htmlBody
+      });
+
+      await db.collection('email_logs').add({
+        to: recipient.email,
+        subject,
+        moduleSource: 'Compras (.PURCHASING)',
+        sentAt: new Date().toISOString(),
+        status: isTest ? 'Teste Enviado' : 'Enviado',
+        preview: noticeType === 'last' ? `Último aviso dia ${lastDay}` : `1º aviso dia ${firstDay}`
+      });
+
+      results.push({ email: recipient.email, ok: true, messageId: info.messageId });
+    } catch (sendErr) {
+      console.error(`[PurchasingAlerts] Falha ao enviar para ${recipient.email}:`, sendErr);
+      await db.collection('email_logs').add({
+        to: recipient.email,
+        subject,
+        moduleSource: 'Compras (.PURCHASING)',
+        sentAt: new Date().toISOString(),
+        status: `Erro: ${sendErr.message}`,
+        preview: noticeType === 'last' ? `Último aviso dia ${lastDay}` : `1º aviso dia ${firstDay}`
+      }).catch(() => {});
+
+      results.push({ email: recipient.email, ok: false, error: sendErr.message });
+    }
+  }
+
+  return {
+    sentCount: results.filter(r => r.ok).length,
+    failedCount: results.filter(r => !r.ok).length,
+    senderEmail: senderAddress,
+    noticeType,
+    firstDay,
+    lastDay,
+    results
+  };
+}
+
+/**
+ * Agendador horário em Brasília (America/Sao_Paulo) para alertas automáticos de prazo de compra
+ * Verifica se hoje é o dia do 1º Aviso (padrão dia 16) ou Último Aviso (padrão dia 18) e envia uma única vez no dia.
+ */
+exports.scheduledPurchasingDeadlineAlerts = functions.pubsub
+  .schedule('0 * * * *')
+  .timeZone('America/Sao_Paulo')
+  .onRun(async () => {
+    try {
+      const partsFormatter = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        hour12: false
+      });
+      const parts = Object.fromEntries(partsFormatter.formatToParts(new Date()).map(p => [p.type, p.value]));
+      const year = parts.year;
+      const month = parts.month;
+      const dayStr = parts.day;
+      const currentDay = parseInt(dayStr, 10);
+      const currentHour = parseInt(parts.hour, 10) % 24;
+
+      const tenantSnap = await db.doc('tenant_settings/main').get();
+      const tenantData = tenantSnap.exists ? (tenantSnap.data() || {}) : {};
+      const cfg = tenantData.purchasingDeadlineAlerts;
+      if (!cfg || cfg.enabled === false) {
+        return null;
+      }
+
+      const firstDay = Number(cfg.firstNoticeDay) || 16;
+      const lastDay = Number(cfg.lastNoticeDay) || 18;
+      const sendHour = cfg.sendHour !== undefined ? Number(cfg.sendHour) : 8;
+
+      let noticeType = null;
+      if (currentDay === firstDay) noticeType = 'first';
+      else if (currentDay === lastDay) noticeType = 'last';
+
+      if (!noticeType || currentHour < sendHour) {
+        return null;
+      }
+
+      const runKey = `${year}-${month}-${dayStr}-${noticeType}`;
+      const runRef = db.collection('purchasing_alert_runs').doc(runKey);
+      const runSnap = await runRef.get();
+      if (runSnap.exists) {
+        return null;
+      }
+
+      const summary = await dispatchPurchasingDeadlineAlerts({ noticeType, isTest: false });
+      await runRef.set({
+        runKey,
+        noticeType,
+        executedAt: new Date().toISOString(),
+        ...summary
+      });
+
+      console.log(`[scheduledPurchasingDeadlineAlerts] Execução ${runKey} concluída:`, summary);
+      return summary;
+    } catch (err) {
+      console.error('[scheduledPurchasingDeadlineAlerts] Erro:', err);
+      return null;
+    }
+  });
+
+/**
+ * Disparo manual/teste dos alertas de prazo de pedidos via canal integracao@dialize.com.br
+ */
+exports.sendPurchasingDeadlineAlertsNow = functions.https.onCall(async (data) => {
+  try {
+    const noticeType = data?.noticeType === 'last' ? 'last' : 'first';
+    const testRecipientEmail = (data?.testRecipientEmail || '').trim();
+    const isTest = Boolean(data?.isTest || testRecipientEmail);
+    const configOverride = data?.configOverride || null;
+
+    const summary = await dispatchPurchasingDeadlineAlerts({
+      noticeType,
+      testRecipientEmail,
+      isTest,
+      configOverride
+    });
+    return { success: true, ...summary };
+  } catch (err) {
+    console.error('[sendPurchasingDeadlineAlertsNow] Erro:', err);
+    throw new functions.https.HttpsError('internal', err.message || 'Erro ao disparar avisos de compra.');
+  }
+});

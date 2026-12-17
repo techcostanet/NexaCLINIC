@@ -1,3 +1,14 @@
+## [v5.0.126] - 17 de Dezembro, 2026
+### Nex-Ai CLINIC (.CONFIG / .PURCHASING / Cloud Functions) — E-mail por Usuário, Aba Compras em Config & Alertas Automáticos (Dia 16 e Dia 18)
+- **Campo de E-mail de Notificações por Usuário (`ConfigPanel.jsx`, `authService.js`):**
+  - Adicionado campo **`E-mail`** (`notificationEmail`) no cadastro e edição de usuários em `.CONFIG > Usuários` (separado do campo **`Login`** utilizado para autenticação com `@nexa.com`) e nova coluna **`E-mail`** na tabela de usuários.
+  - Criado helper `getUserNotificationEmail` que prioriza `notificationEmail` e faz fallback seguro para logins reais (ignorando identificadores sintéticos `@nexa.com`).
+- **Nova Aba `Compras` no Módulo `.CONFIG` (`PurchasingSettingsTab.jsx`, `ConfigPanel.jsx`, `systemService.js`):**
+  - Criada a aba dedicada **`Compras`** no `.CONFIG` centralizando o seletor de operação (`Autônomo` vs `Estoque`) e o painel de **Alertas de Prazo de Pedidos de Compra**.
+  - Permite selecionar exatamente quais usuários receberão os lembretes mensais (com atalho inline **`Cadastrar`** para usuários sem e-mail informado), adicionar e-mails extras, configurar os dias (padrão **1º Aviso: dia 16**, **Último Aviso: dia 18**, **08:00 BRT**), testar os modelos (**`Testar 1º`** / **`Testar Último`**) e acompanhar o **`Histórico`** de envios.
+- **Disparo Automático via E-mail Integração (`functions/index.js`, `firestore.rules`):**
+  - Criada Cloud Function agendada **`scheduledPurchasingDeadlineAlerts`** (executada em `America/Sao_Paulo` via Cloud Scheduler com trava diária de idempotência na coleção `purchasing_alert_runs`) e endpoint **`sendPurchasingDeadlineAlertsNow`** utilizando o canal SMTP **`integracao@dialize.com.br`** já configurado no sistema (`settings/email`).
+
 ## [v5.0.125] - 17 de Dezembro, 2026
 ### Nex-Ai CLINIC (.PURCHASING) — Privacidade Estrita na Aba Pedidos para Todos os Perfis & Numeração Única Transacional
 - **Aba `Pedidos` Exclusiva por Usuário (`PurchasingPanel.jsx`, `WebQuotationsTab.jsx`):**

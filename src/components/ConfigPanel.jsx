@@ -4,9 +4,11 @@ import {
   Settings, Users, Shield, Globe, Database, Key, Check, Plus, X, 
   Trash2, ShieldAlert, ShieldCheck, CheckCircle2, Copy, Download, Upload, Palette,
   ListFilter, Edit, Warehouse, KeyRound, RefreshCw, Clock, Mail, Activity, Calendar, Sparkles,
-  DollarSign, AlertTriangle, AlertCircle, FileText, Sliders
+  DollarSign, AlertTriangle, AlertCircle, FileText, Sliders, ShoppingCart
 } from 'lucide-react';
 import EmailSettingsTab from './config/EmailSettingsTab';
+import PurchasingSettingsTab from './config/PurchasingSettingsTab';
+import { getUserNotificationEmail } from '../services/firebase/authService';
 import ThemeToggle from './common/ThemeToggle';
 import { 
   PASSWORD_DIFFICULTY_LEVELS, 
@@ -96,6 +98,7 @@ export default function ConfigPanel() {
   const [showClearFinanceModal, setShowClearFinanceModal] = useState(false);
   const [clearFinanceConfirmText, setClearFinanceConfirmText] = useState('');
   const [isClearingFinance, setIsClearingFinance] = useState(false);
+  const [testingPurchasingAlert, setTestingPurchasingAlert] = useState(false);
 
   // Esquemas de Dias de Sessão (Módulo T.I Centralizado)
   const [dialysisSchedulesList, setDialysisSchedulesList] = useState([]);
@@ -195,6 +198,7 @@ export default function ConfigPanel() {
   const [userForm, setUserForm] = useState({
     name: '',
     email: '',
+    notificationEmail: '',
     password: '',
     role: 'reception', // profileId
     employeeId: '',
@@ -604,6 +608,7 @@ export default function ConfigPanel() {
     setUserForm({
       name: '',
       email: '',
+      notificationEmail: '',
       password: '',
       role: profiles[0]?.id || 'reception',
       employeeId: employees[0]?.id || '',
@@ -625,6 +630,7 @@ export default function ConfigPanel() {
     setUserForm({
       name: user.name || '',
       email: user.email || '',
+      notificationEmail: user.notificationEmail || '',
       password: '',
       role: matchedRole,
       employeeId: user.employeeId || '',
@@ -678,6 +684,7 @@ export default function ConfigPanel() {
     setActionLoading(true);
     try {
       const cleanEmail = userForm.email.trim().toLowerCase();
+      const cleanNotificationEmail = (userForm.notificationEmail || '').trim().toLowerCase();
       const allowedUnitsToSave = userForm.primaryUnit === 'all' ? ['all', 'betim', 'taguatinga'] : [userForm.primaryUnit || 'betim'];
       if (editingUser) {
         const targetUid = editingUser.id || editingUser.uid;
@@ -691,6 +698,7 @@ export default function ConfigPanel() {
         await dbService.updateUser(targetUid, {
           name: userForm.name.trim(),
           email: cleanEmail,
+          notificationEmail: cleanNotificationEmail,
           role: userForm.role,
           employeeId: userForm.employeeId || '',
           primaryUnit: userForm.primaryUnit || 'betim',
@@ -715,6 +723,7 @@ export default function ConfigPanel() {
           userForm.primaryUnit || 'betim',
           allowedUnitsToSave,
           {
+            notificationEmail: cleanNotificationEmail,
             employeeId: userForm.employeeId || '',
             status: userForm.status || 'active',
             password: tempPass,
@@ -1208,6 +1217,79 @@ export default function ConfigPanel() {
     }
   };
 
+  // ----------------------------------------------------
+  // Compras Configuration (.CONFIG > Compras)
+  // ----------------------------------------------------
+  const handleSavePurchasingStockConnected = async (connectedFlag, label) => {
+    setActionLoading(true);
+    try {
+      const nextPayload = {
+        ...tenantSettings,
+        passwordPolicy: passwordPolicyForm,
+        purchasingStockConnected: connectedFlag
+      };
+      setTenantSettings(nextPayload);
+      await dbService.saveTenantSettings(nextPayload);
+      showAlert(`Compras configurado como "${label}"!`, 'success');
+      logAudit('Integração Compras', `Modo alterado para "${label}".`);
+    } catch {
+      showAlert('Erro ao atualizar integração de Compras.', 'danger');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleSavePurchasingDeadlineAlerts = async (deadlineConfig) => {
+    setActionLoading(true);
+    try {
+      const nextPayload = {
+        ...tenantSettings,
+        passwordPolicy: passwordPolicyForm,
+        purchasingDeadlineAlerts: deadlineConfig
+      };
+      setTenantSettings(nextPayload);
+      await dbService.saveTenantSettings(nextPayload);
+      showAlert('Configurações de alertas de Compras salvas na nuvem!', 'success');
+      logAudit(
+        'Configuração Compras',
+        `Alertas de prazo (${deadlineConfig.enabled ? 'Ativos' : 'Inativos'}): 1º aviso dia ${deadlineConfig.firstNoticeDay}, último dia ${deadlineConfig.lastNoticeDay}, ${deadlineConfig.recipientUserIds?.length || 0} usuário(s).`
+      );
+    } catch (err) {
+      console.error(err);
+      showAlert('Erro ao salvar configurações de Compras.', 'danger');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleTriggerPurchasingAlerts = async ({ noticeType, testRecipientEmail, isTest, configOverride }) => {
+    setTestingPurchasingAlert(true);
+    try {
+      const result = await dbService.triggerPurchasingDeadlineAlerts({
+        noticeType,
+        testRecipientEmail,
+        isTest,
+        configOverride
+      });
+      if (result?.skippedReason === 'no_recipients') {
+        showAlert('Nenhum destinatário com e-mail válido encontrado para envio.', 'warning');
+      } else {
+        const sentCount = result?.sentCount ?? 0;
+        const sender = result?.senderEmail || emailSettings?.senderEmail || 'integracao@dialize.com.br';
+        showAlert(`Disparo concluído via ${sender}: ${sentCount} e-mail(s) enviado(s)!`, 'success');
+        logAudit('Alerta de Compras', `Disparo (${isTest ? 'Teste' : 'Real'} - ${noticeType}) via ${sender}: ${sentCount} enviado(s).`);
+      }
+      if (dbService.getEmailLogs) {
+        const logs = await dbService.getEmailLogs();
+        setEmailLogsList(logs);
+      }
+    } catch (err) {
+      showAlert(`Falha no disparo de aviso de compras: ${err.message || 'Erro desconhecido.'}`, 'danger');
+    } finally {
+      setTestingPurchasingAlert(false);
+    }
+  };
+
   return (
     <div style={styles.container}>
       <div style={styles.cardHeader}>
@@ -1257,6 +1339,9 @@ export default function ConfigPanel() {
         </button>
         <button onClick={() => setActiveTab('sesmt')} style={{ ...styles.tabBtn, ...(activeTab === 'sesmt' ? styles.tabBtnActive : {}) }}>
           <ShieldCheck size={16} /> SESMT
+        </button>
+        <button onClick={() => setActiveTab('purchasing')} style={{ ...styles.tabBtn, ...(activeTab === 'purchasing' ? styles.tabBtnActive : {}) }}>
+          <ShoppingCart size={16} /> Compras
         </button>
       </div>
 
@@ -1657,7 +1742,8 @@ export default function ConfigPanel() {
                   <thead>
                     <tr>
                       <th>Usuário</th>
-                      <th>Email</th>
+                      <th>Login</th>
+                      <th>E-mail</th>
                       <th>Filial</th>
                       <th>Perfil</th>
                       <th>Funcionário</th>
@@ -1672,10 +1758,23 @@ export default function ConfigPanel() {
                       const profile = profiles.find(p => p.id === user.role || p.id === userRoleKey || (user.role === 'hr' && p.id === 'rh'));
                       const uUnit = user.primaryUnit || (user.allowedUnits && user.allowedUnits.includes('taguatinga') && !user.allowedUnits.includes('betim') ? 'taguatinga' : (user.allowedUnits && user.allowedUnits.includes('all') ? 'all' : 'betim'));
 
+                      const resolvedNotifEmail = getUserNotificationEmail(user);
+
                       return (
                         <tr key={user.uid}>
                           <td style={{ fontWeight: '600' }}>{user.name}</td>
-                          <td>{user.email}</td>
+                          <td style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{user.email}</td>
+                          <td>
+                            {resolvedNotifEmail ? (
+                              <span style={{ fontSize: '0.82rem', fontWeight: '600', color: '#047857' }}>
+                                {resolvedNotifEmail}
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: '0.76rem', color: '#b45309' }}>
+                                Não informado
+                              </span>
+                            )}
+                          </td>
                           <td>
                             <span style={{ 
                               padding: '0.2rem 0.5rem', 
@@ -3334,6 +3433,24 @@ export default function ConfigPanel() {
               </div>
             </div>
           )}
+          {/* TAB: Compras (Integração + Alertas de Prazo) */}
+          {activeTab === 'purchasing' && (
+            <PurchasingSettingsTab
+              tenantSettings={tenantSettings}
+              setTenantSettings={setTenantSettings}
+              usersList={usersList}
+              profiles={profiles}
+              emailSettings={emailSettings}
+              emailLogs={emailLogsList}
+              actionLoading={actionLoading}
+              testingAlert={testingPurchasingAlert}
+              themeColor={tenantSettings.themeColor || '#0891b2'}
+              onSaveStockConnected={handleSavePurchasingStockConnected}
+              onSaveDeadlineAlerts={handleSavePurchasingDeadlineAlerts}
+              onTriggerAlert={handleTriggerPurchasingAlerts}
+              onQuickEditUser={handleOpenUserEdit}
+            />
+          )}
         </>
       )}
 
@@ -3381,8 +3498,16 @@ export default function ConfigPanel() {
               </div>
               
               <div className="form-group" style={{ marginBottom: '0.75rem' }}>
-                <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>Email de Login *</label>
-                <input type="email" className="form-control" required placeholder="usuario@clinica.com" value={userForm.email} onChange={e => setUserForm({ ...userForm, email: e.target.value })} style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#ffffff', color: 'var(--text-primary)', fontSize: '0.875rem' }} />
+                <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>Login *</label>
+                <input type="email" className="form-control" required placeholder="usuario@nexa.com" value={userForm.email} onChange={e => setUserForm({ ...userForm, email: e.target.value })} style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#ffffff', color: 'var(--text-primary)', fontSize: '0.875rem' }} />
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '0.75rem' }}>
+                <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>E-mail</label>
+                <input type="email" className="form-control" placeholder="nome@dialize.com.br (recebimento de alertas)" value={userForm.notificationEmail || ''} onChange={e => setUserForm({ ...userForm, notificationEmail: e.target.value })} style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#ffffff', color: 'var(--text-primary)', fontSize: '0.875rem' }} />
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.2rem', display: 'block' }}>
+                  Endereço real usado pelo sistema para enviar avisos, alertas de compras e notificações.
+                </span>
               </div>
               
               <div className="form-group" style={{ marginBottom: '0.75rem' }}>

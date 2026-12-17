@@ -398,6 +398,7 @@ export const createUser = async (email, name, role, allowedSectors = [], primary
       const userPayload = {
         uid,
         email: (email || '').trim().toLowerCase(),
+        notificationEmail: (extraData.notificationEmail || '').trim().toLowerCase(),
         name: name || 'Operador',
         role: role || 'reception',
         allowedSectors: allowedSectors || [],
@@ -438,6 +439,9 @@ export const createUser = async (email, name, role, allowedSectors = [], primary
           const userPayload = {
             uid: targetUid,
             email: cleanEmail,
+            ...(extraData.notificationEmail !== undefined
+              ? { notificationEmail: (extraData.notificationEmail || '').trim().toLowerCase() }
+              : (existingUserDoc?.data()?.notificationEmail ? { notificationEmail: existingUserDoc.data().notificationEmail } : {})),
             name: name || 'Operador',
             role: role || 'reception',
             allowedSectors: allowedSectors || [],
@@ -785,6 +789,17 @@ export const updateUser = async (uid, userData) => {
       updatedAt: new Date().toISOString()
     }, { merge: true });
   };
+
+export const getUserNotificationEmail = (user) => {
+  if (!user) return '';
+  const notif = (user.notificationEmail || '').trim().toLowerCase();
+  if (notif && notif.includes('@')) return notif;
+  const loginEmail = (user.email || '').trim().toLowerCase();
+  if (loginEmail && loginEmail.includes('@') && !loginEmail.endsWith('@nexa.com')) {
+    return loginEmail;
+  }
+  return '';
+};
 
 export const deleteUser = async (uid) => {
     if (USE_MOCK) {
