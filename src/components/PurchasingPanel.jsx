@@ -17,7 +17,8 @@ import PriceHistoryModal from './purchasing/PriceHistoryModal';
 import SectorCountTab from './purchasing/SectorCountTab';
 import {
   getPurchasingAccessLevel,
-  filterScopedPurchasesForUser,
+  isOwnPurchaseRequest,
+  getNextUniquePurchaseCode,
   getPurchaseSectorCounts,
   createPurchaseSectorCount,
   updatePurchaseSectorCount,
@@ -62,10 +63,9 @@ export default function PurchasingPanel({ currentUser }) {
     localStorage.setItem('nexa_purchases_view_mode', mode);
   };
 
-  // Filtros da Esteira de Solicitações
+  // Filtros da Esteira de Pedidos
   const [requestsSearch, setRequestsSearch] = useState('');
   const [requestsStatusFilter, setRequestsStatusFilter] = useState('all');
-  const [myRequestsOnly, setMyRequestsOnly] = useState(false);
 
   // Modais de Solicitação (Multi-Item e Detalhes)
   const [showRequestModal, setShowRequestModal] = useState(false);
@@ -176,13 +176,6 @@ export default function PurchasingPanel({ currentUser }) {
     return [];
   };
 
-  // Helper de Código Amigável (SOL-2026-001)
-  const generatePurchaseCode = (existingList = []) => {
-    const year = new Date().getFullYear();
-    const seq = String((existingList?.length || 0) + 1).padStart(3, '0');
-    return `SOL-${year}-${seq}`;
-  };
-
   // Permissões e Níveis de Acesso no NexaPROCURE (RBAC)
   const { isPurchasingAdmin, isPurchasingApprover, isRequesterOnly } = useMemo(
     () => getPurchasingAccessLevel(user),
@@ -239,20 +232,15 @@ export default function PurchasingPanel({ currentUser }) {
     [currentSectorCounts, user]
   );
 
-  // Isolamento estrito de visibilidade: solicitantes comuns visualizam exclusivamente seus próprios pedidos
-  const scopedPurchases = useMemo(
-    () => filterScopedPurchasesForUser(currentPurchases, user),
+  // Na aba Pedidos, TODO usuário (inclusive Admin/Gestor) visualiza exclusivamente seus próprios pedidos
+  const ownPurchases = useMemo(
+    () => (currentPurchases || []).filter(p => isOwnPurchaseRequest(p, user)),
     [currentPurchases, user]
   );
 
-  // Solicitações Exibidas com Filtros de Busca, Status e Minhas Solicitações
+  // Pedidos Exibidos na aba Pedidos com Filtros de Busca e Status (apenas do próprio usuário)
   const displayedPurchases = useMemo(() => {
-    let list = scopedPurchases;
-
-    // Filtro opcional Minhas Solicitações para gestores/compradores
-    if (!isRequesterOnly && myRequestsOnly && user) {
-      list = filterScopedPurchasesForUser(list, { ...user, role: 'requester_filter_override', isAdmin: false, email: user.email, jobTitle: '' });
-    }
+    let list = [...ownPurchases];
 
     // Filtro de Status
     if (requestsStatusFilter !== 'all') {
@@ -279,7 +267,7 @@ export default function PurchasingPanel({ currentUser }) {
 
     // Ordenar pelas mais recentes
     return list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-  }, [scopedPurchases, isRequesterOnly, myRequestsOnly, user, requestsStatusFilter, requestsSearch]);
+  }, [ownPurchases, requestsStatusFilter, requestsSearch]);
 
   // Itens com Cálculo dos 4 Saldos (Físico, Reservado, Disponível, Trânsito) + Curva ABC
   const enrichedInventoryItems = useMemo(() => {
@@ -666,7 +654,7 @@ export default function PurchasingPanel({ currentUser }) {
         };
       });
 
-      const newCode = generatePurchaseCode(purchases);
+      const newCode = await getNextUniquePurchaseCode(purchases);
       const totalQty = batchItems.reduce((acc, it) => acc + it.quantity, 0);
 
       const newRequest = {
@@ -746,7 +734,7 @@ export default function PurchasingPanel({ currentUser }) {
         showAlert(`Pedido #${editingRequest.code || ''} atualizado com sucesso!`, 'success');
       } else {
         // Modo Criação
-        const newCode = generatePurchaseCode(purchases);
+        const newCode = await getNextUniquePurchaseCode(purchases);
         const newPurchase = {
           code: newCode,
           type: stockConnected ? (items.some(i => i.type === 'Novo') ? 'Misto' : 'Reposição') : 'Pedido',
@@ -1164,7 +1152,7 @@ export default function PurchasingPanel({ currentUser }) {
         >
           <ClipboardList size={16} color={activeTab === 'requests' ? '#0891b2' : 'currentColor'} />
           <span>Pedidos</span>
-          <span style={styles.badgeNeutral}>{scopedPurchases.length}</span>
+          <span style={styles.badgeNeutral}>{ownPurchases.length}</span>
         </button>
 
         <button 
@@ -1538,45 +1526,18 @@ export default function PurchasingPanel({ currentUser }) {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-                  {/* Solicitantes comuns enxergam apenas seus próprios pedidos (sem troca para outros setores/usuários) */}
-                  {isRequesterOnly ? (
-                    <span style={{
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      padding: '0.35rem 0.75rem',
-                      borderRadius: '999px',
-                      backgroundColor: '#f0f9ff',
-                      color: '#0369a1',
-                      border: '1px solid #bae6fd'
-                    }}>
-                      Meus Pedidos ({scopedPurchases.length})
-                    </span>
-                  ) : (
-                    <div style={styles.segmentedToggle}>
-                      <button
-                        onClick={() => setMyRequestsOnly(false)}
-                        style={{
-                          ...styles.segmentedBtn,
-                          backgroundColor: !myRequestsOnly ? '#0891b2' : 'transparent',
-                          color: !myRequestsOnly ? '#fff' : 'var(--text-secondary)',
-                          fontWeight: !myRequestsOnly ? '700' : '500'
-                        }}
-                      >
-                        Todos
-                      </button>
-                      <button
-                        onClick={() => setMyRequestsOnly(true)}
-                        style={{
-                          ...styles.segmentedBtn,
-                          backgroundColor: myRequestsOnly ? '#0891b2' : 'transparent',
-                          color: myRequestsOnly ? '#fff' : 'var(--text-secondary)',
-                          fontWeight: myRequestsOnly ? '700' : '500'
-                        }}
-                      >
-                        Minhas
-                      </button>
-                    </div>
-                  )}
+                  {/* Aba Pedidos exibe sempre exclusivamente os pedidos do próprio usuário logado */}
+                  <span style={{
+                    fontSize: '0.75rem',
+                    fontWeight: '700',
+                    padding: '0.35rem 0.75rem',
+                    borderRadius: '999px',
+                    backgroundColor: '#f0f9ff',
+                    color: '#0369a1',
+                    border: '1px solid #bae6fd'
+                  }}>
+                    Meus Pedidos ({ownPurchases.length})
+                  </span>
 
                   {/* Seletor de Modos de Visualização (Compacta, Normal, Estendida) */}
                   <div style={styles.viewModeToggle}>
@@ -1622,43 +1583,6 @@ export default function PurchasingPanel({ currentUser }) {
                   </div>
                 </div>
               </div>
-
-              {/* Alerta Rápido para Comprador: Pedidos Aprovados Prontos para Compra */}
-              {isPurchasingAdmin && pendingQuotesCount > 0 && (
-                <div style={{
-                  marginBottom: '0.85rem',
-                  padding: '0.75rem 1rem',
-                  borderRadius: '10px',
-                  backgroundColor: '#ecfdf5',
-                  border: '1px solid #a7f3d0',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '0.6rem'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#065f46', fontSize: '0.84rem', fontWeight: 700 }}>
-                    <ShoppingBag size={17} color="#059669" />
-                    <span>{pendingQuotesCount} pedido(s) aprovado(s) aguardando execução do comprador</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setRequestsStatusFilter(requestsStatusFilter === 'Aguardando Cotação' ? 'all' : 'Aguardando Cotação')}
-                    style={{
-                      padding: '0.35rem 0.8rem',
-                      borderRadius: '8px',
-                      border: '1px solid #059669',
-                      backgroundColor: requestsStatusFilter === 'Aguardando Cotação' ? '#059669' : '#ffffff',
-                      color: requestsStatusFilter === 'Aguardando Cotação' ? '#ffffff' : '#047857',
-                      fontSize: '0.76rem',
-                      fontWeight: 700,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {requestsStatusFilter === 'Aguardando Cotação' ? 'Mostrar Todos' : 'Ver Liberados'}
-                  </button>
-                </div>
-              )}
 
               {/* Barra de Busca e Filtros Rápidos */}
               <div style={styles.filterBar}>
@@ -2245,6 +2169,8 @@ export default function PurchasingPanel({ currentUser }) {
               approvedRequests={currentPurchases.filter(p => p.status === 'Aguardando Cotação')}
               initialDraftRequest={draftQuotationRequest}
               onClearInitialDraft={() => setDraftQuotationRequest(null)}
+              onDirectBuyRequest={handleOpenBuyModal}
+              onViewRequestDetails={handleOpenDetails}
               onPurchasesUpdated={() => fetchData(false)}
               onUpdateStock={() => fetchData(false)}
             />

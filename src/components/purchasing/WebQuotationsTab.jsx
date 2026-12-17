@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Plus, Search, Building2, Clock, Copy, Send, Check, Eye, Trash2, Award, 
   FileText, Package, Filter, X, Share2, ChevronDown, CheckSquare,
-  Square, Sparkles, TrendingDown, BarChart3, Edit2
+  Square, Sparkles, TrendingDown, BarChart3, Edit2, ShoppingBag
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import { generateQuoteToken, generateQuotationCode, generatePurchaseOrderCode } from '../../services/firebase/purchasingService';
@@ -23,6 +23,8 @@ export default function WebQuotationsTab({
   approvedRequests = [],
   initialDraftRequest = null,
   onClearInitialDraft = null,
+  onDirectBuyRequest = null,
+  onViewRequestDetails = null,
   onPurchasesUpdated = null,
   onUpdateStock
 }) {
@@ -1130,30 +1132,95 @@ export default function WebQuotationsTab({
               Clique em um pedido abaixo para abrir uma cotação com os itens já preenchidos:
             </span>
           </div>
-          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-            {approvedRequests.slice(0, 6).map(req => (
-              <button
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {approvedRequests.map(req => (
+              <div
                 key={req.id}
-                type="button"
-                onClick={() => openQuotationFromRequest(req)}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '0.35rem',
-                  padding: '0.4rem 0.75rem',
+                  gap: '0.4rem',
+                  padding: '0.35rem 0.6rem',
                   borderRadius: '8px',
                   border: '1px solid #93c5fd',
-                  backgroundColor: '#ffffff',
-                  color: '#1d4ed8',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  cursor: 'pointer'
+                  backgroundColor: '#ffffff'
                 }}
                 title={`${req.productName} (${req.requesterName})`}
               >
-                <Plus size={13} />
-                <span>Cotar #{req.code || req.id?.substring(0, 6)}</span>
-              </button>
+                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>
+                  #{req.code || req.id?.substring(0, 6)}
+                </span>
+                <span style={{ fontSize: '0.74rem', color: '#475569' }}>
+                  {req.requesterName?.split(' ')[0] || ''} • {req.productName}
+                </span>
+                {onViewRequestDetails && (
+                  <button
+                    type="button"
+                    onClick={() => onViewRequestDetails(req)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                      padding: '0.22rem 0.45rem',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      backgroundColor: '#f8fafc',
+                      color: '#334155',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                    title="Ver detalhes do pedido"
+                  >
+                    <Eye size={12} />
+                    <span>Ver</span>
+                  </button>
+                )}
+                {onDirectBuyRequest && (
+                  <button
+                    type="button"
+                    onClick={() => onDirectBuyRequest(req)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.25rem',
+                      padding: '0.22rem 0.5rem',
+                      borderRadius: '6px',
+                      border: 'none',
+                      backgroundColor: '#059669',
+                      color: '#ffffff',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                    title="Efetuar compra direta deste pedido"
+                  >
+                    <ShoppingBag size={12} />
+                    <span>Comprar</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openQuotationFromRequest(req)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.25rem',
+                    padding: '0.22rem 0.5rem',
+                    borderRadius: '6px',
+                    border: '1px solid #93c5fd',
+                    backgroundColor: '#eff6ff',
+                    color: '#1d4ed8',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                  title="Abrir cotação com os itens deste pedido"
+                >
+                  <Plus size={12} />
+                  <span>Cotar</span>
+                </button>
+              </div>
             ))}
           </div>
         </div>

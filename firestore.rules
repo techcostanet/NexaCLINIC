@@ -90,6 +90,9 @@ service cloud.firestore {
     match /purchases/{purchaseId} {
       allow read, write: if isAuthenticated();
     }
+    match /purchase_counters/{counterId} {
+      allow read, write: if isAuthenticated();
+    }
     match /purchase_sector_counts/{countId} {
       allow read, write: if isAuthenticated();
     }

@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.125',
+      date: '17/12/2026',
+      title: 'Nex-Ai CLINIC (.PURCHASING) — Aba Pedidos Estritamente Pessoal (Inclusive Admin/Gestores) & Numeração Única Transacional',
+      description: 'Restringida a aba Pedidos exclusivamente aos pedidos do próprio usuário logado para qualquer perfil e implementado gerador atômico de números únicos de pedido (#SOL) no Firestore.',
+      changes: [
+        { type: 'Aba Pedidos Pessoal', text: 'Mesmo usuários Administradores e Gestores visualizam apenas seus próprios pedidos e sua própria contagem na aba "Pedidos", sem alternância para "Todos"; ações de compra direta ("Comprar") e cotação para pedidos aprovados de outros usuários ficam centralizadas em "Cotações" e "Aprovações".' },
+        { type: 'Numeração Única (#SOL)', text: 'Criada geração sequencial transacional via coleção purchase_counters + histórico máximo de purchases, evitando duplicidade de código em criação simultânea ou após exclusões, com correção aplicada nos pedidos existentes (#SOL-2026-001 e #SOL-2026-002).' }
+      ]
+    },
+    {
       version: 'v5.0.124',
       date: '17/12/2026',
       title: 'Nex-Ai CLINIC (.STOCK / .PURCHASING) — Contagem de Estoque por Setor, Vínculo no Pedido & Terminologia "Pedido"',

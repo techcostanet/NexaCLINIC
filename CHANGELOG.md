@@ -1,3 +1,12 @@
+## [v5.0.125] - 17 de Dezembro, 2026
+### Nex-Ai CLINIC (.PURCHASING) — Privacidade Estrita na Aba Pedidos para Todos os Perfis & Numeração Única Transacional
+- **Aba `Pedidos` Exclusiva por Usuário (`PurchasingPanel.jsx`, `WebQuotationsTab.jsx`):**
+  - A aba **`Pedidos`** (incluindo o contador numérico no badge da aba) agora exibe **exclusivamente os pedidos criados pelo próprio usuário logado**, inclusive para **Administradores e Gestores** (`isPurchasingAdmin` / `isPurchasingApprover`), removendo o seletor `Todos | Minhas` e qualquer contagem de pedidos de terceiros nesta aba.
+  - Gestores aprovam pedidos de outros setores na aba **`Aprovações`**, e Compradores/Admin visualizam os pedidos aprovados (`Aguardando Cotação`) com os botões **`Ver`**, **`Comprar`** (compra direta) e **`Cotar`** integrados na aba **`Cotações`**.
+- **Numeração Única e Atômica de Pedidos (`purchasingService.ts`, `firestore.rules`, Firestore):**
+  - Implementado `getNextUniquePurchaseCode` com `runTransaction` na coleção **`purchase_counters`** combinada com o maior sequencial da coleção `purchases`, impedindo códigos `#SOL-YYYY-XXX` duplicados mesmo em envios simultâneos ou após exclusões anteriores.
+  - Corrigidos os dois pedidos existentes no Firestore que haviam recebido código duplicado (`PftlTr9P6RiLLLkZ0SwT` de Livia Eduarda Matos Félix ajustado para **`#SOL-2026-001`** e `JnTyzHAhmKDbM6NXpV0Z` de Daniela Aparecida de Souza Samuel mantido como **`#SOL-2026-002`**), com contador `purchases_2026` inicializado em `2`.
+
 ## [v5.0.124] - 17 de Dezembro, 2026
 ### Nex-Ai CLINIC (.STOCK / .PURCHASING) — Contagem de Estoque por Setor, Vínculo no Pedido & Padronização "Pedido"
 - **Setorização Progressiva de Produtos (`.STOCK` & `Contagem`):**

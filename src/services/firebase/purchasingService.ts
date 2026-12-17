@@ -804,3 +804,60 @@ export const uploadSupplierProposalDoc = async (
 
   return uploadFileToStorage(file, path);
 };
+
+export const extractMaxPurchaseSequence = (list: any[] = [], year: number = new Date().getFullYear()): number => {
+  const prefix = `SOL-${year}-`;
+  return (list || []).reduce((max, item) => {
+    const code = String(item?.code || '').trim();
+    if (code.startsWith(prefix)) {
+      const parsed = parseInt(code.slice(prefix.length), 10);
+      if (!Number.isNaN(parsed) && parsed > max) return parsed;
+    }
+    return max;
+  }, 0);
+};
+
+/**
+ * Gera código único monotônico para Pedido de Compra (#SOL-YYYY-XXX),
+ * resistente a exclusões anteriores e envios simultâneos via transação no Firestore.
+ */
+export const getNextUniquePurchaseCode = async (existingList: any[] = []): Promise<string> => {
+  const year = new Date().getFullYear();
+  let maxFromList = extractMaxPurchaseSequence(existingList, year);
+
+  if (USE_MOCK) {
+    try {
+      const localPurchases = JSON.parse(localStorage.getItem('sistema_indicadores_purchases') || '[]');
+      maxFromList = Math.max(maxFromList, extractMaxPurchaseSequence(localPurchases, year));
+      const seqKey = `nexa_purchase_seq_${year}`;
+      const storedSeq = parseInt(localStorage.getItem(seqKey) || '0', 10) || 0;
+      const nextSeq = Math.max(maxFromList, storedSeq) + 1;
+      localStorage.setItem(seqKey, String(nextSeq));
+      return `SOL-${year}-${String(nextSeq).padStart(3, '0')}`;
+    } catch {
+      return `SOL-${year}-${String(maxFromList + 1).padStart(3, '0')}`;
+    }
+  }
+
+  try {
+    const { getFirestore, collection, getDocs, doc, runTransaction } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const snapAll = await getDocs(collection(db, 'purchases'));
+    const allPurchases = snapAll.docs.map(d => d.data());
+    const maxFromDb = Math.max(maxFromList, extractMaxPurchaseSequence(allPurchases, year));
+
+    const counterRef = doc(db, 'purchase_counters', `purchases_${year}`);
+    const allocatedSeq = await runTransaction(db, async (tx) => {
+      const counterSnap = await tx.get(counterRef);
+      const storedSeq = counterSnap.exists() ? (Number(counterSnap.data()?.lastSeq) || 0) : 0;
+      const nextSeq = Math.max(storedSeq, maxFromDb) + 1;
+      tx.set(counterRef, { lastSeq: nextSeq, year, updatedAt: new Date().toISOString() }, { merge: true });
+      return nextSeq;
+    });
+
+    return `SOL-${year}-${String(allocatedSeq).padStart(3, '0')}`;
+  } catch (err) {
+    console.warn('Fallback na geração atômica de código do pedido:', err);
+    return `SOL-${year}-${String(maxFromList + 1).padStart(3, '0')}`;
+  }
+};
