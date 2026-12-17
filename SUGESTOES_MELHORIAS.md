@@ -702,5 +702,95 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `src/components/PurchasingPanel.jsx`, `src/components/purchasing/PurchaseDetailsModal.jsx`.
 - **Complexidade:** Baixa.
 
+---
+
+### [SM-046] Cesta Padrão por Setor (Pedido Recorrente em 1 Clique)
+- **Data:** 17/12/2026
+- **Módulo:** `.PURCHASING` (Compras)
+- **Título:** Modelos Salvos de Cesta Mensal por Setor para Preenchimento Rápido entre Dias 16 e 18
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada na v5.0.126 ao estruturar a rotina mensal de alertas de prazo (dias 16 e 18) integrada à aba `Contagem` e `Pedidos`.
+- **Descrição Técnica:**
+  - Criar coleção `purchase_templates` e botão `Salvar Cesta` dentro de `SectorCountTab.jsx` e `PurchaseRequestModal.jsx`.
+  - Permitir carregar um modelo salvo (ex.: "Cesta Mensal Secretaria" ou "Cesta Limpeza") direto na grade de `Contagem` ou no formulário de `Pedido`, atualizando apenas as quantidades contadas e a pedir no mês corrente.
+- **Benefício Operacional:** Reduz drasticamente o tempo operacional dos responsáveis de setor na janela mensal de compras, evitando retrabalho de buscar ou digitar os mesmos itens todos os meses.
+- **Arquivos Envolvidos:** `src/services/firebase/purchasingService.ts`, `src/components/purchasing/SectorCountTab.jsx`, `src/components/purchasing/PurchaseRequestModal.jsx`, `firestore.rules`.
+- **Complexidade:** Média.
+
+---
+
+### [SM-047] Notificação Automática por E-mail ao Solicitante em Mudanças de Status do Pedido
+- **Data:** 17/12/2026
+- **Módulo:** `.PURCHASING` (Compras) / `.CONFIG` (Notificações)
+- **Título:** Disparo Automático ao Solicitante via `integracao@dialize.com.br` ao Aprovar, Recusar ou Comprar Pedido
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada na v5.0.126 após a criação do campo `E-mail` (`notificationEmail`) por usuário em `.CONFIG > Usuários`.
+- **Descrição Técnica:**
+  - Aproveitar `getUserNotificationEmail` e `sendSystemEmail` (fila `mail` -> `integracao@dialize.com.br`) nas funções `handleApproveManager`, `handleApproveDirector`, `handleConfirmDirectPurchase` e na homologação em `WebQuotationsTab.jsx`.
+  - Enviar resumo HTML automático ao solicitante dono do pedido quando avançar para Diretoria, for Recusado (com motivo) ou tiver a compra finalizada.
+- **Benefício Operacional:** Dá transparência imediata aos colaboradores sobre o andamento dos seus pedidos sem que precisem acessar o portal repetidamente para conferir o status.
+- **Arquivos Envolvidos:** `src/components/PurchasingPanel.jsx`, `src/components/purchasing/WebQuotationsTab.jsx`, `src/services/firebase/authService.js`, `src/services/firebase/systemService.js`.
+- **Complexidade:** Baixa.
+
+---
+
+### [SM-048] Consolidação Automática de Itens entre Múltiplos Pedidos Aprovados
+- **Data:** 17/12/2026
+- **Módulo:** `.PURCHASING` (Compras)
+- **Título:** Agrupamento Multi-Pedido para Cotação Web Unificada pelo Comprador
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada na v5.0.126 ao concentrar os pedidos aprovados de múltiplos setores na aba `Cotações` após o fechamento do prazo mensal (dia 18).
+- **Descrição Técnica:**
+  - Em `WebQuotationsTab.jsx`, adicionar seleção múltipla nos pedidos em status `Aguardando Cotação` e botão `Consolidar Selecionados`.
+  - Mesclar os itens com mesmo `productId` (ou nome normalizado + unidade), somando as quantidades totais e vinculando todos os IDs em `linkedPurchaseIds` para encerramento em lote na homologação.
+- **Benefício Operacional:** Aumenta o poder de negociação por volume junto aos fornecedores e evita abrir diversas cotações separadas para itens idênticos pedidos por setores distintos.
+- **Arquivos Envolvidos:** `src/components/purchasing/WebQuotationsTab.jsx`, `src/services/firebase/purchasingService.ts`.
+- **Complexidade:** Média.
+
+---
+
+### [SM-049] Checklist Estruturado de Conferência no Recebimento (Completo, Parcial, Avaria e NF)
+- **Data:** 17/12/2026
+- **Módulo:** `.PURCHASING` (Compras)
+- **Título:** Conferência Visual de Recebimento de Mercadorias com Status, Divergência e Número da NF
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Evolução direta da `SM-045` proposta na v5.0.126 para fechar o ciclo completo entre compra executada e entrega no setor solicitante.
+- **Descrição Técnica:**
+  - Criar painel de conferência dentro de `PurchaseDetailsModal.jsx` (e filtro de entregas pendentes) com opções: `Completo`, `Parcial` (informando quantidade entregue por item) ou `Avaria`, campo para número da Nota Fiscal e observação de conferência.
+  - Gravar o log de recebimento no histórico do pedido e alertar o comprador caso haja pendência ou avaria registrada.
+- **Benefício Operacional:** Evita pagamento ou encerramento de pedidos entregues pela metade ou com dano físico sem notificação ao setor de compras.
+- **Arquivos Envolvidos:** `src/components/PurchasingPanel.jsx`, `src/components/purchasing/PurchaseDetailsModal.jsx`.
+- **Complexidade:** Média.
+
+---
+
+### [SM-050] Teto Orçamentário Mensal & Painel de Gastos por Setor
+- **Data:** 17/12/2026
+- **Módulo:** `.PURCHASING` (Compras) / `.CONFIG` (Configurações)
+- **Título:** Limite Orçamentário Mensal por Setor e Painel Analítico de Consumo em Compras
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada na v5.0.126 aproveitando a nova aba `.CONFIG > Compras` e a padronização dos 57 setores da clínica (`CLINIC_ALL_SECTORS`).
+- **Descrição Técnica:**
+  - Adicionar tabela de orçamento mensal opcional por setor dentro de `PurchasingSettingsTab.jsx` (salvo em `tenant_settings/main`).
+  - Exibir na esteira de aprovação (`Aprovações`) e em painel resumo no `.PURCHASING` o comparativo entre valor já aprovado/comprado no mês para o setor versus a meta configurada.
+- **Benefício Operacional:** Apoia Gestores e Diretoria na tomada de decisão durante as aprovações mensais, prevenindo estouros de orçamento setorial.
+- **Arquivos Envolvidos:** `src/components/config/PurchasingSettingsTab.jsx`, `src/components/PurchasingPanel.jsx`.
+- **Complexidade:** Alta.
+
+---
+
+### [SM-051] Atribuição em Lote de Setores no Cadastro de Produtos do Estoque
+- **Data:** 17/12/2026
+- **Módulo:** `.STOCK` (Estoque / Farmácia)
+- **Título:** Seleção Múltipla para Vincular `Setor` de Compras a Vários Produtos Simultaneamente
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Sugerida após a v5.0.124 ao adicionar o campo `Setor` (`purchasingSector`) nos produtos para filtragem na aba `Contagem`.
+- **Descrição Técnica:**
+  - Na tabela de catálogo de `StockPanel.jsx`, adicionar checkboxes nas linhas de produto e barra contextual superior com seletor `Setor` (`CLINIC_ALL_SECTORS`) e botão `Aplicar` executando atualização em lote via `updateInventoryItem`.
+- **Benefício Operacional:** Acelera a organização inicial dos produtos existentes sem exigir abertura manual item por item.
+- **Arquivos Envolvidos:** `src/components/StockPanel.jsx`, `src/components/Stock/hooks/useStockLogic.jsx`.
+- **Complexidade:** Baixa.
+
+
 
 
