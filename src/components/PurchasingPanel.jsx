@@ -17,7 +17,7 @@ import PriceHistoryModal from './purchasing/PriceHistoryModal';
 
 export default function PurchasingPanel({ currentUser }) {
   const { activeUnitId, filterByActiveUnit, matchItemUnit } = useUnit();
-  const [activeTab, setActiveTab] = useState('reposition'); // 'reposition' | 'requests' | 'approvals' | 'quotes' | 'suppliers'
+  const [activeTab, setActiveTab] = useState('requests'); // 'reposition' | 'requests' | 'approvals' | 'quotes' | 'suppliers'
   const [purchases, setPurchases] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -61,13 +61,20 @@ export default function PurchasingPanel({ currentUser }) {
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [selectedRequestDetails, setSelectedRequestDetails] = useState(null);
 
-  // Sala de Cotações
-  const [quoteForm, setQuoteForm] = useState({
-    supplierA: { name: '', price: '', deliveryDays: '' },
-    supplierB: { name: '', price: '', deliveryDays: '' },
-    supplierC: { name: '', price: '', deliveryDays: '' }
+  // Modal de Compra Direta (após aprovações) & Cotação Web a partir de solicitação
+  const [buyingRequest, setBuyingRequest] = useState(null);
+  const [draftQuotationRequest, setDraftQuotationRequest] = useState(null);
+  const [buyForm, setBuyForm] = useState({
+    supplierName: '',
+    supplierId: '',
+    totalAmount: '',
+    paymentMethod: 'Boleto',
+    deliveryDays: '3',
+    purchaseOrderNumber: '',
+    notes: ''
   });
-  const [activeQuoteId, setActiveQuoteId] = useState(null);
+
+  const stockConnected = Boolean(tenantSettings?.purchasingStockConnected);
 
   // Fornecedores e Ordenação
   const [supplierSearch, setSupplierSearch] = useState('');
@@ -108,19 +115,21 @@ export default function PurchasingPanel({ currentUser }) {
   const fetchData = async (showSpinner = true) => {
     if (showSpinner) setLoading(true);
     try {
-      const [purList, itemsList, suppList, reqList, settings] = await Promise.all([
+      const settings = dbService.getTenantSettings ? await dbService.getTenantSettings() : {};
+      const isStockEnabled = Boolean(settings?.purchasingStockConnected);
+
+      const [purList, itemsList, suppList, reqList] = await Promise.all([
         dbService.getPurchases ? dbService.getPurchases() : [],
-        dbService.getInventoryItems ? dbService.getInventoryItems() : [],
+        isStockEnabled && dbService.getInventoryItems ? dbService.getInventoryItems() : [],
         dbService.getSuppliers ? dbService.getSuppliers() : [],
-        dbService.getMaterialRequisitions ? dbService.getMaterialRequisitions() : [],
-        dbService.getTenantSettings ? dbService.getTenantSettings() : {}
+        isStockEnabled && dbService.getMaterialRequisitions ? dbService.getMaterialRequisitions() : []
       ]);
 
+      setTenantSettings(settings || {});
       setPurchases(purList || []);
       setInventoryItems(itemsList || []);
       setSuppliers(suppList || []);
       setRequisitions(reqList || []);
-      setTenantSettings(settings || {});
     } catch (err) {
       console.error('Erro ao carregar dados do portal de compras:', err);
       showAlert('Erro ao carregar dados de compras.', 'danger');
@@ -205,14 +214,16 @@ export default function PurchasingPanel({ currentUser }) {
     return canUserEditRequest(req);
   };
 
-  // Redirecionamento automático de aba baseado no perfil
+  // Redirecionamento automático de aba baseado no perfil e modo de conexão com Estoque
   useEffect(() => {
     if (isRequesterOnly && activeTab !== 'requests') {
       setActiveTab('requests');
     } else if (!isPurchasingAdmin && isPurchasingApprover && ['reposition', 'quotes', 'suppliers'].includes(activeTab)) {
       setActiveTab('requests');
+    } else if (!stockConnected && activeTab === 'reposition') {
+      setActiveTab('requests');
     }
-  }, [isRequesterOnly, isPurchasingApprover, isPurchasingAdmin, activeTab]);
+  }, [isRequesterOnly, isPurchasingApprover, isPurchasingAdmin, stockConnected, activeTab]);
 
   // Filtragem de Dados pela Unidade Ativa
   const currentPurchases = useMemo(() => filterByActiveUnit(purchases), [purchases, activeUnitId]);
@@ -629,7 +640,7 @@ export default function PurchasingPanel({ currentUser }) {
         const newCode = generatePurchaseCode(purchases);
         const newPurchase = {
           code: newCode,
-          type: items.some(i => i.type === 'Novo') ? 'Misto' : 'Reposição',
+          type: stockConnected ? (items.some(i => i.type === 'Novo') ? 'Misto' : 'Reposição') : 'Pedido',
           sector: formData.sector,
           priority: formData.priority,
           justification: formData.justification,
@@ -696,12 +707,13 @@ export default function PurchasingPanel({ currentUser }) {
 
   // Aprovação Gestor
   const handleApproveManager = async (req, approve = true) => {
+    const actorName = user?.name || currentUser?.name || 'Gestor';
     const updatedHistory = [
-      ...req.history,
+      ...(req.history || []),
       { 
         status: approve ? 'Aguardando Diretor' : 'Recusado pelo Gestor', 
         date: new Date().toISOString(), 
-        message: approve ? 'Aprovado pelo Gestor de Setor.' : 'Recusado pelo Gestor de Setor.' 
+        message: approve ? `Aprovado pelo Gestor (${actorName}).` : `Recusado pelo Gestor (${actorName}).` 
       }
     ];
 
@@ -710,7 +722,7 @@ export default function PurchasingPanel({ currentUser }) {
         status: approve ? 'Aguardando Diretor' : 'Recusado pelo Gestor',
         history: updatedHistory
       });
-      showAlert(approve ? 'Aprovado! Enviado ao Diretor Clínico.' : 'Solicitação recusada.', 'success');
+      showAlert(approve ? 'Aprovado! Enviado ao Diretor.' : 'Solicitação recusada.', 'success');
       fetchData(false);
     } catch (err) {
       console.error(err);
@@ -720,12 +732,13 @@ export default function PurchasingPanel({ currentUser }) {
 
   // Aprovação Diretor
   const handleApproveDirector = async (req, approve = true) => {
+    const actorName = user?.name || currentUser?.name || 'Diretor';
     const updatedHistory = [
-      ...req.history,
+      ...(req.history || []),
       { 
         status: approve ? 'Aguardando Cotação' : 'Recusado pelo Diretor', 
         date: new Date().toISOString(), 
-        message: approve ? 'Verba autorizada pelo Diretor Clínico.' : 'Recusado pelo Diretor Clínico.' 
+        message: approve ? `Autorizado pela Diretoria (${actorName}). Liberado para compras.` : `Recusado pela Diretoria (${actorName}).` 
       }
     ];
 
@@ -734,7 +747,7 @@ export default function PurchasingPanel({ currentUser }) {
         status: approve ? 'Aguardando Cotação' : 'Recusado pelo Diretor',
         history: updatedHistory
       });
-      showAlert(approve ? 'Verba autorizada! Enviado para cotação.' : 'Compra recusada pela diretoria.', 'success');
+      showAlert(approve ? 'Verba autorizada! Liberado para o comprador.' : 'Compra recusada pela diretoria.', 'success');
       fetchData(false);
     } catch (err) {
       console.error(err);
@@ -742,103 +755,117 @@ export default function PurchasingPanel({ currentUser }) {
     }
   };
 
-  // Cotação Vencedora
-  const calculateQuoteWinner = () => {
-    const { supplierA, supplierB, supplierC } = quoteForm;
-    const validQuotes = [
-      { id: 'A', ...supplierA },
-      { id: 'B', ...supplierB },
-      { id: 'C', ...supplierC }
-    ].filter(q => q.name && q.price && q.deliveryDays);
-
-    if (validQuotes.length === 0) return { bestPrice: null, bestTime: null };
-
-    let bestPrice = validQuotes[0];
-    validQuotes.forEach(q => {
-      if (parseFloat(q.price) < parseFloat(bestPrice.price)) bestPrice = q;
+  // Abrir Modal de Compra Direta para solicitação aprovada
+  const handleOpenBuyModal = (req) => {
+    if (!req) return;
+    setBuyingRequest(req);
+    setBuyForm({
+      supplierName: req.selectedSupplierName || '',
+      supplierId: req.selectedSupplierId || '',
+      totalAmount: req.totalAmount ? String(req.totalAmount) : '',
+      paymentMethod: req.paymentMethod || 'Boleto',
+      deliveryDays: String(req.deliveryDays || 3),
+      purchaseOrderNumber: req.purchaseOrderNumber || '',
+      notes: req.purchaseNotes || ''
     });
-
-    let bestTime = validQuotes[0];
-    validQuotes.forEach(q => {
-      if (parseInt(q.deliveryDays) < parseInt(bestTime.deliveryDays)) bestTime = q;
-    });
-
-    return { bestPrice, bestTime };
   };
 
-  // Finalização da Compra com Automação de Estoque Multi-Item e Financeiro
-  const handleFinalizePurchase = async (req, selectedSupplierId) => {
-    const { supplierA, supplierB, supplierC } = quoteForm;
-    const selectedSupplier = selectedSupplierId === 'A' ? supplierA : selectedSupplierId === 'B' ? supplierB : supplierC;
+  const handleSendToWebQuotation = (req) => {
+    if (!req) return;
+    setBuyingRequest(null);
+    setDraftQuotationRequest(req);
+    setActiveTab('quotes');
+  };
 
-    if (!selectedSupplier || !selectedSupplier.name) {
-      return showAlert('Selecione um orçamento válido.', 'danger');
+  // Finalização da Compra (Autônoma por padrão; entra no Estoque somente se stockConnected === true)
+  const handleConfirmDirectPurchase = async (e) => {
+    e.preventDefault();
+    if (!buyingRequest) return;
+    const suppName = (buyForm.supplierName || '').trim();
+    if (!suppName) {
+      return showAlert('Informe o fornecedor da compra.', 'danger');
     }
 
+    const totalVal = parseFloat(String(buyForm.totalAmount || '0').replace(',', '.')) || 0;
+    const leadDays = parseInt(buyForm.deliveryDays, 10) || 3;
+    const buyerName = user?.name || currentUser?.name || 'Comprador';
+    const nowIso = new Date().toISOString();
+    const payableRefId = totalVal > 0 ? 'PAY-' + Math.random().toString(36).substr(2, 7).toUpperCase() : '';
+
     const updatedHistory = [
-      ...req.history,
-      { 
-        status: 'Finalizado', 
-        date: new Date().toISOString(), 
-        message: `Compra efetuada com ${selectedSupplier.name} por R$ ${parseFloat(selectedSupplier.price).toFixed(2)}.` 
+      ...(buyingRequest.history || []),
+      {
+        status: 'Finalizado',
+        date: nowIso,
+        message: `Compra efetuada com ${suppName}${totalVal > 0 ? ` por R$ ${totalVal.toFixed(2)}` : ''} por ${buyerName}.${buyForm.purchaseOrderNumber ? ` Pedido/OC: ${buyForm.purchaseOrderNumber}.` : ''}`
       }
     ];
 
     setActionLoading(true);
     try {
-      const payableRefId = 'PAY-' + Math.random().toString(36).substr(2, 7).toUpperCase();
-
-      await dbService.updatePurchase(req.id, {
+      await dbService.updatePurchase(buyingRequest.id, {
         status: 'Finalizado',
-        quotes: { supplierA, supplierB, supplierC },
-        selectedSupplier: selectedSupplierId,
+        selectedSupplierId: buyForm.supplierId || '',
+        selectedSupplierName: suppName,
+        totalAmount: totalVal,
+        paymentMethod: buyForm.paymentMethod,
+        deliveryDays: leadDays,
+        purchaseOrderNumber: buyForm.purchaseOrderNumber.trim(),
+        purchaseNotes: buyForm.notes.trim(),
+        purchasedBy: buyerName,
+        purchasedAt: nowIso,
         history: updatedHistory,
-        payableId: payableRefId,
-        paymentStatus: 'Pendente'
+        ...(payableRefId ? { payableId: payableRefId, paymentStatus: 'Pendente' } : {})
       });
 
-      // 1. Entrada Automática no Estoque para cada item do pedido
-      if (dbService.createStockTransaction) {
-        const reqItems = getRequestItems(req);
+      // Entrada automática no Estoque somente quando a integração com Farmácia/Estoque estiver ativa
+      if (stockConnected && dbService.createStockTransaction) {
+        const reqItems = getRequestItems(buyingRequest);
         for (const item of reqItems) {
           await dbService.createStockTransaction({
-            itemId: item.productId || req.productId,
-            itemName: item.productName || req.productName,
+            itemId: item.productId || buyingRequest.productId,
+            itemName: item.productName || buyingRequest.productName,
             quantity: item.quantity,
             type: 'Entrada',
             batch: 'NEXAPROCURE-' + Math.random().toString(36).substr(2, 5).toUpperCase(),
-            expiryDate: new Date(Date.now() + 365*24*60*60*1000).toISOString().substring(0, 10),
-            operator: currentUser?.name || 'Compras',
-            notes: `Entrada automática via NexaPROCURE. Fornecedor: ${selectedSupplier.name}`
+            expiryDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().substring(0, 10),
+            operator: buyerName,
+            notes: `Entrada automática via NexaPROCURE. Fornecedor: ${suppName}`
           });
         }
       }
 
-      // 2. Lançamento Automático no Contas a Pagar
-      if (dbService.saveAccountsPayable) {
+      // Lançamento automático no Contas a Pagar quando houver valor informado
+      if (totalVal > 0 && dbService.saveAccountsPayable) {
         const dueDate = new Date();
-        dueDate.setDate(dueDate.getDate() + 30);
+        dueDate.setDate(dueDate.getDate() + leadDays + 25);
         await dbService.saveAccountsPayable({
           id: payableRefId,
-          unit: 'Betim',
+          unit: buyingRequest.unit || 'Betim',
+          unitId: buyingRequest.unitId || 'betim',
           costCenterId: '1.1',
-          mesCompetencia: new Date().toISOString().substring(0, 7),
-          fornecedor: selectedSupplier.name,
-          descricao: `Compra #${req.code || ''}: ${req.productName}`,
-          categoria: 'Insumos',
-          valorTotal: parseFloat(selectedSupplier.price) * (req.quantity || 1),
+          mesCompetencia: nowIso.substring(0, 7),
+          fornecedor: suppName,
+          descricao: `Compra #${buyingRequest.code || ''}: ${buyingRequest.productName}`,
+          categoria: buyingRequest.sector || 'Compras',
+          valorTotal: totalVal,
           dataVencimento: dueDate.toISOString().substring(0, 10),
-          formaPagamento: 'Boleto',
+          formaPagamento: buyForm.paymentMethod || 'Boleto',
           status: 'Pendente',
           origemModulo: 'NexaPROCURE'
         });
       }
 
-      showAlert(`Compra #${req.code || ''} finalizada! Entrada gerada no Estoque e no Financeiro.`, 'success');
-      setActiveQuoteId(null);
+      showAlert(
+        stockConnected
+          ? `Compra #${buyingRequest.code || ''} finalizada com entrada no Estoque e Financeiro!`
+          : `Compra #${buyingRequest.code || ''} registrada com sucesso!`,
+        'success'
+      );
+      setBuyingRequest(null);
       fetchData(false);
     } catch (err) {
-      console.error(err);
+      console.error('Erro ao registrar compra:', err);
       showAlert('Erro ao finalizar compra.', 'danger');
     } finally {
       setActionLoading(false);
@@ -928,8 +955,6 @@ export default function PurchasingPanel({ currentUser }) {
     }
   };
 
-  const { bestPrice, bestTime } = calculateQuoteWinner();
-
   return (
     <div style={styles.container}>
       {/* Toast Alert */}
@@ -952,15 +977,17 @@ export default function PurchasingPanel({ currentUser }) {
             <h1 style={styles.heroTitle}>NexaPROCURE</h1>
             <p style={styles.heroSubtitle}>
               {isRequesterOnly 
-                ? 'Central de solicitações de insumos e acompanhamento de status em tempo real.'
-                : 'Gestão de compras hospitalares, reposição de estoque crítico, cotações triplas e fornecedores.'}
+                ? 'Central de solicitações de compra e acompanhamento de aprovações em tempo real.'
+                : stockConnected
+                  ? 'Gestão de compras hospitalares, reposição de estoque crítico, cotações web e fornecedores.'
+                  : 'Gestão de pedidos de compra, alçadas de aprovação, cotações e aquisições autônomas.'}
             </p>
           </div>
         </div>
 
         <div style={styles.heroActions}>
           <UnitSelector compact showLabel={false} />
-          {isPurchasingAdmin && activeTab === 'reposition' && criticalItems.length > 0 && (
+          {stockConnected && isPurchasingAdmin && activeTab === 'reposition' && criticalItems.length > 0 && (
             <button 
               onClick={handleBatchRequestAllCritical}
               disabled={actionLoading}
@@ -985,7 +1012,7 @@ export default function PurchasingPanel({ currentUser }) {
       {/* Abas com Controle de Acesso (RBAC) */}
       {!isRequesterOnly && (
         <div style={styles.tabsWrapper}>
-          {isPurchasingAdmin && (
+          {stockConnected && isPurchasingAdmin && (
             <button 
               onClick={() => setActiveTab('reposition')} 
               style={{
@@ -1080,8 +1107,8 @@ export default function PurchasingPanel({ currentUser }) {
         </div>
       ) : (
         <>
-          {/* TAB 1: REPOSIÇÃO CRÍTICA (Estoque Mínimo em Tempo Real & Curva ABC) */}
-          {activeTab === 'reposition' && (
+          {/* TAB 1: REPOSIÇÃO CRÍTICA (Apenas quando Estoque conectado) */}
+          {stockConnected && activeTab === 'reposition' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {/* Cards de Métricas da Reposição Inteligente */}
               <div style={styles.repositionMetricsGrid}>
@@ -1446,6 +1473,43 @@ export default function PurchasingPanel({ currentUser }) {
                 </div>
               </div>
 
+              {/* Alerta Rápido para Comprador: Pedidos Aprovados Prontos para Compra */}
+              {isPurchasingAdmin && pendingQuotesCount > 0 && (
+                <div style={{
+                  marginBottom: '0.85rem',
+                  padding: '0.75rem 1rem',
+                  borderRadius: '10px',
+                  backgroundColor: '#ecfdf5',
+                  border: '1px solid #a7f3d0',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.6rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#065f46', fontSize: '0.84rem', fontWeight: 700 }}>
+                    <ShoppingBag size={17} color="#059669" />
+                    <span>{pendingQuotesCount} pedido(s) aprovado(s) aguardando execução do comprador</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRequestsStatusFilter(requestsStatusFilter === 'Aguardando Cotação' ? 'all' : 'Aguardando Cotação')}
+                    style={{
+                      padding: '0.35rem 0.8rem',
+                      borderRadius: '8px',
+                      border: '1px solid #059669',
+                      backgroundColor: requestsStatusFilter === 'Aguardando Cotação' ? '#059669' : '#ffffff',
+                      color: requestsStatusFilter === 'Aguardando Cotação' ? '#ffffff' : '#047857',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {requestsStatusFilter === 'Aguardando Cotação' ? 'Mostrar Todos' : 'Ver Liberados'}
+                  </button>
+                </div>
+              )}
+
               {/* Barra de Busca e Filtros Rápidos */}
               <div style={styles.filterBar}>
                 <div style={styles.searchBox}>
@@ -1572,6 +1636,29 @@ export default function PurchasingPanel({ currentUser }) {
                                 </td>
                                 <td style={{ ...styles.td, textAlign: 'right' }}>
                                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                                    {isPurchasingAdmin && req.status === 'Aguardando Cotação' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenBuyModal(req)}
+                                        style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '0.25rem',
+                                          padding: '0.25rem 0.55rem',
+                                          borderRadius: '6px',
+                                          border: 'none',
+                                          backgroundColor: '#059669',
+                                          color: '#ffffff',
+                                          fontSize: '0.72rem',
+                                          fontWeight: '700',
+                                          cursor: 'pointer'
+                                        }}
+                                        title="Efetuar compra deste pedido aprovado"
+                                      >
+                                        <ShoppingBag size={12} />
+                                        <span>Comprar</span>
+                                      </button>
+                                    )}
                                     <button 
                                       type="button"
                                       onClick={() => handleOpenDetails(req)} 
@@ -1697,6 +1784,28 @@ export default function PurchasingPanel({ currentUser }) {
                               </button>
 
                               <div style={{ display: 'flex', gap: '0.35rem' }}>
+                                {isPurchasingAdmin && req.status === 'Aguardando Cotação' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenBuyModal(req)}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.25rem',
+                                      padding: '0.3rem 0.65rem',
+                                      borderRadius: '6px',
+                                      border: 'none',
+                                      backgroundColor: '#059669',
+                                      color: '#ffffff',
+                                      fontSize: '0.74rem',
+                                      fontWeight: '700',
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    <ShoppingBag size={12} />
+                                    <span>Comprar</span>
+                                  </button>
+                                )}
                                 {canEdit && (
                                   <button
                                     type="button"
@@ -1757,6 +1866,28 @@ export default function PurchasingPanel({ currentUser }) {
                                 <span style={{ ...styles.statusBadge, backgroundColor: badge.bg, color: badge.text, borderColor: badge.border }}>
                                   {req.status}
                                 </span>
+                                {isPurchasingAdmin && req.status === 'Aguardando Cotação' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenBuyModal(req)}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.25rem',
+                                      padding: '0.35rem 0.7rem',
+                                      borderRadius: '6px',
+                                      border: 'none',
+                                      backgroundColor: '#059669',
+                                      color: '#ffffff',
+                                      fontSize: '0.75rem',
+                                      fontWeight: '700',
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    <ShoppingBag size={13} />
+                                    <span>Comprar</span>
+                                  </button>
+                                )}
                                 {canEdit && (
                                   <button onClick={() => handleOpenEditRequest(req)} style={styles.cardEditBtn} title="Editar">
                                     <Edit size={14} /> <span>Editar</span>
@@ -1855,10 +1986,10 @@ export default function PurchasingPanel({ currentUser }) {
                 🔑 Alçadas de Aprovações Pendentes
               </h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                {purchases.filter(p => p.status === 'Aguardando Gestor' || p.status === 'Aguardando Diretor').length === 0 ? (
+                {currentPurchases.filter(p => p.status === 'Aguardando Gestor' || p.status === 'Aguardando Diretor').length === 0 ? (
                   <p style={styles.noDataText}>Nenhuma aprovação pendente no momento.</p>
                 ) : (
-                  purchases.filter(p => p.status === 'Aguardando Gestor' || p.status === 'Aguardando Diretor').map(req => {
+                  currentPurchases.filter(p => p.status === 'Aguardando Gestor' || p.status === 'Aguardando Diretor').map(req => {
                     const isManagerLevel = req.status === 'Aguardando Gestor';
                     const items = getRequestItems(req);
 
@@ -1941,6 +2072,11 @@ export default function PurchasingPanel({ currentUser }) {
               inventoryItems={currentInventoryItems}
               suppliers={suppliers}
               requisitions={currentRequisitions}
+              stockConnected={stockConnected}
+              approvedRequests={currentPurchases.filter(p => p.status === 'Aguardando Cotação')}
+              initialDraftRequest={draftQuotationRequest}
+              onClearInitialDraft={() => setDraftQuotationRequest(null)}
+              onPurchasesUpdated={() => fetchData(false)}
               onUpdateStock={() => fetchData(false)}
             />
           )}
@@ -2104,6 +2240,7 @@ export default function PurchasingPanel({ currentUser }) {
         onSave={handleSaveRequest}
         editingRequest={editingRequest}
         inventoryItems={currentInventoryItems && currentInventoryItems.length > 0 ? currentInventoryItems : inventoryItems}
+        stockConnected={stockConnected}
         currentUser={user}
         actionLoading={actionLoading}
       />
@@ -2115,10 +2252,188 @@ export default function PurchasingPanel({ currentUser }) {
         request={selectedRequestDetails}
         onEdit={handleOpenEditRequest}
         onDelete={handleDeleteRequest}
+        onBuy={handleOpenBuyModal}
+        isBuyer={isPurchasingAdmin}
         canEdit={canUserEditRequest(selectedRequestDetails)}
         canDelete={canUserDeleteRequest(selectedRequestDetails)}
         getStatusBadgeColor={getStatusBadgeColor}
       />
+
+      {/* MODAL: EFETUAR COMPRA DE SOLICITAÇÃO APROVADA */}
+      {buyingRequest && (
+        <div style={styles.modalOverlay}>
+          <div style={{ ...styles.modalContent, maxWidth: '640px' }}>
+            <div style={styles.modalHeader}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <ShoppingBag size={20} color="#059669" />
+                <div>
+                  <h3 style={styles.modalTitle}>
+                    Efetuar Compra #{buyingRequest.code || buyingRequest.id?.substring(0, 7)}
+                  </h3>
+                  <span style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+                    Solicitante: {buyingRequest.requesterName} • Setor: {buyingRequest.sector || 'Geral'}
+                  </span>
+                </div>
+              </div>
+              <button onClick={() => setBuyingRequest(null)} style={styles.modalCloseBtn}>×</button>
+            </div>
+
+            <form onSubmit={handleConfirmDirectPurchase} style={styles.modalForm}>
+              {/* Resumo dos itens aprovados */}
+              <div style={{ backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.75rem', marginBottom: '0.5rem' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
+                  Itens Aprovados ({getRequestItems(buyingRequest).length})
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                  {getRequestItems(buyingRequest).map((it, idx) => (
+                    <span key={idx} style={styles.compactItemPill}>
+                      <strong>{it.quantity} {it.unit || 'un'}</strong> {it.productName}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {suppliers.length > 0 && (
+                <div style={styles.formGroup}>
+                  <label style={styles.formLabel}>Cadastro (Opcional)</label>
+                  <select
+                    value={buyForm.supplierId}
+                    onChange={(e) => {
+                      const sup = suppliers.find(s => s.id === e.target.value);
+                      setBuyForm(prev => ({
+                        ...prev,
+                        supplierId: e.target.value,
+                        supplierName: sup ? sup.name : prev.supplierName,
+                        deliveryDays: sup?.leadTime ? String(sup.leadTime) : prev.deliveryDays
+                      }));
+                    }}
+                    style={styles.modalInput}
+                  >
+                    <option value="">Selecionar fornecedor cadastrado...</option>
+                    {suppliers.map(s => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div style={styles.formRow}>
+                <div style={{ flex: 2 }}>
+                  <label style={styles.formLabel}>Fornecedor *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Nome do fornecedor..."
+                    value={buyForm.supplierName}
+                    onChange={e => setBuyForm(prev => ({ ...prev, supplierName: e.target.value }))}
+                    style={styles.modalInput}
+                  />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={styles.formLabel}>Valor (R$)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0,00"
+                    value={buyForm.totalAmount}
+                    onChange={e => setBuyForm(prev => ({ ...prev, totalAmount: e.target.value }))}
+                    style={styles.modalInput}
+                  />
+                </div>
+              </div>
+
+              <div style={styles.formRow}>
+                <div style={{ flex: 1 }}>
+                  <label style={styles.formLabel}>Pagamento</label>
+                  <select
+                    value={buyForm.paymentMethod}
+                    onChange={e => setBuyForm(prev => ({ ...prev, paymentMethod: e.target.value }))}
+                    style={styles.modalInput}
+                  >
+                    <option value="Boleto">Boleto</option>
+                    <option value="PIX">PIX</option>
+                    <option value="Cartão">Cartão</option>
+                    <option value="Transferência">Transferência</option>
+                    <option value="Dinheiro">Dinheiro</option>
+                  </select>
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={styles.formLabel}>Prazo (Dias)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={buyForm.deliveryDays}
+                    onChange={e => setBuyForm(prev => ({ ...prev, deliveryDays: e.target.value }))}
+                    style={styles.modalInput}
+                  />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={styles.formLabel}>Pedido</label>
+                  <input
+                    type="text"
+                    placeholder="OC / NF..."
+                    value={buyForm.purchaseOrderNumber}
+                    onChange={e => setBuyForm(prev => ({ ...prev, purchaseOrderNumber: e.target.value }))}
+                    style={styles.modalInput}
+                  />
+                </div>
+              </div>
+
+              <div style={styles.formGroup}>
+                <label style={styles.formLabel}>Observações</label>
+                <textarea
+                  rows={2}
+                  placeholder="Link da compra, número do orçamento ou detalhes da entrega..."
+                  value={buyForm.notes}
+                  onChange={e => setBuyForm(prev => ({ ...prev, notes: e.target.value }))}
+                  style={styles.modalTextarea}
+                />
+              </div>
+
+              <div style={{ ...styles.modalActions, justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => handleSendToWebQuotation(buyingRequest)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    padding: '0.55rem 0.9rem',
+                    borderRadius: '8px',
+                    border: '1px solid #0284c7',
+                    backgroundColor: '#f0f9ff',
+                    color: '#0369a1',
+                    fontSize: '0.82rem',
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <DollarSign size={14} />
+                  <span>Cotar Fornecedores</span>
+                </button>
+
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setBuyingRequest(null)}
+                    style={styles.modalCancelBtn}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={actionLoading}
+                    style={{ ...styles.modalSubmitBtn, backgroundColor: '#059669' }}
+                  >
+                    {actionLoading ? 'Salvando...' : 'Finalizar Compra'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* MODAL: FORNECEDOR */}
       {showSupplierModal && (

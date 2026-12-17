@@ -1486,6 +1486,60 @@ export default function ConfigPanel() {
                         );
                       })}
                     </div>
+
+                    <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px dashed var(--border-color)' }}>
+                      <label style={{ display: 'block', marginBottom: '0.25rem', fontWeight: '700', fontSize: '0.88rem' }}>
+                        Integração de Compras
+                      </label>
+                      <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                        Define se o módulo Compras opera autônomo ou conectado ao Estoque da Farmácia.
+                      </p>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.75rem' }}>
+                        {[
+                          { id: false, label: 'Autônomo', desc: 'Desconectado do Estoque (solicitações livres, aprovações e compra direta)' },
+                          { id: true, label: 'Estoque', desc: 'Conectado ao Estoque da Farmácia (reposição crítica e entrada automática)' }
+                        ].map((modeOpt) => {
+                          const currentConnected = Boolean(tenantSettings.purchasingStockConnected);
+                          const isSelected = currentConnected === modeOpt.id;
+                          return (
+                            <button
+                              key={String(modeOpt.id)}
+                              type="button"
+                              onClick={async () => {
+                                const nextPayload = {
+                                  ...tenantSettings,
+                                  passwordPolicy: passwordPolicyForm,
+                                  purchasingStockConnected: modeOpt.id
+                                };
+                                setTenantSettings(nextPayload);
+                                try {
+                                  await dbService.saveTenantSettings(nextPayload);
+                                  showAlert(`Compras configurado como "${modeOpt.label}"!`, 'success');
+                                  logAudit('Integração Compras', `Modo alterado para "${modeOpt.label}".`);
+                                } catch {
+                                  showAlert('Erro ao atualizar integração de Compras.', 'danger');
+                                }
+                              }}
+                              style={{
+                                padding: '0.75rem 0.9rem',
+                                borderRadius: '8px',
+                                border: isSelected ? '2px solid #0891b2' : '1px solid var(--border-color)',
+                                backgroundColor: isSelected ? 'rgba(8, 145, 178, 0.08)' : '#ffffff',
+                                textAlign: 'left',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <div style={{ fontWeight: '700', fontSize: '0.88rem', color: isSelected ? '#0891b2' : 'var(--text-primary)' }}>
+                                {modeOpt.label}
+                              </div>
+                              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                                {modeOpt.desc}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 </div>
 

@@ -10,6 +10,8 @@ export default function PurchaseDetailsModal({
   request,
   onEdit,
   onDelete,
+  onBuy,
+  isBuyer = false,
   canEdit = false,
   canDelete = false,
   getStatusBadgeColor
@@ -149,6 +151,51 @@ export default function PurchaseDetailsModal({
             </div>
           </div>
 
+          {/* Resumo da Compra Realizada */}
+          {request.status === 'Finalizado' && (request.selectedSupplierName || request.totalAmount || request.purchasedBy || request.winningQuotationCode) && (
+            <div style={{
+              backgroundColor: '#f0fdf4',
+              border: '1px solid #bbf7d0',
+              borderRadius: '10px',
+              padding: '0.85rem 1rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.45rem'
+            }}>
+              <span style={{ ...styles.sectionTitle, color: '#15803d' }}>Compra Efetuada</span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.5rem', fontSize: '0.8rem', color: '#1e293b' }}>
+                {request.selectedSupplierName && (
+                  <div><span style={{ color: '#64748b' }}>Fornecedor:</span> <strong>{request.selectedSupplierName}</strong></div>
+                )}
+                {request.totalAmount > 0 && (
+                  <div>
+                    <span style={{ color: '#64748b' }}>Valor:</span>{' '}
+                    <strong style={{ color: '#15803d' }}>
+                      {parseFloat(request.totalAmount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                    </strong>
+                  </div>
+                )}
+                {request.paymentMethod && (
+                  <div><span style={{ color: '#64748b' }}>Pagamento:</span> <strong>{request.paymentMethod}</strong></div>
+                )}
+                {request.purchaseOrderNumber && (
+                  <div><span style={{ color: '#64748b' }}>Ordem:</span> <strong>{request.purchaseOrderNumber}</strong></div>
+                )}
+                {request.purchasedBy && (
+                  <div><span style={{ color: '#64748b' }}>Comprador:</span> <strong>{request.purchasedBy}</strong></div>
+                )}
+                {request.purchasedAt && (
+                  <div><span style={{ color: '#64748b' }}>Data:</span> <strong>{new Date(request.purchasedAt).toLocaleDateString('pt-BR')}</strong></div>
+                )}
+              </div>
+              {request.purchaseNotes && (
+                <div style={{ fontSize: '0.78rem', color: '#334155', marginTop: '0.2rem' }}>
+                  <strong>Observações:</strong> {request.purchaseNotes}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Justificativa */}
           {request.justification && (
             <div style={styles.justificationBox}>
@@ -256,13 +303,37 @@ export default function PurchaseDetailsModal({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            style={styles.closeBtn}
-          >
-            Fechar
-          </button>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            {isBuyer && request.status === 'Aguardando Cotação' && onBuy && (
+              <button
+                type="button"
+                onClick={() => { onClose(); onBuy(request); }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                  padding: '0.55rem 1.1rem',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#059669',
+                  color: '#ffffff',
+                  fontWeight: '700',
+                  fontSize: '0.84rem',
+                  cursor: 'pointer'
+                }}
+              >
+                <ShoppingBag size={15} />
+                <span>Comprar</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              style={styles.closeBtn}
+            >
+              Fechar
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -88,6 +88,7 @@ export interface WebQuotation {
   winningSupplierName?: string;
   winningSplits?: Record<string, string>; // itemId -> supplierId
   purchaseOrders?: PurchaseOrder[];
+  linkedPurchaseIds?: string[]; // Solicitações #SOL vinculadas a esta cotação
   totalSavingsAmount?: number;
   createdAt?: string;
   updatedAt?: string;

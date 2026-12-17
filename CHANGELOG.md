@@ -1,3 +1,14 @@
+## [v5.0.121] - 17 de Dezembro, 2026
+### Nex-Ai CLINIC (.PURCHASING) — Operação Autônoma (Desconectada do Estoque) & Fluxo Completo para o Comprador
+- **Desconexão Segura com Chave de Retorno Futuro (`ConfigPanel.jsx`, `PurchasingPanel.jsx`, `PurchaseRequestModal.jsx`):**
+  - Adicionada configuração **`purchasingStockConnected`** em `tenantSettings` (iniciando como `false` / **`Autônomo`**, alternável para **`Estoque`** em `.CONFIG` -> `Marca & Config` quando a Farmácia ativar o módulo de estoque).
+  - No modo Autônomo: não consulta `inventory_items` nem `material_requisitions`, inicia na aba **`Solicitações`**, oculta a aba **`Reposição`** e libera **`PurchaseRequestModal.jsx`** diretamente para digitação livre de itens sem exigir cadastro prévio em estoque.
+  - Preserva integralmente toda a lógica de integração (reposição dos 4 saldos, autocomplete de estoque, importação de estoque crítico e entrada automática no estoque), mantendo-a desativada até ser religada em `.CONFIG`.
+- **Fluxo Completo Após Aprovações — Ação do Comprador (`PurchasingPanel.jsx`, `PurchaseDetailsModal.jsx`, `WebQuotationsTab.jsx`, `purchasingService.ts`):**
+  - Pedidos autorizados pelo Gestor e Diretor (**`Aguardando Cotação`**) agora exibem filtro rápido **`Ver Liberados`** e botão **`Comprar`** nas tabelas/cards e no modal de detalhes.
+  - Novo modal **Efetuar Compra** permite ao comprador registrar fornecedor, valor, forma de pagamento, prazo e número de pedido/OC (finalizando a solicitação e lançando previsão financeira sem gerar saída/entrada no estoque da farmácia) ou enviar o pedido diretamente para **Cotação Web** (`Cotar Fornecedores`).
+  - **`WebQuotationsTab.jsx`** passou a importar solicitações aprovadas (`linkedPurchaseIds`) com liberação direta do formulário de itens livres quando desconectado do estoque e encerramento automático dos pedidos `#SOL` vinculados ao homologar a cotação.
+
 ## [v5.0.120] - 16 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR) — Card Experiência Detalhado & Limpeza de Submissão de Teste em Treinamentos
 - **Painel de Controle — Card `Experiência` (`HRPanel.jsx`):**

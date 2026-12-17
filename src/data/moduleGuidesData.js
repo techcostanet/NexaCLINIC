@@ -2501,8 +2501,16 @@ export const MODULE_GUIDES = {
         desc: 'Classificação automática de insumos em Classe A (80% do valor), Classe B (15%) e Classe C (5%) com modal de auditoria de preços e oscilação de inflação por insumo.'
       },
       {
-        title: 'Reposição Inteligente dos 4 Saldos',
-        desc: 'Cálculo dinâmico de saldo Físico, Reservado, Disponível e em Trânsito para sugestão automática de compras baseada no estoque mínimo.'
+        title: 'Operação Autônoma ou Conectada ao Estoque',
+        desc: 'Funciona por padrão de forma independente do estoque da farmácia (Solicitar -> Aprovar -> Comprar), preservando a chave "Integração de Compras" em .CONFIG (Autônomo vs Estoque) para reativar reposição crítica e entrada automática futura com 1 clique.'
+      },
+      {
+        title: 'Execução Direta pelo Comprador & Importação de Pedidos',
+        desc: 'Pedidos autorizados pela diretoria ("Aguardando Cotação") exibem o botão "Comprar" para registro direto de fornecedor/valor/pagamento ou podem ser importados com 1 clique para Cotação Web multi-fornecedor.'
+      },
+      {
+        title: 'Reposição Inteligente dos 4 Saldos (Quando Conectado ao Estoque)',
+        desc: 'Quando a integração com o Estoque da Farmácia está habilitada em .CONFIG, calcula saldo Físico, Reservado, Disponível e em Trânsito para sugestão automática de compra.'
       },
       {
         title: 'Controle de Perfis & Alçadas (RBAC)',
@@ -2515,9 +2523,17 @@ export const MODULE_GUIDES = {
         steps: [
           'Acesse o Nex-Ai.PROCURE e clique no botão "+ Nova Solicitação".',
           'Selecione o Setor demandante e informe a Prioridade (Normal ou Urgente) e a Justificativa.',
-          'No quadro de insumos, escolha entre "Estoque" ou "Novo", informe a Quantidade, Unidade e Especificação e clique em "+ Adicionar".',
-          'Repita o passo anterior para quantos insumos desejar incluir no mesmo pedido.',
+          'Digite o nome do Item desejado (ou selecione do Estoque quando a integração estiver ligada em .CONFIG), informe Quantidade, Unidade e Especificação e clique em "Adicionar".',
+          'Repita o passo anterior para quantos itens desejar incluir no mesmo pedido.',
           'Confira a tabela de itens e clique em "Enviar Solicitação".'
+        ]
+      },
+      {
+        title: 'Como Aprovar e Efetuar a Compra do Pedido',
+        steps: [
+          'Na aba "Aprovações", o Gestor avalia o pedido ("Aprovar Gestor" / "Recusar") e encaminha para autorização da Diretoria ("Autorizar Verba").',
+          'Após autorizado ("Aguardando Cotação"), o Comprador visualiza o botão "Comprar" na lista ou nos Detalhes do pedido.',
+          'No modal "Efetuar Compra", escolha entre finalizar diretamente (informando Fornecedor, Valor, Pagamento e Prazo) ou clicar em "Cotar Fornecedores" para abrir uma Cotação Web já preenchida com os itens do pedido.'
         ]
       },
       {
@@ -2584,8 +2600,12 @@ export const MODULE_GUIDES = {
         resposta: 'A Curva ABC classifica os insumos pelo impacto financeiro total: Classe A representa 80% do valor financeiro do estoque (itens de alto custo/volume); Classe B representa 15%; e Classe C representa 5% (itens de baixo impacto financeiro).'
       },
       {
+        pergunta: 'O módulo de Compras movimenta o Estoque da Farmácia automaticamente?',
+        resposta: 'Atualmente o módulo opera no modo Autônomo (desconectado do estoque da farmácia): os pedidos seguem o fluxo Solicitar -> Aprovação Gestor -> Autorização Diretor -> Execução pelo Comprador sem exigir catálogo nem lançar entradas no Estoque. A conexão permanece preservada em .CONFIG ("Integração de Compras") para ser religada futuramente com 1 clique quando a farmácia ativar o estoque.'
+      },
+      {
         pergunta: 'Posso incluir produtos do estoque e itens novos no mesmo pedido?',
-        resposta: 'Sim. O novo formulário multi-itens permite mesclar insumos já cadastrados no almoxarifado/farmácia e novos produtos de texto livre em uma única solicitação.'
+        resposta: 'Quando a integração com Estoque estiver ativa em .CONFIG, o formulário permite mesclar insumos do almoxarifado e itens de texto livre. No modo Autônomo, qualquer item pode ser solicitado diretamente em texto livre.'
       },
       {
         pergunta: 'Até quando posso editar ou excluir minha solicitação?',

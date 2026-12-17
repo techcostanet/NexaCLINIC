@@ -19,6 +19,11 @@ export default function WebQuotationsTab({
   inventoryItems = [], 
   suppliers = [],
   requisitions = [],
+  stockConnected = false,
+  approvedRequests = [],
+  initialDraftRequest = null,
+  onClearInitialDraft = null,
+  onPurchasesUpdated = null,
   onUpdateStock
 }) {
   const [quotations, setQuotations] = useState([]);
@@ -46,7 +51,8 @@ export default function WebQuotationsTab({
     deadline: '',
     notes: '',
     items: [],
-    selectedSuppliers: []
+    selectedSuppliers: [],
+    linkedPurchaseIds: []
   });
 
   // Extend Deadline Modal State
@@ -96,6 +102,71 @@ export default function WebQuotationsTab({
   useEffect(() => {
     loadQuotations();
   }, []);
+
+  const openQuotationFromRequest = (req) => {
+    if (!req) return;
+    setEditingQuotationId(null);
+    const nextCode = generateQuotationCode(quotations.length);
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 3);
+    tomorrow.setHours(18, 0, 0, 0);
+    const formattedDeadline = tomorrow.toISOString().slice(0, 16);
+
+    const reqItems = (req.items && Array.isArray(req.items) && req.items.length > 0)
+      ? req.items
+      : [{
+          id: 'req_item_1',
+          productId: req.productId || 'livre',
+          productName: req.productName || 'Item Solicitado',
+          quantity: req.quantity || 1,
+          unit: req.unit || 'un',
+          specification: req.justification || ''
+        }];
+
+    setProductSearchQuery('');
+    setIsProductDropdownOpen(false);
+    setSupplierSearchQuery('');
+    setShowCustomItemInput(!stockConnected);
+    setCustomItemForm({ productName: '', quantity: 1, unit: 'un', specification: '' });
+
+    setNewQuoteForm({
+      code: nextCode,
+      title: `Cotação #${req.code || nextCode}${req.sector ? ` (${req.sector})` : ''}`,
+      deadline: formattedDeadline,
+      notes: req.justification || 'Frete CIF prioritário. Pagamento via Boleto 28 dias.',
+      items: reqItems.map((it, idx) => ({
+        id: it.id || `req_it_${idx}_${Date.now()}`,
+        productId: it.productId || 'custom_' + Date.now() + idx,
+        productName: it.productName,
+        quantity: parseFloat(it.quantity) || 1,
+        unit: it.unit || 'un',
+        specification: it.specification || '',
+        lastPricePaid: 0
+      })),
+      selectedSuppliers: sortedSuppliers.slice(0, 4).map(s => ({
+        supplierId: s.id,
+        name: s.name,
+        tradeName: s.tradeName || s.name,
+        cnpj: s.cnpj || '',
+        contactPerson: s.contactPerson || '',
+        phone: s.phone || '',
+        email: s.email || '',
+        token: generateQuoteToken(),
+        status: 'Pendente'
+      })),
+      linkedPurchaseIds: req.id ? [req.id] : []
+    });
+    setShowNewModal(true);
+  };
+
+  useEffect(() => {
+    if (initialDraftRequest) {
+      openQuotationFromRequest(initialDraftRequest);
+      if (typeof onClearInitialDraft === 'function') {
+        onClearInitialDraft();
+      }
+    }
+  }, [initialDraftRequest]);
 
   const loadQuotations = async () => {
     setLoading(true);
@@ -230,6 +301,7 @@ export default function WebQuotationsTab({
       deadline: formattedDeadline,
       notes: 'Frete CIF prioritário. Pagamento via Boleto 28 dias. Enviar Registro ANVISA para insumos estéreis.',
       items: [],
+      linkedPurchaseIds: [],
       selectedSuppliers: sortedSuppliers.slice(0, 4).map(s => ({
         supplierId: s.id,
         name: s.name,
@@ -242,6 +314,7 @@ export default function WebQuotationsTab({
         status: 'Pendente'
       }))
     });
+    setShowCustomItemInput(!stockConnected);
     setShowNewModal(true);
   };
 
@@ -260,6 +333,7 @@ export default function WebQuotationsTab({
       deadline: q.deadline ? (q.deadline.includes('T') ? q.deadline.slice(0, 16) : q.deadline) : '',
       notes: q.notes || '',
       items: (q.items || []).map(i => ({ ...i })),
+      linkedPurchaseIds: Array.isArray(q.linkedPurchaseIds) ? q.linkedPurchaseIds : [],
       selectedSuppliers: (q.suppliers || []).map(s => ({
         supplierId: s.supplierId,
         name: s.name,
@@ -487,6 +561,44 @@ export default function WebQuotationsTab({
     }));
   };
 
+  const handleImportApprovedRequest = (reqId) => {
+    if (!reqId) return;
+    const req = (approvedRequests || []).find(r => r.id === reqId);
+    if (!req) return;
+    const reqItems = (req.items && Array.isArray(req.items) && req.items.length > 0)
+      ? req.items
+      : [{
+          id: 'req_item_1',
+          productId: req.productId || 'livre',
+          productName: req.productName || 'Item Solicitado',
+          quantity: req.quantity || 1,
+          unit: req.unit || 'un',
+          specification: req.justification || ''
+        }];
+
+    setNewQuoteForm(prev => {
+      const existingNames = new Set(prev.items.map(i => normalizeText(i.productName)));
+      const nextItems = reqItems
+        .filter(it => !existingNames.has(normalizeText(it.productName)))
+        .map((it, idx) => ({
+          id: it.id || `req_${req.id}_${idx}_${Date.now()}`,
+          productId: it.productId || `custom_${Date.now()}_${idx}`,
+          productName: it.productName,
+          quantity: parseFloat(it.quantity) || 1,
+          unit: it.unit || 'un',
+          specification: it.specification || '',
+          lastPricePaid: 0
+        }));
+      const prevLinked = Array.isArray(prev.linkedPurchaseIds) ? prev.linkedPurchaseIds : [];
+      const nextLinked = prevLinked.includes(req.id) ? prevLinked : [...prevLinked, req.id];
+      return {
+        ...prev,
+        items: [...prev.items, ...nextItems],
+        linkedPurchaseIds: nextLinked
+      };
+    });
+  };
+
   // Remove Item from Quote Form
   const handleRemoveItemFromQuote = (itemId) => {
     setNewQuoteForm(prev => ({
@@ -589,7 +701,8 @@ export default function WebQuotationsTab({
         deadline: newQuoteForm.deadline,
         notes: newQuoteForm.notes,
         items: newQuoteForm.items,
-        suppliers: newQuoteForm.selectedSuppliers
+        suppliers: newQuoteForm.selectedSuppliers,
+        linkedPurchaseIds: Array.isArray(newQuoteForm.linkedPurchaseIds) ? newQuoteForm.linkedPurchaseIds : []
       };
 
       if (editingQuotationId) {
@@ -894,6 +1007,39 @@ export default function WebQuotationsTab({
         totalSavingsAmount: quotationTotalSavings
       });
 
+      // Atualiza solicitações de compra vinculadas para Finalizado
+      const linkedIds = Array.isArray(activeQuotation.linkedPurchaseIds) ? activeQuotation.linkedPurchaseIds : [];
+      if (linkedIds.length > 0 && dbService.updatePurchase) {
+        const totalOrdersAmount = generatedOrders.reduce((acc, o) => acc + (parseFloat(o.totalGrandAmount) || 0), 0);
+        const orderCodes = generatedOrders.map(o => o.code).join(', ');
+        const nowIso = new Date().toISOString();
+        for (const reqId of linkedIds) {
+          const matchedReq = (approvedRequests || []).find(r => r.id === reqId);
+          const prevHistory = matchedReq?.history || [];
+          await dbService.updatePurchase(reqId, {
+            status: 'Finalizado',
+            selectedSupplierName: winningSupplierName,
+            totalAmount: totalOrdersAmount,
+            purchaseOrderNumber: orderCodes,
+            winningQuotationCode: activeQuotation.code,
+            purchasedBy: currentUser?.name || 'Comprador',
+            purchasedAt: nowIso,
+            paymentMethod: generatedOrders[0]?.paymentTerm || 'Boleto',
+            history: [
+              ...prevHistory,
+              {
+                status: 'Finalizado',
+                date: nowIso,
+                message: `Compra homologada na Cotação #${activeQuotation.code} (${orderCodes}) por ${currentUser?.name || 'Comprador'} — ${winningSupplierName}.`
+              }
+            ]
+          });
+        }
+        if (typeof onPurchasesUpdated === 'function') {
+          onPurchasesUpdated();
+        }
+      }
+
       setShowComparisonModal(false);
       await loadQuotations();
 
@@ -962,6 +1108,56 @@ export default function WebQuotationsTab({
           <span>Nova Cotação</span>
         </button>
       </div>
+
+      {/* Solicitações Aprovadas Prontas para Cotação */}
+      {approvedRequests && approvedRequests.length > 0 && (
+        <div style={{
+          backgroundColor: '#eff6ff',
+          border: '1px solid #bfdbfe',
+          borderRadius: '12px',
+          padding: '0.85rem 1rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '0.75rem',
+          flexWrap: 'wrap'
+        }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+            <strong style={{ fontSize: '0.86rem', color: '#1e40af' }}>
+              {approvedRequests.length} solicitação(ões) aprovada(s) aguardando compra ou cotação
+            </strong>
+            <span style={{ fontSize: '0.76rem', color: '#3b82f6' }}>
+              Clique em um pedido abaixo para abrir uma cotação com os itens já preenchidos:
+            </span>
+          </div>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {approvedRequests.slice(0, 6).map(req => (
+              <button
+                key={req.id}
+                type="button"
+                onClick={() => openQuotationFromRequest(req)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  padding: '0.4rem 0.75rem',
+                  borderRadius: '8px',
+                  border: '1px solid #93c5fd',
+                  backgroundColor: '#ffffff',
+                  color: '#1d4ed8',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+                title={`${req.productName} (${req.requesterName})`}
+              >
+                <Plus size={13} />
+                <span>Cotar #{req.code || req.id?.substring(0, 6)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* KPI Cards com Indicador de Saving */}
       <div style={styles.kpiGrid}>
@@ -1297,33 +1493,53 @@ export default function WebQuotationsTab({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                       <Package size={16} color="#0284c7" />
-                      <strong style={{ fontSize: '0.88rem', color: '#0f172a' }}>2. Cesta de Insumos ({newQuoteForm.items.length})</strong>
+                      <strong style={{ fontSize: '0.88rem', color: '#0f172a' }}>2. Itens ({newQuoteForm.items.length})</strong>
                     </div>
-                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <button 
-                        type="button" 
-                        onClick={handleImportCriticalStock} 
-                        style={styles.btnOutlineSecondary}
-                        title="Importar todos os insumos abaixo do estoque mínimo"
-                      >
-                        ⚡ Importar Estoque Crítico
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowCustomItemInput(!showCustomItemInput)}
-                        style={{
-                          ...styles.btnOutlineSecondary,
-                          backgroundColor: showCustomItemInput ? '#f0f9ff' : '#fff',
-                          borderColor: showCustomItemInput ? '#0284c7' : '#bae6fd'
-                        }}
-                      >
-                        <Sparkles size={13} style={{ marginRight: '3px' }} />
-                        + Insumo Livre
-                      </button>
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                      {approvedRequests && approvedRequests.length > 0 && (
+                        <select
+                          value=""
+                          onChange={(e) => handleImportApprovedRequest(e.target.value)}
+                          style={{ ...styles.input, width: 'auto', minWidth: '190px', fontSize: '0.78rem', padding: '0.3rem 0.5rem' }}
+                          title="Importar itens de solicitação já aprovada"
+                        >
+                          <option value="">Importar pedido aprovado...</option>
+                          {approvedRequests.map(req => (
+                            <option key={req.id} value={req.id}>
+                              #{req.code || req.id?.substring(0, 6)} — {req.productName}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {stockConnected && (
+                        <button 
+                          type="button" 
+                          onClick={handleImportCriticalStock} 
+                          style={styles.btnOutlineSecondary}
+                          title="Importar todos os insumos abaixo do estoque mínimo"
+                        >
+                          ⚡ Importar Estoque Crítico
+                        </button>
+                      )}
+                      {stockConnected && (
+                        <button
+                          type="button"
+                          onClick={() => setShowCustomItemInput(!showCustomItemInput)}
+                          style={{
+                            ...styles.btnOutlineSecondary,
+                            backgroundColor: showCustomItemInput ? '#f0f9ff' : '#fff',
+                            borderColor: showCustomItemInput ? '#0284c7' : '#bae6fd'
+                          }}
+                        >
+                          <Sparkles size={13} style={{ marginRight: '3px' }} />
+                          + Item Livre
+                        </button>
+                      )}
                     </div>
                   </div>
 
-                  {/* Campo de Busca Inteligente com Digitação e Ordem Alfabética */}
+                  {/* Campo de Busca do Estoque (apenas quando conectado à Farmácia) */}
+                  {stockConnected && (
                   <div style={{ position: 'relative', marginBottom: '0.75rem' }} ref={productSearchRef}>
                     <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                       <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: '12px', pointerEvents: 'none' }} />
@@ -1445,19 +1661,20 @@ export default function WebQuotationsTab({
                       </div>
                     )}
                   </div>
+                  )}
 
-                  {/* Form de Adição de Item Livre / Personalizado */}
-                  {showCustomItemInput && (
+                  {/* Form de Adição de Item Livre / Personalizado (Sempre aberto quando desconectado do estoque) */}
+                  {(!stockConnected || showCustomItemInput) && (
                     <div style={{ backgroundColor: '#fff', border: '1px dashed #0284c7', borderRadius: '8px', padding: '0.75rem', marginBottom: '0.75rem' }}>
                       <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#0369a1', display: 'block', marginBottom: '0.45rem' }}>
                         Adicionar Insumo Não Cadastrado / Livre:
                       </span>
                       <div style={{ display: 'grid', gridTemplateColumns: '2fr 100px 90px 2fr auto', gap: '0.5rem', alignItems: 'flex-end' }}>
                         <div>
-                          <label style={styles.label}>Nome do Insumo *</label>
+                          <label style={styles.label}>Item *</label>
                           <input 
                             type="text" 
-                            placeholder="Descrição do insumo..." 
+                            placeholder="Descrição do item..." 
                             value={customItemForm.productName} 
                             onChange={e => setCustomItemForm({ ...customItemForm, productName: e.target.value })}
                             style={styles.input}

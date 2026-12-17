@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.121',
+      date: '17/12/2026',
+      title: 'Nex-Ai CLINIC (.PURCHASING) — Compras Desconectado do Estoque & Fluxo Completo Solicitar → Aprovar → Comprar',
+      description: 'Desconectado o módulo de Compras do Estoque da Farmácia por padrão (modo Autônomo), preservando a chave "Integração de Compras" em .CONFIG para reativação futura em 1 clique, e concluída toda a ponta final para o Comprador finalizar compras ou cotá-las após as aprovações.',
+      changes: [
+        { type: 'Modo Autônomo (.CONFIG)', text: 'Nova configuração tenantSettings.purchasingStockConnected (Autônomo por padrão): oculta aba Reposição, autocomplete obrigatório do estoque e impede gravações em stock_transactions enquanto a farmácia não usar o estoque.' },
+        { type: 'Execução do Comprador', text: 'Pedidos autorizados (Aguardando Cotação) passam a exibir o botão "Comprar" em todas as visualizações e detalhes, com modal de compra direta (fornecedor, valor, pagamento, prazo e financeiro) ou envio imediato para Cotação Web.' },
+        { type: 'Cotações Web Integradas', text: 'Adicionado importador de Pedidos Aprovados (#SOL) em WebQuotationsTab com encerramento automático da solicitação para Finalizado após homologação da cotação.' }
+      ]
+    },
+    {
       version: 'v5.0.120',
       date: '16/12/2026',
       title: 'Nex-Ai CLINIC (.HR) — Card Experiência com Nomes & Dias e Limpeza de Treinamento Teste',

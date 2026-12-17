@@ -14,16 +14,17 @@ export default function PurchaseRequestModal({
   onSave,
   editingRequest = null,
   inventoryItems = [],
+  stockConnected = false,
   currentUser = null,
   actionLoading = false
 }) {
-  const [sector, setSector] = useState('farmacia');
+  const [sector, setSector] = useState(stockConnected ? 'farmacia' : 'geral');
   const [priority, setPriority] = useState('Normal');
   const [justification, setJustification] = useState('');
   const [items, setItems] = useState([]);
 
   // Draft item line state
-  const [itemType, setItemType] = useState('Reposição'); // 'Reposição' | 'Novo'
+  const [itemType, setItemType] = useState(stockConnected ? 'Reposição' : 'Novo'); // 'Reposição' | 'Novo'
   const [selectedStockId, setSelectedStockId] = useState('');
   const [selectedStockItem, setSelectedStockItem] = useState(null);
   const [stockSearchQuery, setStockSearchQuery] = useState('');
@@ -52,7 +53,7 @@ export default function PurchaseRequestModal({
     if (show) {
       setFormError('');
       if (editingRequest) {
-        setSector(editingRequest.sector || 'farmacia');
+        setSector(editingRequest.sector || (stockConnected ? 'farmacia' : 'geral'));
         setPriority(editingRequest.priority || 'Normal');
         setJustification(editingRequest.justification || '');
 
@@ -61,7 +62,7 @@ export default function PurchaseRequestModal({
         } else if (editingRequest.productName) {
           setItems([{
             id: 'item_' + Math.random().toString(36).substr(2, 9),
-            type: editingRequest.type || 'Reposição',
+            type: editingRequest.type || (stockConnected ? 'Reposição' : 'Novo'),
             productId: editingRequest.productId || '',
             productName: editingRequest.productName,
             quantity: editingRequest.quantity || 1,
@@ -73,14 +74,14 @@ export default function PurchaseRequestModal({
         }
       } else {
         // Nova solicitação limpa
-        setSector('farmacia');
+        setSector(stockConnected ? 'farmacia' : 'geral');
         setPriority('Normal');
         setJustification('');
         setItems([]);
       }
 
       // Reset draft item
-      setItemType('Reposição');
+      setItemType(stockConnected ? 'Reposição' : 'Novo');
       setSelectedStockId('');
       setSelectedStockItem(null);
       setStockSearchQuery('');
@@ -90,7 +91,7 @@ export default function PurchaseRequestModal({
       setUnit('Unidade');
       setSpecification('');
     }
-  }, [show, editingRequest]);
+  }, [show, editingRequest, stockConnected]);
 
   // Filtragem dinâmica e inteligente dos insumos do estoque
   const filteredStockItems = useMemo(() => {
@@ -148,7 +149,7 @@ export default function PurchaseRequestModal({
     let finalName = '';
     let prodId = '';
 
-    if (itemType === 'Reposição') {
+    if (stockConnected && itemType === 'Reposição') {
       if (!selectedStockId && !selectedStockItem) {
         setFormError('Selecione ou digite um insumo cadastrado do estoque.');
         return;
@@ -162,14 +163,14 @@ export default function PurchaseRequestModal({
       prodId = found.id;
     } else {
       if (!newItemName.trim()) {
-        setFormError('Informe o nome ou descrição do novo insumo.');
+        setFormError('Informe o nome do item solicitado.');
         return;
       }
       finalName = newItemName.trim();
       prodId = 'novo-item';
     }
 
-    const qtyNum = parseInt(quantity) || 1;
+    const qtyNum = parseFloat(quantity) || 0;
     if (qtyNum <= 0) {
       setFormError('A quantidade deve ser maior que zero.');
       return;
@@ -177,7 +178,7 @@ export default function PurchaseRequestModal({
 
     const newItem = {
       id: 'item_' + Math.random().toString(36).substr(2, 9),
-      type: itemType,
+      type: stockConnected ? itemType : 'Novo',
       productId: prodId,
       productName: finalName,
       quantity: qtyNum,
@@ -213,13 +214,13 @@ export default function PurchaseRequestModal({
     if (finalItems.length === 0) {
       let draftName = '';
       let draftId = '';
-      if (itemType === 'Reposição' && (selectedStockId || selectedStockItem)) {
+      if (stockConnected && itemType === 'Reposição' && (selectedStockId || selectedStockItem)) {
         const found = selectedStockItem || inventoryItems.find(i => i.id === selectedStockId);
         if (found) {
           draftName = found.name;
           draftId = found.id;
         }
-      } else if (itemType === 'Novo' && newItemName.trim()) {
+      } else if ((!stockConnected || itemType === 'Novo') && newItemName.trim()) {
         draftName = newItemName.trim();
         draftId = 'novo-item';
       }
@@ -227,10 +228,10 @@ export default function PurchaseRequestModal({
       if (draftName) {
         finalItems.push({
           id: 'item_' + Math.random().toString(36).substr(2, 9),
-          type: itemType,
+          type: stockConnected ? itemType : 'Novo',
           productId: draftId,
           productName: draftName,
-          quantity: Math.max(1, parseInt(quantity) || 1),
+          quantity: Math.max(0.01, parseFloat(quantity) || 1),
           unit: unit.trim() || 'Unidade',
           specification: specification.trim()
         });
@@ -266,10 +267,14 @@ export default function PurchaseRequestModal({
             </div>
             <div>
               <h3 style={styles.modalTitle}>
-                {editingRequest ? `Editar Solicitação #${editingRequest.code || ''}` : 'Novo Pedido de Solicitação'}
+                {editingRequest ? `Editar Solicitação #${editingRequest.code || ''}` : 'Novo Pedido de Compra'}
               </h3>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                {editingRequest ? 'Atualize os dados e insumos da solicitação' : 'Inclua múltiplos insumos (estoque ou novos) em um único pedido'}
+                {editingRequest
+                  ? 'Atualize os dados e itens da solicitação'
+                  : stockConnected
+                    ? 'Inclua múltiplos insumos (estoque ou novos) em um único pedido'
+                    : 'Adicione um ou mais itens ao pedido de compra para aprovação e aquisição'}
               </span>
             </div>
           </div>
@@ -297,15 +302,16 @@ export default function PurchaseRequestModal({
                   style={styles.modalInput}
                   required
                 >
-                  <option value="farmacia">Farmácia</option>
+                  <option value="geral">Geral</option>
                   <option value="enfermagem">Enfermagem</option>
+                  <option value="administrativo">Administrativo</option>
                   <option value="manutencao">Manutenção</option>
                   <option value="recepcao">Recepção</option>
                   <option value="ti">TI</option>
-                  <option value="administrativo">Administrativo</option>
                   <option value="laboratorio">Laboratório</option>
                   <option value="nutricao">Nutrição</option>
-                  <option value="geral">Geral</option>
+                  <option value="limpeza">Higienização</option>
+                  <option value="farmacia">Farmácia</option>
                 </select>
               </div>
 
@@ -344,39 +350,41 @@ export default function PurchaseRequestModal({
           {/* Construtor de Insumos */}
           <div style={styles.sectionBox}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
-              <span style={styles.sectionTitle}>2. Adicionar Insumo</span>
-              <div style={{ display: 'flex', gap: '0.35rem' }}>
-                <button
-                  type="button"
-                  onClick={() => { setItemType('Reposição'); setFormError(''); }}
-                  style={{
-                    ...styles.typeBtn,
-                    backgroundColor: itemType === 'Reposição' ? '#0891b2' : '#f1f5f9',
-                    color: itemType === 'Reposição' ? '#fff' : '#64748b',
-                    borderColor: itemType === 'Reposição' ? '#0891b2' : '#cbd5e1'
-                  }}
-                >
-                  <Package size={13} />
-                  <span>Estoque</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setItemType('Novo'); setFormError(''); }}
-                  style={{
-                    ...styles.typeBtn,
-                    backgroundColor: itemType === 'Novo' ? '#0891b2' : '#f1f5f9',
-                    color: itemType === 'Novo' ? '#fff' : '#64748b',
-                    borderColor: itemType === 'Novo' ? '#0891b2' : '#cbd5e1'
-                  }}
-                >
-                  <Sparkles size={13} />
-                  <span>Novo</span>
-                </button>
-              </div>
+              <span style={styles.sectionTitle}>2. {stockConnected ? 'Adicionar Insumo' : 'Adicionar Item'}</span>
+              {stockConnected && (
+                <div style={{ display: 'flex', gap: '0.35rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setItemType('Reposição'); setFormError(''); }}
+                    style={{
+                      ...styles.typeBtn,
+                      backgroundColor: itemType === 'Reposição' ? '#0891b2' : '#f1f5f9',
+                      color: itemType === 'Reposição' ? '#fff' : '#64748b',
+                      borderColor: itemType === 'Reposição' ? '#0891b2' : '#cbd5e1'
+                    }}
+                  >
+                    <Package size={13} />
+                    <span>Estoque</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setItemType('Novo'); setFormError(''); }}
+                    style={{
+                      ...styles.typeBtn,
+                      backgroundColor: itemType === 'Novo' ? '#0891b2' : '#f1f5f9',
+                      color: itemType === 'Novo' ? '#fff' : '#64748b',
+                      borderColor: itemType === 'Novo' ? '#0891b2' : '#cbd5e1'
+                    }}
+                  >
+                    <Sparkles size={13} />
+                    <span>Novo</span>
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* Seleção do Produto: Autocomplete com Busca por Digitação */}
-            {itemType === 'Reposição' ? (
+            {/* Seleção do Produto: Estoque (quando conectado) ou Texto Livre */}
+            {stockConnected && itemType === 'Reposição' ? (
               <div style={styles.formGroup} ref={searchContainerRef}>
                 <label style={styles.formLabel}>Insumo Cadastrado (Digite para buscar)</label>
                 
@@ -503,10 +511,10 @@ export default function PurchaseRequestModal({
               </div>
             ) : (
               <div style={styles.formGroup}>
-                <label style={styles.formLabel}>Nome / Descrição do Novo Insumo</label>
+                <label style={styles.formLabel}>{stockConnected ? 'Insumo' : 'Item'}</label>
                 <input 
                   type="text"
-                  placeholder="Ex: Teclado USB ABNT2, Resma Papel A4, Medicamento não listado..."
+                  placeholder="Ex: Papel A4, Álcool 70%, Teclado USB, Luva de Procedimento..."
                   value={newItemName}
                   onChange={(e) => setNewItemName(e.target.value)}
                   style={styles.modalInput}
@@ -602,11 +610,11 @@ export default function PurchaseRequestModal({
                         <td style={styles.itemsTd}>
                           <span style={{
                             ...styles.itemTypeBadge,
-                            backgroundColor: it.type === 'Reposição' ? '#ecfeff' : '#fdf4ff',
-                            color: it.type === 'Reposição' ? '#0891b2' : '#a21caf',
-                            borderColor: it.type === 'Reposição' ? '#cffafe' : '#f5d0fe'
+                            backgroundColor: it.type === 'Reposição' ? '#ecfeff' : '#f0f9ff',
+                            color: it.type === 'Reposição' ? '#0891b2' : '#0369a1',
+                            borderColor: it.type === 'Reposição' ? '#cffafe' : '#bae6fd'
                           }}>
-                            {it.type === 'Reposição' ? '📦 Estoque' : '✨ Novo'}
+                            {it.type === 'Reposição' ? 'Estoque' : 'Solicitado'}
                           </span>
                         </td>
                         <td style={{ ...styles.itemsTd, fontWeight: '700', color: 'var(--text-primary)' }}>
