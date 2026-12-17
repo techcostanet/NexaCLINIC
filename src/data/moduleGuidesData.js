@@ -2513,8 +2513,8 @@ export const MODULE_GUIDES = {
         desc: 'Quando a integração com o Estoque da Farmácia está habilitada em .CONFIG, calcula saldo Físico, Reservado, Disponível e em Trânsito para sugestão automática de compra.'
       },
       {
-        title: 'Controle de Perfis & Alçadas (RBAC)',
-        desc: 'Segregação inteligente de visualização: Comprador/Admin visualiza todas as rotinas; Gestor/Diretor visualiza solicitações e aprovações; Colaboradores/Solicitantes operam a esteira de pedidos.'
+        title: 'Controle de Perfis & Privacidade por Solicitante (RBAC)',
+        desc: 'Novo perfil Secretaria em .CONFIG e segregação estrita em Compras: usuários solicitantes (como Secretaria, Recepção e demais setores) visualizam exclusivamente seus próprios pedidos de compra (sem acesso a pedidos de outros usuários ou setores), Gestores/Diretores aprovam e Compradores/Admin conduzem cotações e compras.'
       }
     ],
     tutorial: [

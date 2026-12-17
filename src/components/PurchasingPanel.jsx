@@ -14,6 +14,7 @@ import WebQuotationsTab from './purchasing/WebQuotationsTab';
 import PurchaseRequestModal from './purchasing/PurchaseRequestModal';
 import PurchaseDetailsModal from './purchasing/PurchaseDetailsModal';
 import PriceHistoryModal from './purchasing/PriceHistoryModal';
+import { getPurchasingAccessLevel, filterScopedPurchasesForUser } from '../services/firebase/purchasingService';
 
 export default function PurchasingPanel({ currentUser }) {
   const { activeUnitId, filterByActiveUnit, matchItemUnit } = useUnit();
@@ -170,33 +171,10 @@ export default function PurchasingPanel({ currentUser }) {
   };
 
   // Permissões e Níveis de Acesso no NexaPROCURE (RBAC)
-  const isPurchasingAdmin = useMemo(() => {
-    if (!user) return false;
-    const email = (user.email || '').toLowerCase().trim();
-    const role = (user.role || '').toLowerCase().trim();
-    const sectors = (user.sectors || user.setores || []).map(s => String(s).toLowerCase());
-    const jobTitle = (user.jobTitle || user.cargo || '').toLowerCase();
-
-    if (email === 'contato@techcosta.net' || role === 'admin' || user.isAdmin === true) return true;
-    if (role === 'compras' || role === 'suprimentos' || role === 'almoxarifado') return true;
-    if (sectors.includes('compras') || sectors.includes('suprimentos')) return true;
-    if (jobTitle.includes('comprador') || jobTitle.includes('compras') || jobTitle.includes('suprimentos') || jobTitle.includes('almoxarife')) return true;
-    if (user.permissions?.purchasing === 'write') return true;
-    return false;
-  }, [user]);
-
-  const isPurchasingApprover = useMemo(() => {
-    if (!user) return false;
-    if (isPurchasingAdmin) return true;
-    const role = (user.role || '').toLowerCase().trim();
-    const jobTitle = (user.jobTitle || user.cargo || '').toLowerCase();
-
-    if (['manager', 'gestor', 'diretoria', 'director', 'coordenador', 'supervisor'].includes(role)) return true;
-    if (jobTitle.includes('gerente') || jobTitle.includes('gestor') || jobTitle.includes('coordenador') || jobTitle.includes('supervisor') || jobTitle.includes('diretor') || jobTitle.includes('responsavel tecnico')) return true;
-    return false;
-  }, [user, isPurchasingAdmin]);
-
-  const isRequesterOnly = !isPurchasingAdmin && !isPurchasingApprover;
+  const { isPurchasingAdmin, isPurchasingApprover, isRequesterOnly } = useMemo(
+    () => getPurchasingAccessLevel(user),
+    [user]
+  );
 
   // Permissão para editar solicitação (solicitante no status inicial ou admin)
   const canUserEditRequest = (req) => {
@@ -230,18 +208,19 @@ export default function PurchasingPanel({ currentUser }) {
   const currentInventoryItems = useMemo(() => filterByActiveUnit(inventoryItems), [inventoryItems, activeUnitId]);
   const currentRequisitions = useMemo(() => filterByActiveUnit(requisitions), [requisitions, activeUnitId]);
 
+  // Isolamento estrito de visibilidade: solicitantes comuns visualizam exclusivamente seus próprios pedidos
+  const scopedPurchases = useMemo(
+    () => filterScopedPurchasesForUser(currentPurchases, user),
+    [currentPurchases, user]
+  );
+
   // Solicitações Exibidas com Filtros de Busca, Status e Minhas Solicitações
   const displayedPurchases = useMemo(() => {
-    let list = currentPurchases;
+    let list = scopedPurchases;
 
-    // Filtro Minhas Solicitações
-    if (isRequesterOnly && myRequestsOnly && user) {
-      const userEmail = (user.email || '').toLowerCase().trim();
-      const userName = (user.name || '').toLowerCase().trim();
-      list = list.filter(p => 
-        (p.requesterEmail && p.requesterEmail.toLowerCase() === userEmail) ||
-        (p.requesterName && p.requesterName.toLowerCase() === userName)
-      );
+    // Filtro opcional Minhas Solicitações para gestores/compradores
+    if (!isRequesterOnly && myRequestsOnly && user) {
+      list = filterScopedPurchasesForUser(list, { ...user, role: 'requester_filter_override', isAdmin: false, email: user.email, jobTitle: '' });
     }
 
     // Filtro de Status
@@ -269,7 +248,7 @@ export default function PurchasingPanel({ currentUser }) {
 
     // Ordenar pelas mais recentes
     return list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-  }, [currentPurchases, isRequesterOnly, myRequestsOnly, user, requestsStatusFilter, requestsSearch]);
+  }, [scopedPurchases, isRequesterOnly, myRequestsOnly, user, requestsStatusFilter, requestsSearch]);
 
   // Itens com Cálculo dos 4 Saldos (Físico, Reservado, Disponível, Trânsito) + Curva ABC
   const enrichedInventoryItems = useMemo(() => {
@@ -650,6 +629,7 @@ export default function PurchasingPanel({ currentUser }) {
           productName: primaryProductName,
           quantity: totalQty,
           unit: items[0]?.unit || 'un',
+          requesterUid: user?.uid || currentUser?.uid || '',
           requesterName: user?.name || currentUser?.name || 'Profissional',
           requesterEmail: user?.email || currentUser?.email || '',
           status: 'Aguardando Gestor',
@@ -977,7 +957,7 @@ export default function PurchasingPanel({ currentUser }) {
             <h1 style={styles.heroTitle}>NexaPROCURE</h1>
             <p style={styles.heroSubtitle}>
               {isRequesterOnly 
-                ? 'Central de solicitações de compra e acompanhamento de aprovações em tempo real.'
+                ? 'Seus pedidos de compra individuais e acompanhamento de aprovações em tempo real.'
                 : stockConnected
                   ? 'Gestão de compras hospitalares, reposição de estoque crítico, cotações web e fornecedores.'
                   : 'Gestão de pedidos de compra, alçadas de aprovação, cotações e aquisições autônomas.'}
@@ -1041,7 +1021,7 @@ export default function PurchasingPanel({ currentUser }) {
           >
             <ClipboardList size={16} color={activeTab === 'requests' ? '#0891b2' : 'currentColor'} />
             <span>Solicitações</span>
-            <span style={styles.badgeNeutral}>{currentPurchases.length}</span>
+            <span style={styles.badgeNeutral}>{scopedPurchases.length}</span>
           </button>
 
           {isPurchasingApprover && (
@@ -1400,8 +1380,20 @@ export default function PurchasingPanel({ currentUser }) {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-                  {/* Filtro Setor/Minhas para Solicitantes */}
-                  {isRequesterOnly && (
+                  {/* Solicitantes comuns enxergam apenas seus próprios pedidos (sem troca para outros setores/usuários) */}
+                  {isRequesterOnly ? (
+                    <span style={{
+                      fontSize: '0.75rem',
+                      fontWeight: '700',
+                      padding: '0.35rem 0.75rem',
+                      borderRadius: '999px',
+                      backgroundColor: '#f0f9ff',
+                      color: '#0369a1',
+                      border: '1px solid #bae6fd'
+                    }}>
+                      Meus Pedidos ({scopedPurchases.length})
+                    </span>
+                  ) : (
                     <div style={styles.segmentedToggle}>
                       <button
                         onClick={() => setMyRequestsOnly(false)}
@@ -1412,7 +1404,7 @@ export default function PurchasingPanel({ currentUser }) {
                           fontWeight: !myRequestsOnly ? '700' : '500'
                         }}
                       >
-                        Setor
+                        Todos
                       </button>
                       <button
                         onClick={() => setMyRequestsOnly(true)}

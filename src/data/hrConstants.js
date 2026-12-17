@@ -32,6 +32,7 @@ export const STANDARD_ROLES = [
   'Plantonista',
   'Psicólogo',
   'Recepcionista',
+  'Secretária',
   'Supervisor',
   'Técnico'
 ].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -76,6 +77,7 @@ export const STANDARD_SECTORS = [
   { id: 'recepcao', name: 'Recepção', description: 'Recepção e Cadastro' },
   { id: 'reuso', name: 'Reuso', description: 'Reúso de Dialisadores' },
   { id: 'rh', name: 'RH', description: 'Recursos Humanos e DP' },
+  { id: 'secretaria', name: 'Secretaria', description: 'Secretaria Executiva e Apoio Administrativo' },
   { id: 'sesmt', name: 'SESMT', description: 'Segurança e Medicina do Trabalho' },
   { id: 'social', name: 'Social', description: 'Serviço Social' },
   { id: 'subestacao', name: 'Subestação', description: 'Subestação e Geradores' },
@@ -120,6 +122,7 @@ export const normalizeSingleWord = (val) => {
   if (lower.includes('médic') || lower.includes('medic')) return 'Médico';
   if (lower.includes('técnic') || lower.includes('tecnic')) return 'Técnico';
   if (lower.includes('recep')) return 'Recepcionista';
+  if (lower.includes('secret')) return 'Secretária';
   if (lower.includes('admin') || lower.includes('auxiliar admin')) return 'Administrativo';
   if (lower.includes('nutri')) return 'Nutricionista';
   if (lower.includes('psico')) return 'Psicólogo';
@@ -159,6 +162,7 @@ export const normalizeSectorName = (val) => {
   if (lower.includes('farmac') || lower.includes('almox')) return 'Farmácia';
   if (lower.includes('estoq')) return 'Estoque';
   if (lower.includes('recep') || lower.includes('atend')) return 'Recepção';
+  if (lower.includes('secret')) return 'Secretaria';
   if (lower.includes('fatur') || lower.includes('apac')) return 'Faturamento';
   if (lower.includes('engenh')) return 'Engenharia';
   if (lower.includes('manut')) return 'Manutenção';

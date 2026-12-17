@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.123',
+      date: '17/12/2026',
+      title: 'Nex-Ai CLINIC (.CONFIG / .PURCHASING) — Novo Perfil Secretaria & Privacidade Estrita de Pedidos por Solicitante',
+      description: 'Criado o perfil oficial "Secretaria" na matriz RBAC (com seed automático no Firestore) e implementado isolamento estrito de pedidos em Compras para que usuários solicitantes vejam apenas suas próprias solicitações.',
+      changes: [
+        { type: 'Perfil Secretaria', text: 'Novo perfil "Secretaria" (secretary) em authService.js e mockFirebase.js com acesso a Recepção, Agenda, Compras (solicitação), Manutenção, APAC/BI/Assist (leitura), além de cargo Secretária e setor Secretaria em hrConstants.js.' },
+        { type: 'Privacidade em Compras', text: 'Corrigida classificação em getPurchasingAccessLevel removendo promoção indevida por purchasing=write para perfil comprador/admin e bloqueando a visualização apenas aos próprios pedidos (filterScopedPurchasesForUser) sem acesso a pedidos de outros setores ou usuários.' }
+      ]
+    },
+    {
       version: 'v5.0.122',
       date: '17/12/2026',
       title: 'Nex-Ai CLINIC (Sistema Global) — Unificação & Expansão Completa de Setores (Perfis + Operacional)',

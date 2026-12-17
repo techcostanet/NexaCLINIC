@@ -141,6 +141,74 @@ export const generateQuoteToken = (): string => {
   return token;
 };
 
+export interface PurchasingAccessLevel {
+  isPurchasingAdmin: boolean;
+  isPurchasingApprover: boolean;
+  isRequesterOnly: boolean;
+}
+
+export const getPurchasingAccessLevel = (user: any): PurchasingAccessLevel => {
+  if (!user) {
+    return { isPurchasingAdmin: false, isPurchasingApprover: false, isRequesterOnly: true };
+  }
+  const email = (user.email || '').toLowerCase().trim();
+  const role = (user.role || '').toLowerCase().trim();
+  const sectors = (user.sectors || user.setores || []).map((s: any) => String(s).toLowerCase().trim());
+  const jobTitle = (user.jobTitle || user.cargo || '').toLowerCase();
+
+  const isPurchasingAdmin =
+    email === 'contato@techcosta.net' ||
+    role === 'admin' ||
+    user.isAdmin === true ||
+    ['purchasing', 'compras', 'suprimentos', 'almoxarifado'].includes(role) ||
+    sectors.includes('compras') ||
+    sectors.includes('suprimentos') ||
+    jobTitle.includes('comprador') ||
+    jobTitle.includes('compras') ||
+    jobTitle.includes('suprimentos') ||
+    jobTitle.includes('almoxarife');
+
+  const isPurchasingApprover =
+    isPurchasingAdmin ||
+    ['manager', 'gestor', 'diretoria', 'director', 'coordenador', 'supervisor'].includes(role) ||
+    jobTitle.includes('gerente') ||
+    jobTitle.includes('gestor') ||
+    jobTitle.includes('coordenador') ||
+    jobTitle.includes('supervisor') ||
+    jobTitle.includes('diretor') ||
+    jobTitle.includes('responsavel tecnico');
+
+  return {
+    isPurchasingAdmin,
+    isPurchasingApprover,
+    isRequesterOnly: !isPurchasingAdmin && !isPurchasingApprover
+  };
+};
+
+export const isOwnPurchaseRequest = (req: any, user: any): boolean => {
+  if (!req || !user) return false;
+  if (req.requesterUid && user.uid && String(req.requesterUid) === String(user.uid)) {
+    return true;
+  }
+  const reqEmail = (req.requesterEmail || '').toLowerCase().trim();
+  const userEmail = (user.email || '').toLowerCase().trim();
+  if (reqEmail && userEmail && reqEmail === userEmail) {
+    return true;
+  }
+  const reqName = (req.requesterName || '').toLowerCase().trim();
+  const userName = (user.name || '').toLowerCase().trim();
+  if (reqName && userName && reqName === userName) {
+    return true;
+  }
+  return false;
+};
+
+export const filterScopedPurchasesForUser = (purchases: any[] = [], user: any): any[] => {
+  const { isRequesterOnly } = getPurchasingAccessLevel(user);
+  if (!isRequesterOnly) return purchases || [];
+  return (purchases || []).filter(p => isOwnPurchaseRequest(p, user));
+};
+
 // Generate friendly quotation code (e.g. COT-2026-001)
 export const generateQuotationCode = (existingCount: number = 0): string => {
   const year = new Date().getFullYear();

@@ -1,3 +1,12 @@
+## [v5.0.123] - 17 de Dezembro, 2026
+### Nex-Ai CLINIC (.CONFIG / .PURCHASING) — Novo Perfil Secretaria & Isolamento de Pedidos por Usuário
+- **Novo Perfil `Secretaria` (`authService.js`, `mockFirebase.js`, `ModuleSelector.jsx`, `ConfigPanel.jsx`, `hrConstants.js`):**
+  - Adicionado perfil **`Secretaria`** (`id: 'secretary'`) em `DEFAULT_USER_PROFILES` com auto-seed no Firestore (`user_profiles`), liberando **Recepção** (`write`), **Agenda** (`write`), **Compras** (`write` — como solicitante), **Manutenção** (`write`), **APAC**, **BI** e **Mural Assistencial** (`read`).
+  - Incluídos cargo **`Secretária`** e setor **`Secretaria`** em `hrConstants.js` com normalização automática.
+- **Privacidade Estrita de Solicitações em Compras (`purchasingService.ts`, `PurchasingPanel.jsx`):**
+  - Corrigida regra de `getPurchasingAccessLevel` para não promover usuários solicitantes com permissão `purchasing: 'write'` a `isPurchasingAdmin` (Comprador/Admin).
+  - Aplicado `filterScopedPurchasesForUser` e gravação de `requesterUid` nas solicitações: usuários solicitantes (`isRequesterOnly`, incluindo `Secretaria`) agora visualizam **exclusivamente os próprios pedidos de compra**, sem acesso aos pedidos ou totais de outros usuários e outros setores.
+
 ## [v5.0.122] - 17 de Dezembro, 2026
 ### Nex-Ai CLINIC (Global) — Catálogo Mestre Unificado & Expansão de Setores em Todo o Sistema
 - **Base Mestre Unificada (`src/data/hrConstants.js`):**

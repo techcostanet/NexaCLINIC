@@ -63,7 +63,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Mural de comunicados rápidos, altas hospitalares, internações por salão/turno e leitor de e-mails com IA.',
       icon: Megaphone,
       color: '#ec4899', // pink-500
-      allowedRoles: ['admin', 'nursing', 'commission', 'professional', 'clinical', 'doctor', 'receptionist', 'rh', 'sesmt']
+      allowedRoles: ['admin', 'nursing', 'commission', 'professional', 'clinical', 'doctor', 'receptionist', 'rh', 'sesmt', 'secretary']
     },
     {
       id: 'medical',
@@ -81,7 +81,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Admissão de pacientes, regulação de guias/APACs e controle presencial de diálise diária.',
       icon: Users,
       color: 'var(--secondary-color)',
-      allowedRoles: ['admin', 'professional', 'receptionist']
+      allowedRoles: ['admin', 'professional', 'receptionist', 'secretary']
     },
     {
       id: 'clinical',
@@ -144,7 +144,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Auditoria de guias APAC, faturamento SUS/Convênios, gestão de glosas e exportação de remessas BPA.',
       icon: FileText,
       color: '#ef4444', // red-500
-      allowedRoles: ['admin', 'financial', 'receptionist']
+      allowedRoles: ['admin', 'financial', 'receptionist', 'secretary']
     },
     {
       id: 'calendar',
@@ -153,16 +153,16 @@ export default function ModuleSelector({ user, onSelectModule }) {
       description: 'Grade horária diária, semanal e mensal, controle de salas, confirmação de pacientes e bloqueio de conflito de escalas.',
       icon: Calendar,
       color: '#06b6d4', // cyan-500
-      allowedRoles: ['admin', 'nursing', 'commission', 'professional', 'clinical', 'doctor', 'receptionist']
+      allowedRoles: ['admin', 'nursing', 'commission', 'professional', 'clinical', 'doctor', 'receptionist', 'secretary']
     },
     {
       id: 'purchasing',
       title: 'Compras & Cotações',
       subtitle: 'Nex-Ai.PROCURE — Suprimentos',
-      description: 'Solicitações de reposição/novos itens, aprovação de verba, cotação de 3 orçamentos e entrada automática no estoque.',
+      description: 'Solicitações de compra, aprovação de verba, cotações e ordens de compra.',
       icon: ShoppingCart,
       color: '#f59e0b', // amber-500
-      allowedRoles: ['admin', 'professional', 'rh', 'receptionist']
+      allowedRoles: ['admin', 'professional', 'rh', 'receptionist', 'secretary']
     },
     {
       id: 'requisitions',

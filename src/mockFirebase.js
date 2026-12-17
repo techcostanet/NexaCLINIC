@@ -2008,10 +2008,20 @@ const getDB = () => {
         { id: 'stock_keeper', name: 'Almoxarifado & Farmácia', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'read', calendar: 'none', stock: 'write', maintenance: 'read', purchasing: 'write', requisitions: 'write', apac: 'none', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } },
         { id: 'technician', name: 'Manutenção & Engenharia Clínica', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'read', maintenance: 'write', purchasing: 'read', requisitions: 'read', apac: 'none', finance: 'none', hr: 'none', sesmt: 'read', config: 'none' } },
         { id: 'apac', name: 'Faturamento & APACs', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'read', clinical: 'none', calendar: 'none', stock: 'none', maintenance: 'none', purchasing: 'none', requisitions: 'none', apac: 'write', finance: 'read', hr: 'none', sesmt: 'none', config: 'none' } },
-        { id: 'purchasing', name: 'Compras & Suprimentos', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'read', maintenance: 'none', purchasing: 'write', requisitions: 'read', apac: 'none', finance: 'read', hr: 'none', sesmt: 'none', config: 'none' } }
+        { id: 'purchasing', name: 'Compras & Suprimentos', permissions: { assist: 'none', medical: 'none', index: 'read', reception: 'none', clinical: 'none', calendar: 'none', stock: 'read', maintenance: 'none', purchasing: 'write', requisitions: 'read', apac: 'none', finance: 'read', hr: 'none', sesmt: 'none', config: 'none' } },
+        { id: 'secretary', name: 'Secretaria', permissions: { assist: 'read', medical: 'none', index: 'read', reception: 'write', clinical: 'none', multi: 'none', calendar: 'write', stock: 'none', maintenance: 'write', purchasing: 'write', requisitions: 'none', commissions: 'none', apac: 'read', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' } }
       ];
       updated = true;
     } else {
+      const hasSecretary = parsed.user_profiles.some(p => p.id === 'secretary');
+      if (!hasSecretary) {
+        parsed.user_profiles.push({
+          id: 'secretary',
+          name: 'Secretaria',
+          permissions: { assist: 'read', medical: 'none', index: 'read', reception: 'write', clinical: 'none', multi: 'none', calendar: 'write', stock: 'none', maintenance: 'write', purchasing: 'write', requisitions: 'none', commissions: 'none', apac: 'read', finance: 'none', hr: 'none', sesmt: 'none', config: 'none' }
+        });
+        updated = true;
+      }
       const hasNursing = parsed.user_profiles.some(p => p.id === 'nursing');
       if (!hasNursing) {
         parsed.user_profiles.push({

@@ -1698,7 +1698,7 @@ export default function ConfigPanel() {
                               backgroundColor: user.role === 'admin' ? '#fee2e2' : user.role === 'commission' ? '#ffe4e6' : user.role === 'nursing' ? '#e0f2fe' : '#f1f5f9',
                               color: user.role === 'admin' ? '#991b1b' : user.role === 'commission' ? '#be123c' : user.role === 'nursing' ? '#0369a1' : '#475569'
                             }}>
-                              {profile ? profile.name : (user.role === 'rh' || user.role === 'hr' ? 'Recursos Humanos (RH)' : user.role === 'commission' ? 'Comissão' : user.role === 'nursing' ? 'Enfermagem' : user.role)}
+                              {profile ? profile.name : (user.role === 'rh' || user.role === 'hr' ? 'Recursos Humanos (RH)' : user.role === 'commission' ? 'Comissão' : user.role === 'nursing' ? 'Enfermagem' : user.role === 'secretary' ? 'Secretaria' : user.role)}
                             </span>
                           </td>
                           <td>{emp ? emp.name : <span style={{ color: 'var(--text-muted)' }}>Nenhum</span>}</td>
