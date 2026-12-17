@@ -86,8 +86,11 @@ service cloud.firestore {
       allow write: if isAuthenticated();
     }
 
-    // Purchases & Invoices Collection Rules
+    // Purchases, Sector Counts & Invoices Collection Rules
     match /purchases/{purchaseId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /purchase_sector_counts/{countId} {
       allow read, write: if isAuthenticated();
     }
     match /purchase_invoices/{invoiceId} {

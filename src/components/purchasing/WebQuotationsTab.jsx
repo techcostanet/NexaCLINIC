@@ -1109,7 +1109,7 @@ export default function WebQuotationsTab({
         </button>
       </div>
 
-      {/* Solicitações Aprovadas Prontas para Cotação */}
+      {/* Pedidos Aprovados Prontos para Cotação */}
       {approvedRequests && approvedRequests.length > 0 && (
         <div style={{
           backgroundColor: '#eff6ff',
@@ -1124,7 +1124,7 @@ export default function WebQuotationsTab({
         }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <strong style={{ fontSize: '0.86rem', color: '#1e40af' }}>
-              {approvedRequests.length} solicitação(ões) aprovada(s) aguardando compra ou cotação
+              {approvedRequests.length} pedido(s) aprovado(s) aguardando compra ou cotação
             </strong>
             <span style={{ fontSize: '0.76rem', color: '#3b82f6' }}>
               Clique em um pedido abaixo para abrir uma cotação com os itens já preenchidos:
@@ -1501,7 +1501,7 @@ export default function WebQuotationsTab({
                           value=""
                           onChange={(e) => handleImportApprovedRequest(e.target.value)}
                           style={{ ...styles.input, width: 'auto', minWidth: '190px', fontSize: '0.78rem', padding: '0.3rem 0.5rem' }}
-                          title="Importar itens de solicitação já aprovada"
+                          title="Importar itens de pedido já aprovado"
                         >
                           <option value="">Importar pedido aprovado...</option>
                           {approvedRequests.map(req => (

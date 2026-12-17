@@ -45,8 +45,17 @@ export default function PurchaseDetailsModal({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <h3 style={styles.modalTitle}>
-                  Solicitação #{request.code || request.id?.substring(0, 8)}
+                  Pedido #{request.code || request.id?.substring(0, 8)}
                 </h3>
+                {request.originCountCode && (
+                  <span style={{
+                    ...styles.statusBadge,
+                    backgroundColor: '#e0f2fe',
+                    color: '#0369a1'
+                  }}>
+                    Contagem #{request.originCountCode}
+                  </span>
+                )}
                 <span style={{
                   ...styles.statusBadge,
                   backgroundColor: badge.bg,
@@ -94,11 +103,11 @@ export default function PurchaseDetailsModal({
             </div>
 
             <div style={styles.metaCard}>
-              <span style={styles.metaLabel}>Total de Insumos</span>
+              <span style={styles.metaLabel}>Total de Itens</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.2rem' }}>
                 <Layers size={15} color="#0891b2" />
                 <strong style={{ fontSize: '1.1rem', color: '#0891b2' }}>
-                  {items.length} {items.length === 1 ? 'insumo' : 'insumos'}
+                  {items.length} {items.length === 1 ? 'item' : 'itens'}
                 </strong>
               </div>
             </div>
@@ -110,16 +119,16 @@ export default function PurchaseDetailsModal({
             <div style={styles.timelineWrapper}>
               <div style={styles.timelineTrack}></div>
               <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative', width: '100%' }}>
-                {['Solicitado', 'Gestor', 'Diretor', 'Cotação', 'Finalizado'].map((step, idx) => {
+                {['Pedido', 'Gestor', 'Diretor', 'Cotação', 'Finalizado'].map((step, idx) => {
                   let isDone = false;
-                  if (step === 'Solicitado') isDone = true;
+                  if (step === 'Pedido') isDone = true;
                   if (step === 'Gestor' && ['Aguardando Diretor', 'Aguardando Cotação', 'Finalizado'].includes(request.status)) isDone = true;
                   if (step === 'Diretor' && ['Aguardando Cotação', 'Finalizado'].includes(request.status)) isDone = true;
                   if (step === 'Cotação' && request.status === 'Finalizado') isDone = true;
                   if (step === 'Finalizado' && request.status === 'Finalizado') isDone = true;
 
                   const isCurrent = (
-                    (step === 'Solicitado' && request.status === 'Aguardando Gestor') ||
+                    (step === 'Pedido' && request.status === 'Aguardando Gestor') ||
                     (step === 'Gestor' && request.status === 'Aguardando Gestor') ||
                     (step === 'Diretor' && request.status === 'Aguardando Diretor') ||
                     (step === 'Cotação' && request.status === 'Aguardando Cotação') ||
@@ -209,7 +218,7 @@ export default function PurchaseDetailsModal({
           {/* Tabela de Insumos */}
           <div style={styles.itemsSection}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-              <span style={styles.sectionTitle}>Insumos Solicitados ({items.length})</span>
+              <span style={styles.sectionTitle}>Itens do Pedido ({items.length})</span>
             </div>
 
             <div style={styles.itemsTableWrapper}>
@@ -217,9 +226,10 @@ export default function PurchaseDetailsModal({
                 <thead>
                   <tr>
                     <th style={{ ...styles.itemsTh, width: '40px' }}>#</th>
-                    <th style={{ ...styles.itemsTh, width: '90px' }}>Tipo</th>
-                    <th style={styles.itemsTh}>Insumo / Descrição</th>
-                    <th style={{ ...styles.itemsTh, width: '130px' }}>Quantidade</th>
+                    <th style={{ ...styles.itemsTh, width: '85px' }}>Tipo</th>
+                    <th style={styles.itemsTh}>Item</th>
+                    <th style={{ ...styles.itemsTh, width: '125px' }}>Contagem</th>
+                    <th style={{ ...styles.itemsTh, width: '115px' }}>Quantidade</th>
                     <th style={styles.itemsTh}>Especificação</th>
                   </tr>
                 </thead>
@@ -230,15 +240,29 @@ export default function PurchaseDetailsModal({
                       <td style={styles.itemsTd}>
                         <span style={{
                           ...styles.itemTypeBadge,
-                          backgroundColor: it.type === 'Reposição' ? '#ecfeff' : '#fdf4ff',
-                          color: it.type === 'Reposição' ? '#0891b2' : '#a21caf',
-                          borderColor: it.type === 'Reposição' ? '#cffafe' : '#f5d0fe'
+                          backgroundColor: it.type === 'Reposição' ? '#ecfeff' : '#f0f9ff',
+                          color: it.type === 'Reposição' ? '#0891b2' : '#0369a1',
+                          borderColor: it.type === 'Reposição' ? '#cffafe' : '#bae6fd'
                         }}>
-                          {it.type === 'Reposição' ? '📦 Estoque' : '✨ Novo'}
+                          {it.type === 'Reposição' ? 'Estoque' : 'Pedido'}
                         </span>
                       </td>
                       <td style={{ ...styles.itemsTd, fontWeight: '700', color: 'var(--text-primary)' }}>
                         {it.productName}
+                      </td>
+                      <td style={styles.itemsTd}>
+                        {it.lastCountedQty !== undefined && it.lastCountedQty !== null ? (
+                          <div style={{ fontSize: '0.78rem' }}>
+                            <strong style={{ color: '#0369a1' }}>{it.lastCountedQty} {it.unit}</strong>
+                            {it.lastCountedAt && (
+                              <span style={{ display: 'block', fontSize: '0.68rem', color: '#64748b' }}>
+                                {new Date(it.lastCountedAt).toLocaleDateString('pt-BR')}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span style={{ color: '#94a3b8', fontSize: '0.78rem' }}>-</span>
+                        )}
                       </td>
                       <td style={styles.itemsTd}>
                         <strong style={{ color: '#0891b2', fontSize: '0.9rem' }}>{it.quantity}</strong>{' '}

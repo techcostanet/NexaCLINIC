@@ -1,3 +1,19 @@
+## [v5.0.124] - 17 de Dezembro, 2026
+### Nex-Ai CLINIC (.STOCK / .PURCHASING) — Contagem de Estoque por Setor, Vínculo no Pedido & Padronização "Pedido"
+- **Setorização Progressiva de Produtos (`.STOCK` & `Contagem`):**
+  - Adicionado campo **`Setor`** (`purchasingSector`) no cadastro de produtos do estoque (`StockPanel.jsx` / `useStockLogic.jsx`), com todos os **57 setores/áreas** de `CLINIC_ALL_SECTORS` prontos para classificação progressiva.
+  - Adicionado seletor rápido inline de **`Setor`** na aba **`Contagem`**, permitindo ao próprio usuário categorizar produtos ainda sem setor diretamente durante a conferência.
+- **Nova Aba `Contagem` em Compras (`SectorCountTab.jsx`, `purchasingService.ts`, `PurchasingPanel.jsx`, `firestore.rules`):**
+  - Nova tela dedicada **`Contagem`** acessível a qualquer solicitante (incluindo **`Secretaria`**), permitindo contar produtos de qualquer setor (sem travar o usuário a um único setor) ou adicionar **`+ Item Avulso`**.
+  - Registra na coleção **`purchase_sector_counts`** **tudo o que foi contado** pelo usuário (`Contado` e `Pedir` separados — salvando inclusive itens em nível suficiente que não precisam ser pedidos).
+  - Isolamento de histórico respeitando o perfil: solicitantes comuns visualizam apenas as próprias contagens no **`Histórico`**; gestores e compradores visualizam as contagens da unidade.
+  - Botão **`Salvar e Gerar Pedido`** e ação no histórico convertem diretamente os itens com quantidade a pedir em um **Pedido de Compra** pré-preenchido e vinculado à contagem de origem (`originCountId` / `originCountCode`).
+- **Rastreabilidade da Última Contagem no Pedido (`PurchaseRequestModal.jsx`, `PurchaseDetailsModal.jsx`, `PurchasingPanel.jsx`):**
+  - Ao adicionar ou visualizar um item no Pedido, o sistema busca automaticamente a **última contagem do usuário** para aquele produto (`getLatestUserProductCountsMap`), exibe o selo com quantidade e data da última contagem e grava `lastCountedQty`, `lastCountedAt` e `lastCountCode` no item do pedido.
+  - Coluna **`Contagem`** exibida no modal de criação/edição, nos Detalhes do Pedido, na esteira Estendida e nas pílulas de Aprovação.
+- **Padronização de Terminologia (`Solicitação` ➡️ `Pedido`):**
+  - Substituído o termo *Solicitação / Solicitações* por **`Pedido` / `Pedidos` (`Pedido de Compra`)** em abas, botões (`+ Novo Pedido`, `Pedido em Lote`, `Pedir`), cabeçalhos, etapas do fluxo (`Pedido` → `Gestor` → `Diretor` → `Cotação` → `Finalizado`), **`WebQuotationsTab.jsx`**, **`ModuleSelector.jsx`** e manual **`moduleGuidesData.js`**.
+
 ## [v5.0.123] - 17 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CONFIG / .PURCHASING) — Novo Perfil Secretaria & Isolamento de Pedidos por Usuário
 - **Novo Perfil `Secretaria` (`authService.js`, `mockFirebase.js`, `ModuleSelector.jsx`, `ConfigPanel.jsx`, `hrConstants.js`):**

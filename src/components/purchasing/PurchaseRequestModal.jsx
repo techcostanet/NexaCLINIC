@@ -16,6 +16,7 @@ export default function PurchaseRequestModal({
   editingRequest = null,
   inventoryItems = [],
   stockConnected = false,
+  latestUserCounts = null,
   currentUser = null,
   actionLoading = false
 }) {
@@ -35,6 +36,8 @@ export default function PurchaseRequestModal({
   const [quantity, setQuantity] = useState(1);
   const [unit, setUnit] = useState('Unidade');
   const [specification, setSpecification] = useState('');
+  const [countedQtyInput, setCountedQtyInput] = useState('');
+  const [matchedCountMeta, setMatchedCountMeta] = useState(null);
   const [formError, setFormError] = useState('');
 
   const searchContainerRef = useRef(null);
@@ -91,6 +94,8 @@ export default function PurchaseRequestModal({
       setQuantity(1);
       setUnit('Unidade');
       setSpecification('');
+      setCountedQtyInput('');
+      setMatchedCountMeta(null);
     }
   }, [show, editingRequest, stockConnected]);
 
@@ -123,6 +128,18 @@ export default function PurchaseRequestModal({
     }).slice(0, 60);
   }, [inventoryItems, stockSearchQuery]);
 
+  const lookupLastCountSnapshot = (productId, productName) => {
+    if (!latestUserCounts) return null;
+    if (productId && latestUserCounts.byProductId?.has(productId)) {
+      return latestUserCounts.byProductId.get(productId);
+    }
+    const norm = normalizeText(productName);
+    if (norm && latestUserCounts.byProductName?.has(norm)) {
+      return latestUserCounts.byProductName.get(norm);
+    }
+    return null;
+  };
+
   // Selecionar insumo do estoque pelo autocomplete
   const handleSelectStockItem = (item) => {
     setSelectedStockId(item.id);
@@ -132,6 +149,14 @@ export default function PurchaseRequestModal({
     if (item.unit) {
       setUnit(item.unit);
     }
+    const snap = lookupLastCountSnapshot(item.id, item.name);
+    if (snap) {
+      setMatchedCountMeta(snap);
+      setCountedQtyInput(String(snap.countedQty));
+    } else {
+      setMatchedCountMeta(null);
+      setCountedQtyInput('');
+    }
     setFormError('');
   };
 
@@ -140,6 +165,8 @@ export default function PurchaseRequestModal({
     setSelectedStockItem(null);
     setStockSearchQuery('');
     setUnit('Unidade');
+    setMatchedCountMeta(null);
+    setCountedQtyInput('');
   };
 
   if (!show) return null;
@@ -177,6 +204,14 @@ export default function PurchaseRequestModal({
       return;
     }
 
+    const parsedCounted = countedQtyInput !== '' && countedQtyInput !== undefined
+      ? parseFloat(String(countedQtyInput).replace(',', '.'))
+      : null;
+    const autoSnap = lookupLastCountSnapshot(prodId, finalName);
+    const resolvedCounted = (parsedCounted !== null && !Number.isNaN(parsedCounted))
+      ? parsedCounted
+      : (autoSnap ? autoSnap.countedQty : undefined);
+
     const newItem = {
       id: 'item_' + Math.random().toString(36).substr(2, 9),
       type: stockConnected ? itemType : 'Novo',
@@ -184,7 +219,12 @@ export default function PurchaseRequestModal({
       productName: finalName,
       quantity: qtyNum,
       unit: unit.trim() || 'Unidade',
-      specification: specification.trim()
+      specification: specification.trim(),
+      ...(resolvedCounted !== undefined ? {
+        lastCountedQty: resolvedCounted,
+        lastCountedAt: (matchedCountMeta?.countedAt || autoSnap?.countedAt || new Date().toISOString()),
+        lastCountCode: matchedCountMeta?.countCode || autoSnap?.countCode || ''
+      } : {})
     };
 
     setItems(prev => [...prev, newItem]);
@@ -198,6 +238,8 @@ export default function PurchaseRequestModal({
     setQuantity(1);
     setUnit('Unidade');
     setSpecification('');
+    setCountedQtyInput('');
+    setMatchedCountMeta(null);
     setFormError('');
   };
 
@@ -227,6 +269,14 @@ export default function PurchaseRequestModal({
       }
 
       if (draftName) {
+        const parsedCounted = countedQtyInput !== '' && countedQtyInput !== undefined
+          ? parseFloat(String(countedQtyInput).replace(',', '.'))
+          : null;
+        const autoSnap = lookupLastCountSnapshot(draftId, draftName);
+        const resolvedCounted = (parsedCounted !== null && !Number.isNaN(parsedCounted))
+          ? parsedCounted
+          : (autoSnap ? autoSnap.countedQty : undefined);
+
         finalItems.push({
           id: 'item_' + Math.random().toString(36).substr(2, 9),
           type: stockConnected ? itemType : 'Novo',
@@ -234,18 +284,23 @@ export default function PurchaseRequestModal({
           productName: draftName,
           quantity: Math.max(0.01, parseFloat(quantity) || 1),
           unit: unit.trim() || 'Unidade',
-          specification: specification.trim()
+          specification: specification.trim(),
+          ...(resolvedCounted !== undefined ? {
+            lastCountedQty: resolvedCounted,
+            lastCountedAt: (matchedCountMeta?.countedAt || autoSnap?.countedAt || new Date().toISOString()),
+            lastCountCode: matchedCountMeta?.countCode || autoSnap?.countCode || ''
+          } : {})
         });
       }
     }
 
     if (finalItems.length === 0) {
-      setFormError('Adicione pelo menos um insumo para criar o pedido de solicitação.');
+      setFormError('Adicione pelo menos um item para criar o pedido de compra.');
       return;
     }
 
     if (!justification.trim()) {
-      setFormError('Preencha a justificativa da solicitação.');
+      setFormError('Preencha a justificativa do pedido de compra.');
       return;
     }
 
@@ -253,7 +308,9 @@ export default function PurchaseRequestModal({
       sector,
       priority,
       justification: justification.trim(),
-      items: finalItems
+      items: finalItems,
+      originCountId: editingRequest?.originCountId || '',
+      originCountCode: editingRequest?.originCountCode || ''
     });
   };
 
@@ -268,14 +325,16 @@ export default function PurchaseRequestModal({
             </div>
             <div>
               <h3 style={styles.modalTitle}>
-                {editingRequest ? `Editar Solicitação #${editingRequest.code || ''}` : 'Novo Pedido de Compra'}
+                {editingRequest?.id ? `Editar Pedido #${editingRequest.code || ''}` : 'Novo Pedido de Compra'}
               </h3>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                {editingRequest
-                  ? 'Atualize os dados e itens da solicitação'
-                  : stockConnected
-                    ? 'Inclua múltiplos insumos (estoque ou novos) em um único pedido'
-                    : 'Adicione um ou mais itens ao pedido de compra para aprovação e aquisição'}
+                {editingRequest?.id
+                  ? 'Atualize os dados e itens do pedido de compra'
+                  : editingRequest?.originCountCode
+                    ? `Originado da Contagem #${editingRequest.originCountCode}`
+                    : stockConnected
+                      ? 'Inclua itens do estoque ou livres em um único pedido de compra'
+                      : 'Adicione um ou mais itens ao pedido de compra para aprovação e aquisição'}
               </span>
             </div>
           </div>
@@ -517,19 +576,45 @@ export default function PurchaseRequestModal({
                   type="text"
                   placeholder="Ex: Papel A4, Álcool 70%, Teclado USB, Luva de Procedimento..."
                   value={newItemName}
-                  onChange={(e) => setNewItemName(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewItemName(val);
+                    const snap = lookupLastCountSnapshot('', val);
+                    if (snap) {
+                      setMatchedCountMeta(snap);
+                      setCountedQtyInput(String(snap.countedQty));
+                    } else {
+                      setMatchedCountMeta(null);
+                    }
+                  }}
                   style={styles.modalInput}
                 />
               </div>
             )}
 
-            {/* Linha de Quantidade, Unidade, Especificação e Botão Adicionar */}
-            <div style={{ display: 'grid', gridTemplateColumns: '100px 110px 1fr auto', gap: '0.65rem', alignItems: 'flex-end', marginTop: '0.5rem' }}>
+            {/* Linha de Contagem, Quantidade, Unidade, Especificação e Botão Adicionar */}
+            <div style={{ display: 'grid', gridTemplateColumns: '95px 95px 100px 1fr auto', gap: '0.55rem', alignItems: 'flex-end', marginTop: '0.5rem' }}>
+              <div>
+                <label style={styles.formLabel} title="Última contagem encontrada no setor">
+                  Contado
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="-"
+                  value={countedQtyInput}
+                  onChange={(e) => setCountedQtyInput(e.target.value)}
+                  style={styles.modalInput}
+                />
+              </div>
+
               <div>
                 <label style={styles.formLabel}>Quantidade</label>
                 <input 
                   type="number"
-                  min="1"
+                  min="0.01"
+                  step="0.01"
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
                   style={styles.modalInput}
@@ -597,9 +682,10 @@ export default function PurchaseRequestModal({
                   <thead>
                     <tr>
                       <th style={{ ...styles.itemsTh, width: '40px' }}>#</th>
-                      <th style={{ ...styles.itemsTh, width: '90px' }}>Tipo</th>
-                      <th style={styles.itemsTh}>Insumo</th>
-                      <th style={{ ...styles.itemsTh, width: '120px' }}>Quantidade</th>
+                      <th style={{ ...styles.itemsTh, width: '85px' }}>Tipo</th>
+                      <th style={styles.itemsTh}>Item</th>
+                      <th style={{ ...styles.itemsTh, width: '105px' }}>Contagem</th>
+                      <th style={{ ...styles.itemsTh, width: '105px' }}>Pedido</th>
                       <th style={styles.itemsTh}>Especificação</th>
                       <th style={{ ...styles.itemsTh, width: '45px', textAlign: 'center' }}>Ação</th>
                     </tr>
@@ -615,11 +701,20 @@ export default function PurchaseRequestModal({
                             color: it.type === 'Reposição' ? '#0891b2' : '#0369a1',
                             borderColor: it.type === 'Reposição' ? '#cffafe' : '#bae6fd'
                           }}>
-                            {it.type === 'Reposição' ? 'Estoque' : 'Solicitado'}
+                            {it.type === 'Reposição' ? 'Estoque' : 'Pedido'}
                           </span>
                         </td>
                         <td style={{ ...styles.itemsTd, fontWeight: '700', color: 'var(--text-primary)' }}>
                           {it.productName}
+                        </td>
+                        <td style={styles.itemsTd}>
+                          {it.lastCountedQty !== undefined && it.lastCountedQty !== null ? (
+                            <span style={{ fontSize: '0.76rem', color: '#0369a1', fontWeight: '700' }}>
+                              {it.lastCountedQty} {it.unit || ''}
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>-</span>
+                          )}
                         </td>
                         <td style={styles.itemsTd}>
                           <strong style={{ color: '#0891b2', fontSize: '0.9rem' }}>{it.quantity}</strong>{' '}
@@ -664,7 +759,7 @@ export default function PurchaseRequestModal({
                 cursor: (actionLoading || items.length === 0) ? 'not-allowed' : 'pointer'
               }}
             >
-              {actionLoading ? 'Salvando...' : editingRequest ? 'Atualizar Solicitação' : `Enviar Solicitação (${items.length} ${items.length === 1 ? 'insumo' : 'insumos'})`}
+              {actionLoading ? 'Salvando...' : editingRequest?.id ? 'Atualizar Pedido' : `Enviar Pedido (${items.length} ${items.length === 1 ? 'item' : 'itens'})`}
             </button>
           </div>
         </form>

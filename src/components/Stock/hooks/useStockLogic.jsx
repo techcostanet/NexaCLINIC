@@ -693,7 +693,8 @@ export function useStockLogic(currentUser) {
       price: '0.00',
       hasBatchControl: false,
       isControlled: false,
-      defaultSectorId: stockLocations[0]?.id || sectors[0]?.id || ''
+      defaultSectorId: stockLocations[0]?.id || sectors[0]?.id || '',
+      purchasingSector: ''
     });
     setShowItemModal(true);
   };
@@ -709,7 +710,8 @@ export function useStockLogic(currentUser) {
       price: item.price ? item.price.toString() : '0.00',
       hasBatchControl: !!item.hasBatchControl,
       isControlled: !!item.isControlled,
-      defaultSectorId: item.defaultSectorId || item.defaultLocationId || (stockLocations[0]?.id || sectors[0]?.id || '')
+      defaultSectorId: item.defaultSectorId || item.defaultLocationId || (stockLocations[0]?.id || sectors[0]?.id || ''),
+      purchasingSector: item.purchasingSector || ''
     });
     setShowItemModal(true);
   };
@@ -733,6 +735,7 @@ export function useStockLogic(currentUser) {
         hasBatchControl: !!itemForm.hasBatchControl,
         isControlled: !!itemForm.isControlled,
         defaultSectorId: itemForm.defaultSectorId,
+        purchasingSector: itemForm.purchasingSector || '',
         unitId: targetUnitId,
         unit: targetUnit
       };

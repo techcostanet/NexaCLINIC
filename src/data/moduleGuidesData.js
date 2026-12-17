@@ -2457,8 +2457,12 @@ export const MODULE_GUIDES = {
     color: '#0891b2',
     recursos: [
       {
+        title: 'Contagem de Estoque por Setor',
+        desc: 'Aba dedicada ("Contagem") para qualquer solicitante registrar a contagem física dos insumos do seu setor ou de outros setores antes de pedir, salvando inclusive itens suficientes no histórico e vinculando a última quantidade contada automaticamente a cada item do Pedido de Compra.'
+      },
+      {
         title: 'Pedidos Multi-Itens',
-        desc: 'Criação de pedidos consolidados contendo múltiplos insumos em uma única solicitação (#SOL-YYYY-XXX), mesclando produtos do estoque e novos itens livres.'
+        desc: 'Criação de pedidos consolidados contendo múltiplos insumos em um único pedido (#SOL-YYYY-XXX), mesclando produtos do estoque e novos itens livres, com histórico automático da última contagem.'
       },
       {
         title: '3 Modos de Visualização da Esteira',
@@ -2466,7 +2470,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Gestão & Autonomia do Solicitante',
-        desc: 'Possibilidade de editar ou excluir solicitações enquanto estiverem em análise inicial (Aguardando Gestor) ou em caso de recusa.'
+        desc: 'Possibilidade de editar ou excluir pedidos enquanto estiverem em análise inicial (Aguardando Gestor) ou em caso de recusa.'
       },
       {
         title: 'Cotações Web com Fornecedores',
@@ -2519,13 +2523,23 @@ export const MODULE_GUIDES = {
     ],
     tutorial: [
       {
+        title: 'Como Fazer a Contagem de Estoque e Gerar Pedido',
+        steps: [
+          'Acesse a aba "Contagem" no módulo de Compras.',
+          'Filtre pelo Setor desejado (ou visualize Todos / Sem Setor). Caso algum produto ainda não tenha setor vinculado, defina o setor diretamente na lista ou no cadastro de Produtos do módulo Estoque.',
+          'Preencha a coluna "Contado" com a quantidade física conferida e informe na coluna "Pedir" apenas o que precisa ser reposto (deixe em branco/zero o que não precisa pedir).',
+          'Use "+ Item Avulso" caso precise contar ou pedir algum item que não esteja no catálogo.',
+          'Clique em "Salvar Contagem" para registrar tudo no histórico do usuário ou em "Salvar e Gerar Pedido" para enviar os itens necessários direto ao formulário de Pedido de Compra com a última contagem vinculada.'
+        ]
+      },
+      {
         title: 'Como Criar um Pedido Multi-Itens',
         steps: [
-          'Acesse o Nex-Ai.PROCURE e clique no botão "+ Nova Solicitação".',
+          'Acesse a aba "Pedidos" e clique no botão "+ Novo Pedido".',
           'Selecione o Setor demandante e informe a Prioridade (Normal ou Urgente) e a Justificativa.',
-          'Digite o nome do Item desejado (ou selecione do Estoque quando a integração estiver ligada em .CONFIG), informe Quantidade, Unidade e Especificação e clique em "Adicionar".',
+          'Digite o nome do Item desejado (ou selecione do Estoque quando a integração estiver ligada em .CONFIG), informe Quantidade, Contagem (preenchida automaticamente com sua última contagem caso exista) e clique em "Adicionar".',
           'Repita o passo anterior para quantos itens desejar incluir no mesmo pedido.',
-          'Confira a tabela de itens e clique em "Enviar Solicitação".'
+          'Confira a tabela de itens e clique em "Enviar Pedido".'
         ]
       },
       {
@@ -2539,7 +2553,7 @@ export const MODULE_GUIDES = {
       {
         title: 'Como Alternar os Modos de Visualização e Editar',
         steps: [
-          'No topo da Esteira de Solicitações, utilize os botões "Compacta", "Normal" e "Estendida" para escolher a densidade de visualização.',
+          'No topo da Esteira de Pedidos, utilize os botões "Compacta", "Normal" e "Estendida" para escolher a densidade de visualização.',
           'Para inspecionar todos os itens e a linha do tempo, clique no ícone de visualização (👁️) da linha ou card.',
           'Para corrigir itens ou justificativas, clique no botão de edição (✏️) disponível enquanto o status for "Aguardando Gestor".'
         ]

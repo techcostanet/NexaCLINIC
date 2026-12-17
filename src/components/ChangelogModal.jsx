@@ -6,6 +6,18 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.124',
+      date: '17/12/2026',
+      title: 'Nex-Ai CLINIC (.STOCK / .PURCHASING) — Contagem de Estoque por Setor, Vínculo no Pedido & Terminologia "Pedido"',
+      description: 'Criada a rotina completa de Contagem Física de Estoque antes do Pedido de Compra, setorização progressiva de produtos com os 57 setores da clínica e padronização do termo "Solicitação" para "Pedido".',
+      changes: [
+        { type: 'Setor nos Produtos', text: 'Novo campo "Setor" (purchasingSector) no modal de Produtos do Estoque (.STOCK) e classificação inline dentro da nova aba Contagem com todos os 57 setores de CLINIC_ALL_SECTORS.' },
+        { type: 'Nova Aba Contagem', text: 'Solicitantes podem contar itens de qualquer setor (com filtro por Setor, Sem Setor e Todos + Item Avulso), gravando tudo que foi contado no histórico (purchase_sector_counts) — mesmo itens não pedidos — e gerando o Pedido em 1 clique.' },
+        { type: 'Última Contagem no Pedido', text: 'Cada item do Pedido registra e exibe automaticamente a última contagem física feita pelo usuário (quantidade, data e código #CNT), visível também para Aprovadores, Estendida e Detalhes.' },
+        { type: 'Padrão "Pedido"', text: 'Termos "Solicitação / Solicitações" unificados para "Pedido / Pedidos" em abas, modais, etapas do fluxo, Cotações Web, Seletor de Módulos e Manual.' }
+      ]
+    },
+    {
       version: 'v5.0.123',
       date: '17/12/2026',
       title: 'Nex-Ai CLINIC (.CONFIG / .PURCHASING) — Novo Perfil Secretaria & Privacidade Estrita de Pedidos por Solicitante',

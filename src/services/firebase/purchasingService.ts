@@ -209,6 +209,218 @@ export const filterScopedPurchasesForUser = (purchases: any[] = [], user: any): 
   return (purchases || []).filter(p => isOwnPurchaseRequest(p, user));
 };
 
+export interface PurchaseSectorCountItem {
+  productId?: string;
+  productName: string;
+  unit: string;
+  category?: string;
+  sectorId?: string;
+  sectorName?: string;
+  countedQty: number;
+  minStock?: number;
+  idealStock?: number;
+  requestedQty?: number;
+  notes?: string;
+}
+
+export interface PurchaseSectorCount {
+  id?: string;
+  code: string; // e.g. CNT-2026-001
+  userUid?: string;
+  userEmail?: string;
+  userName: string;
+  unitId: string;
+  unit: string;
+  sectorFilter?: string;
+  notes?: string;
+  totalCounted: number;
+  totalRequestedItems: number;
+  linkedPurchaseId?: string;
+  linkedPurchaseCode?: string;
+  items: PurchaseSectorCountItem[];
+  countedAt: string;
+  createdAt?: string;
+}
+
+export const generateSectorCountCode = (existingCountOrList: number | PurchaseSectorCount[] = 0): string => {
+  const year = new Date().getFullYear();
+  let nextNum = 1;
+  if (Array.isArray(existingCountOrList)) {
+    const yearPrefix = `CNT-${year}-`;
+    const maxExisting = existingCountOrList.reduce((max, item) => {
+      const code = String(item?.code || '');
+      if (code.startsWith(yearPrefix)) {
+        const parsed = parseInt(code.slice(yearPrefix.length), 10);
+        if (!Number.isNaN(parsed) && parsed > max) return parsed;
+      }
+      return max;
+    }, existingCountOrList.length);
+    nextNum = maxExisting + 1;
+  } else {
+    const n = Number(existingCountOrList);
+    nextNum = (Number.isFinite(n) ? n : 0) + 1;
+  }
+  const seq = String(nextNum).padStart(3, '0');
+  return `CNT-${year}-${seq}`;
+};
+
+export const getPurchaseSectorCounts = async (): Promise<PurchaseSectorCount[]> => {
+  if (USE_MOCK) {
+    const local = localStorage.getItem('nexa_purchase_sector_counts');
+    return local ? JSON.parse(local) : [];
+  }
+
+  try {
+    const { getFirestore, collection, getDocs, orderBy, query } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const q = query(collection(db, 'purchase_sector_counts'), orderBy('countedAt', 'desc'));
+    const snap = await getDocs(q);
+    return snap.docs.map(d => ({ id: d.id, ...d.data() } as PurchaseSectorCount));
+  } catch (e) {
+    try {
+      const { getFirestore, collection, getDocs } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      const snap = await getDocs(collection(db, 'purchase_sector_counts'));
+      return snap.docs
+        .map(d => ({ id: d.id, ...d.data() } as PurchaseSectorCount))
+        .sort((a, b) => (b.countedAt || '').localeCompare(a.countedAt || ''));
+    } catch (err) {
+      console.error('Erro ao buscar contagens de setor:', err);
+      const local = localStorage.getItem('nexa_purchase_sector_counts');
+      return local ? JSON.parse(local) : [];
+    }
+  }
+};
+
+export const createPurchaseSectorCount = async (
+  countData: Omit<PurchaseSectorCount, 'id'>
+): Promise<PurchaseSectorCount> => {
+  const nowIso = new Date().toISOString();
+  const payload = {
+    ...countData,
+    countedAt: countData.countedAt || nowIso,
+    createdAt: nowIso
+  };
+
+  if (USE_MOCK) {
+    const list = await getPurchaseSectorCounts();
+    const created = { id: 'cnt_' + Date.now(), ...payload };
+    list.unshift(created);
+    localStorage.setItem('nexa_purchase_sector_counts', JSON.stringify(list));
+    return created;
+  }
+
+  try {
+    const { getFirestore, collection, addDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const docRef = await addDoc(collection(db, 'purchase_sector_counts'), payload);
+    const created = { id: docRef.id, ...payload };
+    try {
+      const local = JSON.parse(localStorage.getItem('nexa_purchase_sector_counts') || '[]');
+      localStorage.setItem('nexa_purchase_sector_counts', JSON.stringify([created, ...local]));
+    } catch (_) {}
+    return created;
+  } catch (err) {
+    console.warn('Salvando contagem localmente (fallback):', err);
+    const created = { id: 'cnt_' + Date.now(), ...payload };
+    try {
+      const local = JSON.parse(localStorage.getItem('nexa_purchase_sector_counts') || '[]');
+      localStorage.setItem('nexa_purchase_sector_counts', JSON.stringify([created, ...local]));
+    } catch (_) {}
+    return created;
+  }
+};
+
+export const updatePurchaseSectorCount = async (
+  id: string,
+  updates: Partial<PurchaseSectorCount>
+): Promise<void> => {
+  const dataToUpdate = {
+    ...updates,
+    updatedAt: new Date().toISOString()
+  };
+
+  try {
+    const { getFirestore, doc, updateDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await updateDoc(doc(db, 'purchase_sector_counts', id), dataToUpdate);
+  } catch (err) {
+    console.warn('Aviso ao atualizar contagem no Firestore:', err);
+  }
+
+  try {
+    const local = JSON.parse(localStorage.getItem('nexa_purchase_sector_counts') || '[]');
+    const next = local.map((c: PurchaseSectorCount) => (c.id === id ? { ...c, ...dataToUpdate } : c));
+    localStorage.setItem('nexa_purchase_sector_counts', JSON.stringify(next));
+  } catch (_) {}
+};
+
+export const isOwnSectorCount = (count: any, user: any): boolean => {
+  if (!count || !user) return false;
+  if (count.userUid && user.uid && String(count.userUid) === String(user.uid)) return true;
+  const countEmail = (count.userEmail || '').toLowerCase().trim();
+  const userEmail = (user.email || '').toLowerCase().trim();
+  if (countEmail && userEmail && countEmail === userEmail) return true;
+  const countName = (count.userName || '').toLowerCase().trim();
+  const userName = (user.name || '').toLowerCase().trim();
+  if (countName && userName && countName === userName) return true;
+  return false;
+};
+
+export const filterScopedCountsForUser = (
+  counts: PurchaseSectorCount[] = [],
+  user: any
+): PurchaseSectorCount[] => {
+  const { isRequesterOnly } = getPurchasingAccessLevel(user);
+  if (!isRequesterOnly) return counts || [];
+  return (counts || []).filter(c => isOwnSectorCount(c, user));
+};
+
+export interface LatestProductCountSnapshot {
+  countedQty: number;
+  countedAt: string;
+  countId?: string;
+  countCode?: string;
+  sectorName?: string;
+}
+
+const normalizeCountKey = (str?: string): string =>
+  (str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+export const getLatestUserProductCountsMap = (
+  counts: PurchaseSectorCount[] = [],
+  user: any
+): { byProductId: Map<string, LatestProductCountSnapshot>; byProductName: Map<string, LatestProductCountSnapshot> } => {
+  const byProductId = new Map<string, LatestProductCountSnapshot>();
+  const byProductName = new Map<string, LatestProductCountSnapshot>();
+  if (!user) return { byProductId, byProductName };
+
+  const userCounts = (counts || [])
+    .filter(c => isOwnSectorCount(c, user))
+    .sort((a, b) => (b.countedAt || '').localeCompare(a.countedAt || ''));
+
+  for (const cnt of userCounts) {
+    for (const item of cnt.items || []) {
+      const snap: LatestProductCountSnapshot = {
+        countedQty: Number(item.countedQty) || 0,
+        countedAt: cnt.countedAt || cnt.createdAt || '',
+        countId: cnt.id,
+        countCode: cnt.code,
+        sectorName: item.sectorName || ''
+      };
+      if (item.productId && !item.productId.startsWith('avulso_') && !byProductId.has(item.productId)) {
+        byProductId.set(item.productId, snap);
+      }
+      const normName = normalizeCountKey(item.productName);
+      if (normName && !byProductName.has(normName)) {
+        byProductName.set(normName, snap);
+      }
+    }
+  }
+
+  return { byProductId, byProductName };
+};
+
 // Generate friendly quotation code (e.g. COT-2026-001)
 export const generateQuotationCode = (existingCount: number = 0): string => {
   const year = new Date().getFullYear();

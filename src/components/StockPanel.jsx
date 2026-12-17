@@ -12,6 +12,7 @@ import { useStockLogic } from './Stock/hooks/useStockLogic';
 import StockReportsModal from './StockReportsModal';
 import DocumentModelTrainerModal from './Stock/DocumentModelTrainerModal';
 import ModuleHeader from './common/ModuleHeader';
+import { CLINIC_ALL_SECTORS } from '../data/hrConstants';
 import { formatDateBR, getLocalDateString } from '../utils/dateUtils';
 
 export const formatCurrencyBR = (val) => {
@@ -2870,6 +2871,19 @@ export default function StockPanel({ currentUser, isReportsOpen, setIsReportsOpe
                     <option value="">Selecione...</option>
                     {(stockLocations && stockLocations.length > 0 ? stockLocations : sectors).map(loc => (
                       <option key={loc.id} value={loc.id}>{loc.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>Setor</label>
+                  <select
+                    className="form-control"
+                    value={itemForm.purchasingSector || ''}
+                    onChange={e => setItemForm({ ...itemForm, purchasingSector: e.target.value })}
+                  >
+                    <option value="">Sem Setor (Geral)</option>
+                    {CLINIC_ALL_SECTORS.map(sec => (
+                      <option key={sec.id} value={sec.id}>{sec.name}</option>
                     ))}
                   </select>
                 </div>

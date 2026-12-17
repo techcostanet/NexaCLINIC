@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  ShoppingBag, ClipboardList, CheckSquare, DollarSign, Truck, Plus, 
+  ShoppingBag, ClipboardList, ClipboardCheck, CheckSquare, DollarSign, Truck, Plus, 
   Search, Building2, User, Clock, ArrowRight, ShieldAlert, Award,
   Edit, Trash2, X, AlertTriangle, ArrowUpDown, ChevronUp, ChevronDown,
   Package, Zap, CheckCircle2, History, Filter, RefreshCw, Layers, Info,
@@ -14,15 +14,26 @@ import WebQuotationsTab from './purchasing/WebQuotationsTab';
 import PurchaseRequestModal from './purchasing/PurchaseRequestModal';
 import PurchaseDetailsModal from './purchasing/PurchaseDetailsModal';
 import PriceHistoryModal from './purchasing/PriceHistoryModal';
-import { getPurchasingAccessLevel, filterScopedPurchasesForUser } from '../services/firebase/purchasingService';
+import SectorCountTab from './purchasing/SectorCountTab';
+import {
+  getPurchasingAccessLevel,
+  filterScopedPurchasesForUser,
+  getPurchaseSectorCounts,
+  createPurchaseSectorCount,
+  updatePurchaseSectorCount,
+  generateSectorCountCode,
+  filterScopedCountsForUser,
+  getLatestUserProductCountsMap
+} from '../services/firebase/purchasingService';
 
 export default function PurchasingPanel({ currentUser }) {
   const { activeUnitId, filterByActiveUnit, matchItemUnit } = useUnit();
-  const [activeTab, setActiveTab] = useState('requests'); // 'reposition' | 'requests' | 'approvals' | 'quotes' | 'suppliers'
+  const [activeTab, setActiveTab] = useState('requests'); // 'reposition' | 'requests' | 'count' | 'approvals' | 'quotes' | 'suppliers'
   const [purchases, setPurchases] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [requisitions, setRequisitions] = useState([]);
+  const [sectorCounts, setSectorCounts] = useState([]);
   const [tenantSettings, setTenantSettings] = useState({});
   const [showSalonModal, setShowSalonModal] = useState(false);
   const [selectedItemBreakdown, setSelectedItemBreakdown] = useState(null);
@@ -119,11 +130,12 @@ export default function PurchasingPanel({ currentUser }) {
       const settings = dbService.getTenantSettings ? await dbService.getTenantSettings() : {};
       const isStockEnabled = Boolean(settings?.purchasingStockConnected);
 
-      const [purList, itemsList, suppList, reqList] = await Promise.all([
+      const [purList, itemsList, suppList, reqList, countsList] = await Promise.all([
         dbService.getPurchases ? dbService.getPurchases() : [],
-        isStockEnabled && dbService.getInventoryItems ? dbService.getInventoryItems() : [],
+        (isStockEnabled || activeTab === 'count') && dbService.getInventoryItems ? dbService.getInventoryItems() : [],
         dbService.getSuppliers ? dbService.getSuppliers() : [],
-        isStockEnabled && dbService.getMaterialRequisitions ? dbService.getMaterialRequisitions() : []
+        isStockEnabled && dbService.getMaterialRequisitions ? dbService.getMaterialRequisitions() : [],
+        getPurchaseSectorCounts()
       ]);
 
       setTenantSettings(settings || {});
@@ -131,6 +143,7 @@ export default function PurchasingPanel({ currentUser }) {
       setInventoryItems(itemsList || []);
       setSuppliers(suppList || []);
       setRequisitions(reqList || []);
+      setSectorCounts(countsList || []);
     } catch (err) {
       console.error('Erro ao carregar dados do portal de compras:', err);
       showAlert('Erro ao carregar dados de compras.', 'danger');
@@ -194,7 +207,7 @@ export default function PurchasingPanel({ currentUser }) {
 
   // Redirecionamento automático de aba baseado no perfil e modo de conexão com Estoque
   useEffect(() => {
-    if (isRequesterOnly && activeTab !== 'requests') {
+    if (isRequesterOnly && !['requests', 'count'].includes(activeTab)) {
       setActiveTab('requests');
     } else if (!isPurchasingAdmin && isPurchasingApprover && ['reposition', 'quotes', 'suppliers'].includes(activeTab)) {
       setActiveTab('requests');
@@ -203,10 +216,28 @@ export default function PurchasingPanel({ currentUser }) {
     }
   }, [isRequesterOnly, isPurchasingApprover, isPurchasingAdmin, stockConnected, activeTab]);
 
+  // Carrega catálogo de produtos sob demanda ao abrir a aba Contagem mesmo com Estoque desconectado
+  useEffect(() => {
+    if (activeTab === 'count' && inventoryItems.length === 0 && dbService.getInventoryItems) {
+      dbService.getInventoryItems().then(list => setInventoryItems(list || [])).catch(() => {});
+    }
+  }, [activeTab, inventoryItems.length]);
+
   // Filtragem de Dados pela Unidade Ativa
   const currentPurchases = useMemo(() => filterByActiveUnit(purchases), [purchases, activeUnitId]);
   const currentInventoryItems = useMemo(() => filterByActiveUnit(inventoryItems), [inventoryItems, activeUnitId]);
   const currentRequisitions = useMemo(() => filterByActiveUnit(requisitions), [requisitions, activeUnitId]);
+  const currentSectorCounts = useMemo(() => filterByActiveUnit(sectorCounts), [sectorCounts, activeUnitId]);
+
+  const scopedCounts = useMemo(
+    () => filterScopedCountsForUser(currentSectorCounts, user),
+    [currentSectorCounts, user]
+  );
+
+  const latestUserCounts = useMemo(
+    () => getLatestUserProductCountsMap(currentSectorCounts, user),
+    [currentSectorCounts, user]
+  );
 
   // Isolamento estrito de visibilidade: solicitantes comuns visualizam exclusivamente seus próprios pedidos
   const scopedPurchases = useMemo(
@@ -452,7 +483,106 @@ export default function PurchasingPanel({ currentUser }) {
     });
   }, [suppliers, supplierSearch, supplierSortField, supplierSortDirection]);
 
-  // Abertura do Modal de Nova Solicitação (com suporte a pré-preenchimento)
+  // Atualizar Setor de Compra do Produto no catálogo (categorização progressiva)
+  const handleUpdateProductSector = async (productId, purchasingSector) => {
+    if (!productId || !dbService.updateInventoryItem) return;
+    try {
+      await dbService.updateInventoryItem(productId, { purchasingSector });
+      setInventoryItems(prev => prev.map(it => it.id === productId ? { ...it, purchasingSector } : it));
+      showAlert('Setor do produto atualizado!', 'success');
+    } catch (err) {
+      console.error('Erro ao atualizar setor do produto:', err);
+      showAlert('Erro ao atualizar setor do produto.', 'danger');
+    }
+  };
+
+  // Gerar Pedido pré-preenchido a partir de uma Contagem registrada
+  const handleGenerateOrderFromCount = (countRecord) => {
+    if (!countRecord) return;
+    const orderItems = (countRecord.items || [])
+      .filter(it => Number(it.requestedQty) > 0)
+      .map((it, idx) => ({
+        id: `cnt_${idx}_${Date.now()}`,
+        type: it.productId ? 'Reposição' : 'Novo',
+        productId: it.productId || '',
+        productName: it.productName,
+        quantity: Number(it.requestedQty) || 1,
+        unit: it.unit || 'Unidade',
+        specification: it.notes || '',
+        lastCountedQty: Number.isFinite(Number(it.countedQty)) ? Number(it.countedQty) : null,
+        lastCountedAt: countRecord.countedAt || countRecord.createdAt || new Date().toISOString(),
+        lastCountCode: countRecord.code || ''
+      }));
+
+    if (orderItems.length === 0) {
+      showAlert('Nenhum item com quantidade a pedir nesta contagem.', 'warning');
+      return;
+    }
+
+    const resolvedSector = (countRecord.sectorFilter && !['all', 'unassigned'].includes(countRecord.sectorFilter))
+      ? countRecord.sectorFilter
+      : 'farmacia';
+
+    setEditingRequest({
+      items: orderItems,
+      sector: resolvedSector,
+      justification: countRecord.notes
+        ? `Baseado na Contagem #${countRecord.code || ''}: ${countRecord.notes}`
+        : `Gerado a partir da Contagem #${countRecord.code || ''}.`,
+      priority: 'Normal',
+      originCountId: countRecord.id || '',
+      originCountCode: countRecord.code || ''
+    });
+    setShowRequestModal(true);
+  };
+
+  // Salvar Contagem Completa de Setor
+  const handleSaveSectorCount = async ({ sectorFilter, notes, items, generateOrderAfter }) => {
+    if (!items || items.length === 0) {
+      showAlert('Preencha ao menos um produto contado antes de salvar.', 'warning');
+      return false;
+    }
+    setActionLoading(true);
+    try {
+      const targetUnitId = activeUnitId === 'all' ? 'betim' : activeUnitId;
+      const targetUnit = targetUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim';
+      const code = generateSectorCountCode(sectorCounts);
+      const countedAt = new Date().toISOString();
+
+      const payload = {
+        code,
+        unitId: targetUnitId,
+        unit: targetUnit,
+        sectorFilter: sectorFilter || 'all',
+        notes: notes || '',
+        items,
+        totalCounted: items.length,
+        totalRequestedItems: items.filter(it => Number(it.requestedQty) > 0).length,
+        userUid: user?.uid || currentUser?.uid || '',
+        userName: user?.name || currentUser?.name || 'Profissional',
+        userEmail: user?.email || currentUser?.email || '',
+        countedAt,
+        status: 'Registrada'
+      };
+
+      const savedCount = await createPurchaseSectorCount(payload);
+      setSectorCounts(prev => [savedCount, ...prev]);
+      showAlert(`Contagem #${code} registrada com ${items.length} item(ns)!`, 'success');
+
+      if (generateOrderAfter) {
+        handleGenerateOrderFromCount(savedCount);
+      }
+      return true;
+    } catch (err) {
+      console.error('Erro ao salvar contagem:', err);
+      showAlert('Erro ao registrar contagem.', 'danger');
+      return false;
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // Abertura do Modal de Novo Pedido (com suporte a pré-preenchimento)
   const handleOpenNewRequest = (prepopulatedItem = null) => {
     if (prepopulatedItem) {
       setEditingRequest({
@@ -566,18 +696,18 @@ export default function PurchasingPanel({ currentUser }) {
       };
 
       await dbService.createPurchase(newRequest);
-      showAlert(`Sucesso! Solicitação #${newCode} gerada com ${batchItems.length} insumos críticos.`, 'success');
+      showAlert(`Sucesso! Pedido #${newCode} gerado com ${batchItems.length} insumos críticos.`, 'success');
       fetchData(false);
       setActiveTab('requests');
     } catch (err) {
       console.error(err);
-      showAlert('Erro ao gerar solicitação em lote.', 'danger');
+      showAlert('Erro ao gerar pedido em lote.', 'danger');
     } finally {
       setActionLoading(false);
     }
   };
 
-  // Salvar Solicitação Multi-Item (Criação ou Atualização)
+  // Salvar Pedido Multi-Item (Criação ou Atualização)
   const handleSaveRequest = async (formData) => {
     setActionLoading(true);
     try {
@@ -597,7 +727,7 @@ export default function PurchasingPanel({ currentUser }) {
           {
             status: editingRequest.status,
             date: new Date().toISOString(),
-            message: `Solicitação atualizada por ${user?.name || 'Solicitante'}. (${items.length} itens)`
+            message: `Pedido atualizado por ${user?.name || 'Solicitante'}. (${items.length} itens)`
           }
         ];
 
@@ -613,7 +743,7 @@ export default function PurchasingPanel({ currentUser }) {
           history: updatedHistory
         });
 
-        showAlert(`Solicitação #${editingRequest.code || ''} atualizada com sucesso!`, 'success');
+        showAlert(`Pedido #${editingRequest.code || ''} atualizado com sucesso!`, 'success');
       } else {
         // Modo Criação
         const newCode = generatePurchaseCode(purchases);
@@ -629,6 +759,8 @@ export default function PurchasingPanel({ currentUser }) {
           productName: primaryProductName,
           quantity: totalQty,
           unit: items[0]?.unit || 'un',
+          originCountId: formData.originCountId || editingRequest?.originCountId || '',
+          originCountCode: formData.originCountCode || editingRequest?.originCountCode || '',
           requesterUid: user?.uid || currentUser?.uid || '',
           requesterName: user?.name || currentUser?.name || 'Profissional',
           requesterEmail: user?.email || currentUser?.email || '',
@@ -639,30 +771,42 @@ export default function PurchasingPanel({ currentUser }) {
             { 
               status: 'Aguardando Gestor', 
               date: new Date().toISOString(), 
-              message: `Solicitação #${newCode} criada por ${user?.name || 'Profissional'} com ${items.length} insumos.` 
+              message: `Pedido #${newCode} criado por ${user?.name || 'Profissional'} com ${items.length} insumos.` 
             }
           ]
         };
 
-        await dbService.createPurchase(newPurchase);
-        showAlert(`Solicitação #${newCode} criada com sucesso (${items.length} insumos)!`, 'success');
+        const createdPurchase = await dbService.createPurchase(newPurchase);
+        const linkedCountId = newPurchase.originCountId;
+        if (linkedCountId) {
+          try {
+            await updatePurchaseSectorCount(linkedCountId, {
+              linkedPurchaseId: createdPurchase?.id || '',
+              linkedPurchaseCode: newCode
+            });
+          } catch (linkErr) {
+            console.warn('Não foi possível vincular pedido à contagem de origem:', linkErr);
+          }
+          setActiveTab('requests');
+        }
+        showAlert(`Pedido #${newCode} criado com sucesso (${items.length} insumos)!`, 'success');
       }
 
       setShowRequestModal(false);
       setEditingRequest(null);
       fetchData(false);
     } catch (err) {
-      console.error('Erro ao salvar solicitação:', err);
-      showAlert('Erro ao salvar solicitação.', 'danger');
+      console.error('Erro ao salvar pedido:', err);
+      showAlert('Erro ao salvar pedido.', 'danger');
     } finally {
       setActionLoading(false);
     }
   };
 
-  // Excluir Solicitação de Compra
+  // Excluir Pedido de Compra
   const handleDeleteRequest = async (req) => {
     const reqName = req.code ? `#${req.code}` : `"${req.productName}"`;
-    if (!window.confirm(`Deseja realmente excluir a solicitação ${reqName}?`)) return;
+    if (!window.confirm(`Deseja realmente excluir o pedido ${reqName}?`)) return;
 
     setActionLoading(true);
     try {
@@ -671,15 +815,15 @@ export default function PurchasingPanel({ currentUser }) {
       } else {
         await dbService.updatePurchase(req.id, { status: 'Cancelada', deleted: true });
       }
-      showAlert(`Solicitação ${reqName} excluída com sucesso!`, 'success');
+      showAlert(`Pedido ${reqName} excluído com sucesso!`, 'success');
       if (selectedRequestDetails?.id === req.id) {
         setShowDetailsModal(false);
         setSelectedRequestDetails(null);
       }
       fetchData(false);
     } catch (err) {
-      console.error('Erro ao excluir solicitação:', err);
-      showAlert('Erro ao excluir solicitação.', 'danger');
+      console.error('Erro ao excluir pedido:', err);
+      showAlert('Erro ao excluir pedido.', 'danger');
     } finally {
       setActionLoading(false);
     }
@@ -702,7 +846,7 @@ export default function PurchasingPanel({ currentUser }) {
         status: approve ? 'Aguardando Diretor' : 'Recusado pelo Gestor',
         history: updatedHistory
       });
-      showAlert(approve ? 'Aprovado! Enviado ao Diretor.' : 'Solicitação recusada.', 'success');
+      showAlert(approve ? 'Aprovado! Enviado ao Diretor.' : 'Pedido recusado.', 'success');
       fetchData(false);
     } catch (err) {
       console.error(err);
@@ -975,7 +1119,7 @@ export default function PurchasingPanel({ currentUser }) {
               title="Gerar pedido consolidado para todos os itens abaixo do mínimo"
             >
               <Zap size={18} />
-              <span>Solicitação em Lote</span>
+              <span>Pedido em Lote</span>
             </button>
           )}
 
@@ -984,99 +1128,113 @@ export default function PurchasingPanel({ currentUser }) {
             style={styles.primaryBtn}
           >
             <Plus size={18} />
-            <span>Nova Solicitação</span>
+            <span>Novo Pedido</span>
           </button>
         </div>
       </div>
 
       {/* Abas com Controle de Acesso (RBAC) */}
-      {!isRequesterOnly && (
-        <div style={styles.tabsWrapper}>
-          {stockConnected && isPurchasingAdmin && (
-            <button 
-              onClick={() => setActiveTab('reposition')} 
-              style={{
-                ...styles.tabBtn,
-                color: activeTab === 'reposition' ? '#0891b2' : 'var(--text-secondary)',
-                borderBottomColor: activeTab === 'reposition' ? '#0891b2' : 'transparent',
-                fontWeight: activeTab === 'reposition' ? '700' : '600'
-              }}
-            >
-              <Zap size={16} color={activeTab === 'reposition' ? '#0891b2' : 'currentColor'} />
-              <span>Reposição</span>
-              {criticalItems.length > 0 && (
-                <span style={styles.badgeDanger}>{criticalItems.length}</span>
-              )}
-            </button>
-          )}
-
+      <div style={styles.tabsWrapper}>
+        {stockConnected && isPurchasingAdmin && (
           <button 
-            onClick={() => setActiveTab('requests')} 
+            onClick={() => setActiveTab('reposition')} 
             style={{
               ...styles.tabBtn,
-              color: activeTab === 'requests' ? '#0891b2' : 'var(--text-secondary)',
-              borderBottomColor: activeTab === 'requests' ? '#0891b2' : 'transparent',
-              fontWeight: activeTab === 'requests' ? '700' : '600'
+              color: activeTab === 'reposition' ? '#0891b2' : 'var(--text-secondary)',
+              borderBottomColor: activeTab === 'reposition' ? '#0891b2' : 'transparent',
+              fontWeight: activeTab === 'reposition' ? '700' : '600'
             }}
           >
-            <ClipboardList size={16} color={activeTab === 'requests' ? '#0891b2' : 'currentColor'} />
-            <span>Solicitações</span>
-            <span style={styles.badgeNeutral}>{scopedPurchases.length}</span>
+            <Zap size={16} color={activeTab === 'reposition' ? '#0891b2' : 'currentColor'} />
+            <span>Reposição</span>
+            {criticalItems.length > 0 && (
+              <span style={styles.badgeDanger}>{criticalItems.length}</span>
+            )}
           </button>
+        )}
 
-          {isPurchasingApprover && (
+        <button 
+          onClick={() => setActiveTab('requests')} 
+          style={{
+            ...styles.tabBtn,
+            color: activeTab === 'requests' ? '#0891b2' : 'var(--text-secondary)',
+            borderBottomColor: activeTab === 'requests' ? '#0891b2' : 'transparent',
+            fontWeight: activeTab === 'requests' ? '700' : '600'
+          }}
+        >
+          <ClipboardList size={16} color={activeTab === 'requests' ? '#0891b2' : 'currentColor'} />
+          <span>Pedidos</span>
+          <span style={styles.badgeNeutral}>{scopedPurchases.length}</span>
+        </button>
+
+        <button 
+          onClick={() => setActiveTab('count')} 
+          style={{
+            ...styles.tabBtn,
+            color: activeTab === 'count' ? '#0891b2' : 'var(--text-secondary)',
+            borderBottomColor: activeTab === 'count' ? '#0891b2' : 'transparent',
+            fontWeight: activeTab === 'count' ? '700' : '600'
+          }}
+        >
+          <ClipboardCheck size={16} color={activeTab === 'count' ? '#0891b2' : 'currentColor'} />
+          <span>Contagem</span>
+          {scopedCounts.length > 0 && (
+            <span style={styles.badgeNeutral}>{scopedCounts.length}</span>
+          )}
+        </button>
+
+        {isPurchasingApprover && (
+          <button 
+            onClick={() => setActiveTab('approvals')} 
+            style={{
+              ...styles.tabBtn,
+              color: activeTab === 'approvals' ? '#0891b2' : 'var(--text-secondary)',
+              borderBottomColor: activeTab === 'approvals' ? '#0891b2' : 'transparent',
+              fontWeight: activeTab === 'approvals' ? '700' : '600'
+            }}
+          >
+            <CheckSquare size={16} color={activeTab === 'approvals' ? '#0891b2' : 'currentColor'} />
+            <span>Aprovações</span>
+            {pendingApprovalsCount > 0 && (
+              <span style={styles.badgeWarning}>{pendingApprovalsCount}</span>
+            )}
+          </button>
+        )}
+
+        {isPurchasingAdmin && (
+          <>
             <button 
-              onClick={() => setActiveTab('approvals')} 
+              onClick={() => setActiveTab('quotes')} 
               style={{
                 ...styles.tabBtn,
-                color: activeTab === 'approvals' ? '#0891b2' : 'var(--text-secondary)',
-                borderBottomColor: activeTab === 'approvals' ? '#0891b2' : 'transparent',
-                fontWeight: activeTab === 'approvals' ? '700' : '600'
+                color: activeTab === 'quotes' ? '#0891b2' : 'var(--text-secondary)',
+                borderBottomColor: activeTab === 'quotes' ? '#0891b2' : 'transparent',
+                fontWeight: activeTab === 'quotes' ? '700' : '600'
               }}
             >
-              <CheckSquare size={16} color={activeTab === 'approvals' ? '#0891b2' : 'currentColor'} />
-              <span>Aprovações</span>
-              {pendingApprovalsCount > 0 && (
-                <span style={styles.badgeWarning}>{pendingApprovalsCount}</span>
+              <DollarSign size={16} color={activeTab === 'quotes' ? '#0891b2' : 'currentColor'} />
+              <span>Cotações</span>
+              {pendingQuotesCount > 0 && (
+                <span style={styles.badgeInfo}>{pendingQuotesCount}</span>
               )}
             </button>
-          )}
 
-          {isPurchasingAdmin && (
-            <>
-              <button 
-                onClick={() => setActiveTab('quotes')} 
-                style={{
-                  ...styles.tabBtn,
-                  color: activeTab === 'quotes' ? '#0891b2' : 'var(--text-secondary)',
-                  borderBottomColor: activeTab === 'quotes' ? '#0891b2' : 'transparent',
-                  fontWeight: activeTab === 'quotes' ? '700' : '600'
-                }}
-              >
-                <DollarSign size={16} color={activeTab === 'quotes' ? '#0891b2' : 'currentColor'} />
-                <span>Cotações</span>
-                {pendingQuotesCount > 0 && (
-                  <span style={styles.badgeInfo}>{pendingQuotesCount}</span>
-                )}
-              </button>
-
-              <button 
-                onClick={() => setActiveTab('suppliers')} 
-                style={{
-                  ...styles.tabBtn,
-                  color: activeTab === 'suppliers' ? '#0891b2' : 'var(--text-secondary)',
-                  borderBottomColor: activeTab === 'suppliers' ? '#0891b2' : 'transparent',
-                  fontWeight: activeTab === 'suppliers' ? '700' : '600'
-                }}
-              >
-                <Building2 size={16} color={activeTab === 'suppliers' ? '#0891b2' : 'currentColor'} />
-                <span>Fornecedores</span>
-                <span style={styles.badgeNeutral}>{suppliers.length}</span>
-              </button>
-            </>
-          )}
-        </div>
-      )}
+            <button 
+              onClick={() => setActiveTab('suppliers')} 
+              style={{
+                ...styles.tabBtn,
+                color: activeTab === 'suppliers' ? '#0891b2' : 'var(--text-secondary)',
+                borderBottomColor: activeTab === 'suppliers' ? '#0891b2' : 'transparent',
+                fontWeight: activeTab === 'suppliers' ? '700' : '600'
+              }}
+            >
+              <Building2 size={16} color={activeTab === 'suppliers' ? '#0891b2' : 'currentColor'} />
+              <span>Fornecedores</span>
+              <span style={styles.badgeNeutral}>{suppliers.length}</span>
+            </button>
+          </>
+        )}
+      </div>
 
       {loading ? (
         <div style={styles.emptyState}>
@@ -1349,10 +1507,10 @@ export default function PurchasingPanel({ currentUser }) {
                               <button 
                                 onClick={() => handleQuickRequestItem(item)}
                                 style={styles.quickOrderBtn}
-                                title="Solicitar compra direta deste item"
+                                title="Pedir compra direta deste item"
                               >
                                 <Zap size={14} />
-                                <span>Solicitar</span>
+                                <span>Pedir</span>
                               </button>
                             </td>
                           </tr>
@@ -1372,10 +1530,10 @@ export default function PurchasingPanel({ currentUser }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
                 <div>
                   <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                    📋 Esteira de Solicitações
+                    📋 Esteira de Pedidos
                   </h3>
                   <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                    Acompanhe o andamento dos pedidos, itens solicitados e aprovações em tempo real.
+                    Acompanhe o andamento dos pedidos, insumos e aprovações em tempo real.
                   </span>
                 </div>
 
@@ -1543,12 +1701,12 @@ export default function PurchasingPanel({ currentUser }) {
                 <div style={styles.emptyState}>
                   <ClipboardList size={36} color="#94a3b8" style={{ margin: '0 auto 0.5rem auto' }} />
                   <p style={{ fontWeight: '700', color: 'var(--text-primary)', margin: 0 }}>
-                    Nenhuma solicitação encontrada.
+                    Nenhum pedido encontrado.
                   </p>
                   <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
                     {requestsSearch || requestsStatusFilter !== 'all' 
                       ? 'Tente ajustar os filtros de busca ou status.'
-                      : 'Clique em "+ Nova Solicitação" para criar um novo pedido de insumos.'}
+                      : 'Clique em "+ Novo Pedido" para criar um novo pedido de insumos.'}
                   </span>
                 </div>
               ) : (
@@ -1563,7 +1721,7 @@ export default function PurchasingPanel({ currentUser }) {
                             <th style={{ ...styles.th, width: '110px' }}>Data</th>
                             <th style={{ ...styles.th, width: '110px' }}>Setor</th>
                             <th style={styles.th}>Solicitante</th>
-                            <th style={styles.th}>Insumos Solicitados</th>
+                            <th style={styles.th}>Insumos</th>
                             <th style={{ ...styles.th, width: '150px' }}>Status</th>
                             <th style={{ ...styles.th, textAlign: 'right', width: '130px' }}>Ações</th>
                           </tr>
@@ -1664,7 +1822,7 @@ export default function PurchasingPanel({ currentUser }) {
                                         type="button"
                                         onClick={() => handleOpenEditRequest(req)} 
                                         style={styles.actionIconBtn}
-                                        title="Editar Solicitação"
+                                        title="Editar Pedido"
                                       >
                                         <Edit size={15} color="#d97706" />
                                       </button>
@@ -1674,7 +1832,7 @@ export default function PurchasingPanel({ currentUser }) {
                                         type="button"
                                         onClick={() => handleDeleteRequest(req)} 
                                         style={{ ...styles.actionIconBtn, color: '#ef4444' }}
-                                        title="Excluir Solicitação"
+                                        title="Excluir Pedido"
                                       >
                                         <Trash2 size={15} color="#ef4444" />
                                       </button>
@@ -1803,7 +1961,7 @@ export default function PurchasingPanel({ currentUser }) {
                                     type="button"
                                     onClick={() => handleOpenEditRequest(req)}
                                     style={styles.cardEditBtn}
-                                    title="Editar Solicitação"
+                                    title="Editar Pedido"
                                   >
                                     <Edit size={13} />
                                     <span>Editar</span>
@@ -1814,7 +1972,7 @@ export default function PurchasingPanel({ currentUser }) {
                                     type="button"
                                     onClick={() => handleDeleteRequest(req)}
                                     style={styles.cardDeleteBtn}
-                                    title="Excluir Solicitação"
+                                    title="Excluir Pedido"
                                   >
                                     <Trash2 size={13} />
                                   </button>
@@ -1842,7 +2000,7 @@ export default function PurchasingPanel({ currentUser }) {
                               <div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                                   <strong style={{ fontSize: '1.05rem', color: 'var(--text-primary)' }}>
-                                    Solicitação #{req.code || req.id.substring(0, 7)}
+                                    Pedido #{req.code || req.id.substring(0, 7)}
                                   </strong>
                                   <span style={styles.categoryBadge}>{req.sector?.toUpperCase() || 'GERAL'}</span>
                                   {req.priority === 'Urgente' && (
@@ -1897,9 +2055,9 @@ export default function PurchasingPanel({ currentUser }) {
                             <div style={styles.timelineWrapper}>
                               <div style={styles.timelineTrack}></div>
                               <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative', width: '100%' }}>
-                                {['Solicitado', 'Gestor', 'Diretor', 'Cotação', 'Finalizado'].map((step, idx) => {
+                                {['Pedido', 'Gestor', 'Diretor', 'Cotação', 'Finalizado'].map((step, idx) => {
                                   let isDone = false;
-                                  if (step === 'Solicitado') isDone = true;
+                                  if (step === 'Pedido') isDone = true;
                                   if (step === 'Gestor' && ['Aguardando Diretor', 'Aguardando Cotação', 'Finalizado'].includes(req.status)) isDone = true;
                                   if (step === 'Diretor' && ['Aguardando Cotação', 'Finalizado'].includes(req.status)) isDone = true;
                                   if (step === 'Cotação' && req.status === 'Finalizado') isDone = true;
@@ -1930,6 +2088,7 @@ export default function PurchasingPanel({ currentUser }) {
                                   <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                                     <th style={{ padding: '0.45rem 0.75rem', textAlign: 'left', color: '#64748b' }}>Insumo</th>
                                     <th style={{ padding: '0.45rem 0.75rem', textAlign: 'left', color: '#64748b', width: '110px' }}>Tipo</th>
+                                    <th style={{ padding: '0.45rem 0.75rem', textAlign: 'left', color: '#64748b', width: '120px' }}>Contagem</th>
                                     <th style={{ padding: '0.45rem 0.75rem', textAlign: 'left', color: '#64748b', width: '120px' }}>Quantidade</th>
                                     <th style={{ padding: '0.45rem 0.75rem', textAlign: 'left', color: '#64748b' }}>Especificação</th>
                                   </tr>
@@ -1942,6 +2101,9 @@ export default function PurchasingPanel({ currentUser }) {
                                         <span style={{ fontSize: '0.68rem', padding: '0.1rem 0.35rem', borderRadius: '4px', backgroundColor: it.type === 'Reposição' ? '#ecfeff' : '#fdf4ff', color: it.type === 'Reposição' ? '#0891b2' : '#a21caf', fontWeight: '700' }}>
                                           {it.type || 'Reposição'}
                                         </span>
+                                      </td>
+                                      <td style={{ padding: '0.45rem 0.75rem', color: '#0369a1', fontWeight: '600' }}>
+                                        {it.lastCountedQty !== undefined && it.lastCountedQty !== null ? `${it.lastCountedQty} ${it.unit || 'un'}` : '-'}
                                       </td>
                                       <td style={{ padding: '0.45rem 0.75rem', fontWeight: '700', color: '#0891b2' }}>
                                         {it.quantity} {it.unit || 'un'}
@@ -1969,6 +2131,20 @@ export default function PurchasingPanel({ currentUser }) {
                 </>
               )}
             </div>
+          )}
+
+          {/* TAB CONTAGEM DE ESTOQUE POR SETOR */}
+          {activeTab === 'count' && (
+            <SectorCountTab
+              user={user}
+              isRequesterOnly={isRequesterOnly}
+              inventoryItems={currentInventoryItems.length > 0 ? currentInventoryItems : inventoryItems}
+              counts={currentSectorCounts}
+              actionLoading={actionLoading}
+              onSaveCount={handleSaveSectorCount}
+              onGenerateOrderFromCount={handleGenerateOrderFromCount}
+              onUpdateProductSector={handleUpdateProductSector}
+            />
           )}
 
           {/* TAB 3: APROVAÇÕES PENDENTES (MULTI-ITEM AWARE) */}
@@ -2015,6 +2191,7 @@ export default function PurchasingPanel({ currentUser }) {
                             {items.map((it, idx) => (
                               <span key={idx} style={styles.compactItemPill}>
                                 <strong>{it.quantity}{it.unit || 'un'}</strong> {it.productName}
+                                {it.lastCountedQty !== undefined && it.lastCountedQty !== null ? ` (Contado: ${it.lastCountedQty})` : ''}
                               </span>
                             ))}
                           </div>
@@ -2225,19 +2402,20 @@ export default function PurchasingPanel({ currentUser }) {
         </>
       )}
 
-      {/* MODAL: NOVA / EDITAR SOLICITAÇÃO (MULTI-ITEM) */}
+      {/* MODAL: NOVO / EDITAR PEDIDO (MULTI-ITEM) */}
       <PurchaseRequestModal 
         show={showRequestModal}
         onClose={() => { setShowRequestModal(false); setEditingRequest(null); }}
         onSave={handleSaveRequest}
         editingRequest={editingRequest}
         inventoryItems={currentInventoryItems && currentInventoryItems.length > 0 ? currentInventoryItems : inventoryItems}
+        latestUserCounts={latestUserCounts}
         stockConnected={stockConnected}
         currentUser={user}
         actionLoading={actionLoading}
       />
 
-      {/* MODAL: DETALHES COMPLETOS DA SOLICITAÇÃO */}
+      {/* MODAL: DETALHES COMPLETOS DO PEDIDO */}
       <PurchaseDetailsModal 
         show={showDetailsModal}
         onClose={() => { setShowDetailsModal(false); setSelectedRequestDetails(null); }}

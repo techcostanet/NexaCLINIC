@@ -159,7 +159,7 @@ export default function ModuleSelector({ user, onSelectModule }) {
       id: 'purchasing',
       title: 'Compras & Cotações',
       subtitle: 'Nex-Ai.PROCURE — Suprimentos',
-      description: 'Solicitações de compra, aprovação de verba, cotações e ordens de compra.',
+      description: 'Contagem de estoque por setor, pedidos de compra, aprovação de verba, cotações e ordens de compra.',
       icon: ShoppingCart,
       color: '#f59e0b', // amber-500
       allowedRoles: ['admin', 'professional', 'rh', 'receptionist', 'secretary']
