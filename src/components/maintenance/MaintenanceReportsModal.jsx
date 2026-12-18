@@ -17,6 +17,7 @@ export default function MaintenanceReportsModal({
   serviceOrders = [],
   itOrders = [],
   stockItems = [],
+  maintenanceChecklists = [],
   currentUser
 }) {
   const [activeSection, setActiveSection] = useState('ALL'); // 'ALL' | 'ATIVOS' | 'PREVENTIVA' | 'CUSTOS' | 'TI'
@@ -125,6 +126,16 @@ export default function MaintenanceReportsModal({
       badge: 'Engenharia',
       badgeColor: '#4f46e5',
       icon: Clock
+    },
+    {
+      id: 'MAINT_CHECKLISTS_PREVENTIVOS',
+      section: 'PREVENTIVA',
+      num: 13,
+      title: '13. Auditoria de Checklists Preventivos',
+      desc: 'Registros digitais executados com resultado final, conformidades, fotos anexadas e técnicos.',
+      badge: 'Checklists',
+      badgeColor: '#0891b2',
+      icon: ShieldCheck
     },
 
     // Seção Custos
@@ -626,6 +637,38 @@ export default function MaintenanceReportsModal({
         break;
       }
 
+      case 'MAINT_CHECKLISTS_PREVENTIVOS': {
+        cols = [
+          { header: 'Data', key: 'date' },
+          { header: 'Modelo', key: 'template' },
+          { header: 'Equipamento', key: 'equipment' },
+          { header: 'Setor', key: 'sector' },
+          { header: 'OS', key: 'osCode' },
+          { header: 'Técnico', key: 'technician' },
+          { header: 'Fotos', key: 'photos' },
+          { header: 'Resultado', key: 'result' }
+        ];
+
+        data = (maintenanceChecklists || []).map((c) => ({
+          date: c.inspectionDate ? new Date(`${String(c.inspectionDate).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '-',
+          template: c.templateTitle || c.templateId || '-',
+          equipment: c.equipmentName || '-',
+          sector: c.sector || '-',
+          osCode: c.serviceOrderCode || 'Avulsa',
+          technician: c.technicianName || '-',
+          photos: Array.isArray(c.photos) ? c.photos.length : 0,
+          result: c.finalResult || 'Liberado'
+        }));
+
+        const blocked = data.filter(d => String(d.result).toLowerCase().includes('não liberado')).length;
+        kpis = [
+          { label: 'Total Checklists', value: data.length, color: '#0891b2' },
+          { label: 'Liberados', value: data.length - blocked, color: '#10b981' },
+          { label: 'Não Liberados', value: blocked, color: '#dc2626' }
+        ];
+        break;
+      }
+
       case 'MAINT_PRODUTIVIDADE_TECNICA': {
         cols = [
           { header: 'Técnico / Responsável', key: 'technician' },
@@ -670,7 +713,7 @@ export default function MaintenanceReportsModal({
     }
 
     return { cols, data, kpis };
-  }, [selectedReport, equipments, serviceOrders, itOrders, sectorFilter, categoryFilter, statusFilter, searchFilter]);
+  }, [selectedReport, equipments, serviceOrders, itOrders, maintenanceChecklists, sectorFilter, categoryFilter, statusFilter, searchFilter]);
 
   // Exportação em Excel
   const handleExportExcel = () => {

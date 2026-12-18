@@ -322,3 +322,72 @@ export const uploadAssistPostAttachment = async (
   const url = await uploadFileToStorage(file, path);
   return { url, type, name: file.name };
 };
+
+/**
+ * Comprime foto (máx 1600px, JPEG 0.82) e realiza upload para o Firebase Storage
+ * para evidência fotográfica dos Checklists de Manutenção Preventiva (.SERVICE).
+ */
+export const uploadMaintenanceChecklistPhoto = async (
+  fileOrBlob: File | Blob,
+  templateId: string = 'geral',
+  onProgress?: (pct: number) => void
+): Promise<{ url: string; name: string; uploadedAt: string }> => {
+  const cleanType = (templateId || 'geral').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const timestamp = Date.now();
+  const rand = Math.random().toString(36).slice(2, 7);
+  let uploadBlob: File | Blob = fileOrBlob;
+
+  // Compressão leve client-side em imagens raster
+  if (typeof document !== 'undefined' && typeof Image !== 'undefined') {
+    try {
+      const dataUrl = await blobToDataUrl(fileOrBlob);
+      if (dataUrl && dataUrl.startsWith('data:image/')) {
+        uploadBlob = await new Promise<Blob>((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1600;
+            let w = img.naturalWidth || img.width || 1200;
+            let h = img.naturalHeight || img.height || 900;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(fileOrBlob);
+              return;
+            }
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob(
+              (b) => resolve(b || fileOrBlob),
+              'image/jpeg',
+              0.82
+            );
+          };
+          img.onerror = () => resolve(fileOrBlob);
+          img.src = dataUrl;
+        });
+      }
+    } catch {
+      uploadBlob = fileOrBlob;
+    }
+  }
+
+  const ext = resolveExtension(uploadBlob, 'photo');
+  const path = `maintenance_checklists/${cleanType}/foto_${timestamp}_${rand}.${ext}`;
+  const url = await uploadFileToStorage(uploadBlob, path, true, onProgress);
+  const rawName = fileOrBlob instanceof File && fileOrBlob.name ? fileOrBlob.name : `foto_${timestamp}.${ext}`;
+  return {
+    url,
+    name: rawName,
+    uploadedAt: new Date().toISOString()
+  };
+};

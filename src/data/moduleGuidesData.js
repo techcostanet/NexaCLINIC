@@ -1355,6 +1355,22 @@ export const MODULE_GUIDES = {
       {
         title: 'Cobrança de Agilidade & Alertas em Tempo Real',
         desc: 'Recurso dedicado para o solicitante cobrar agilidade com motivos predefinidos (Setor Parado, Prazo Excedido, Impacto Assistencial ou Impressão Travada), badge pulsante de urgência, filtro rápido e respostas prontas dos técnicos.'
+      },
+      {
+        title: '4 Modelos Oficiais de Checklist Preventivo DIALIZE',
+        desc: 'Checklists digitais estruturados para Máquinas de Hemodiálise Nipro (30 itens, ciclo anual 365 dias), Reprocessadora de Capilar SAUBERN (23 itens, ciclo semestral 180 dias), Osmose Reversa Fixa STDAH (34 itens, ciclo mensal 30 dias com foto obrigatória) e Osmose Reversa Portátil (14 itens, ciclo mensal 30 dias com foto obrigatória).'
+      },
+      {
+        title: 'Trava de Evidência Fotográfica nas Osmoses',
+        desc: 'Para Osmoses Reversas Fixa e Portátil, o sistema exige o anexo de pelo menos 1 foto (câmera/galeria enviada ao Firebase Storage) para salvar o checklist e bloqueia o encerramento de OS Preventivas sem foto comprovada.'
+      },
+      {
+        title: 'Abertura Automática Mensal de OS Preventivas',
+        desc: 'Agendamento mensal em nuvem (todo dia 1º às 07h) que abre automaticamente as OS Preventivas de Osmoses (mensal), Reprocessadoras SAUBERN (semestral no vencimento) e Máquinas Nipro (escala anual distribuída em ~8 a 9 OS/mês), além de botão manual "Gerar Lote" no Cronograma.'
+      },
+      {
+        title: 'Bloqueio Automático & Assinatura Digital em Tela',
+        desc: 'Ao finalizar um checklist com resultado "Não liberado", o ativo passa automaticamente para status "Em Manutenção" e dispara alerta por e-mail para Enfermagem, SESMT e Manutenção/T.I.; inclui assinatura touch/mouse do Técnico e Responsável exportada no PDF A4.'
       }
     ],
     tutorial: [
@@ -1484,9 +1500,27 @@ export const MODULE_GUIDES = {
           'Para editar, clique no botão azul ("Editar"), ajuste título, categoria, setor, prioridade ou técnico responsável e salve as alterações.',
           'Para excluir definitivamente, clique no botão vermelho ("Excluir") e confirme no diálogo de segurança. O chamado e seu histórico serão removidos permanentemente.'
         ]
+      },
+      {
+        title: 'Como Preencher Checklists Preventivos e Anexar Fotos',
+        steps: [
+          'Na aba "Ordens" (em uma OS Preventiva), na aba "Cronograma" ou na nova aba "Checklists", clique em "Checklist" ou "Iniciar".',
+          'Marque cada verificação como Conforme (C), Não conforme (NC) ou Não aplicável (NA, quando permitido) e registre medições/observações.',
+          'Para Osmose Reversa Fixa e Osmose Reversa Portátil, clique em "Anexar" na seção Fotos (campo obrigatório).',
+          'Selecione o Resultado ("Liberado" ou "Não liberado"), colha as assinaturas digitais na tela (Técnico e Responsável) e clique em "Salvar".',
+          'Use "Imprimir" para emitir o laudo A4 oficial DIALIZE completo com todas as marcações, fotos e assinaturas.'
+        ]
       }
     ],
     duvidas: [
+      {
+        pergunta: 'Por que o sistema não deixa concluir uma OS Preventiva de Osmose sem foto?',
+        resposta: 'Por determinação técnica da Engenharia Clínica, as prevenções mensais das Osmoses Reversas (Fixa e Portátil) exigem comprovação fotográfica obrigatória. Preencha o Checklist anexando pelo menos 1 foto para liberar o salvamento e o encerramento automático da OS.'
+      },
+      {
+        pergunta: 'O que acontece quando o checklist é salvo como "Não liberado"?',
+        resposta: 'O equipamento é automaticamente bloqueado para o status "Em Manutenção" no inventário e um alerta por e-mail é enviado imediatamente para a coordenação de Enfermagem, SESMT e equipe técnica com os itens não conformes.'
+      },
       {
         pergunta: 'Qual a diferença entre um Chamado e uma Tarefa Interna de T.I.?',
         resposta: 'Chamados são solicitações de suporte abertas por colaboradores dos setores da clínica que notificam o solicitante e geram acompanhamento de SLA individual. Tarefas Internas são ações proativas da própria equipe técnica (manutenção de switches, rotina de backup, organização de racks, etc.) que não geram e-mails externos e pontuam no indicador de proatividade.'

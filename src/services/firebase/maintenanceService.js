@@ -1,5 +1,6 @@
 import { app } from './config';
 import { USE_MOCK } from './mockDb';
+import { computeNextPreventiveDate } from '../../data/maintenanceChecklistTemplates';
 
 const LOCAL_STORAGE_EQUIPMENTS_KEY = 'nexa_maintenance_equipments';
 const LOCAL_STORAGE_ORDERS_KEY = 'nexa_maintenance_service_orders';
@@ -2579,6 +2580,132 @@ const INITIAL_EQUIPMENTS = [
     "requiresCalibration": true,
     "calibrationValidUntil": "2026-12-31",
     "notes": "Osmose Portátil - Diálise Externa. Coleta: Todo mês é realizado - a partir de 04/26 | Recoleta 2026: jul/26"
+  },
+  {
+    "id": "EQP-OSMF-001",
+    "code": "PAT-OSMF-001",
+    "name": "OSMOSE 1 (Fixa STDAH)",
+    "category": "Biomédico",
+    "subcategory": "Tratamento de Água",
+    "brand": "ATTENDACE SOLUÇÕES EM TRATAMENTO DE ÁGUA",
+    "model": "Osmose Reversa Duplo Passo",
+    "serialNumber": "180020250901",
+    "sector": "Tratamento de Água (ETA)",
+    "criticality": "Alta",
+    "status": "Em Operação",
+    "preventiveIntervalDays": 30,
+    "checklistTemplateId": "osmose_fixa",
+    "nextPreventiveDate": "2027-01-01",
+    "requiresCalibration": true,
+    "notes": "Osmose Reversa Fixa #1 da clínica DIALIZE Betim (preventiva mensal obrigatória com foto)."
+  },
+  {
+    "id": "EQP-OSMF-002",
+    "code": "PAT-OSMF-002",
+    "name": "OSMOSE 2 (Fixa STDAH)",
+    "category": "Biomédico",
+    "subcategory": "Tratamento de Água",
+    "brand": "ATTENDACE SOLUÇÕES EM TRATAMENTO DE ÁGUA",
+    "model": "Osmose Reversa Duplo Passo",
+    "serialNumber": "PENDENTE-OSM2",
+    "sector": "Tratamento de Água (ETA)",
+    "criticality": "Alta",
+    "status": "Em Operação",
+    "preventiveIntervalDays": 30,
+    "checklistTemplateId": "osmose_fixa",
+    "nextPreventiveDate": "2027-01-01",
+    "requiresCalibration": true,
+    "notes": "Osmose Reversa Fixa #2 da clínica DIALIZE Betim (preventiva mensal obrigatória com foto)."
+  },
+  {
+    "id": "EQP-REP-001",
+    "code": "PAT-REP-001",
+    "name": "Reprocessadora de Capilar SAUBERN (#1)",
+    "category": "Biomédico",
+    "subcategory": "Reúso",
+    "brand": "SAUBERN",
+    "model": "QUALITY1",
+    "serialNumber": "PENDENTE-REP1",
+    "sector": "Reúso",
+    "criticality": "Alta",
+    "status": "Em Operação",
+    "preventiveIntervalDays": 180,
+    "checklistTemplateId": "reprocessadora_saubern",
+    "nextPreventiveDate": "2027-01-01",
+    "requiresCalibration": true,
+    "notes": "Reprocessadora de dialisadores #1 — preventiva semestral."
+  },
+  {
+    "id": "EQP-REP-002",
+    "code": "PAT-REP-002",
+    "name": "Reprocessadora de Capilar SAUBERN (#2)",
+    "category": "Biomédico",
+    "subcategory": "Reúso",
+    "brand": "SAUBERN",
+    "model": "QUALITY1",
+    "serialNumber": "PENDENTE-REP2",
+    "sector": "Reúso",
+    "criticality": "Alta",
+    "status": "Em Operação",
+    "preventiveIntervalDays": 180,
+    "checklistTemplateId": "reprocessadora_saubern",
+    "nextPreventiveDate": "2027-01-01",
+    "requiresCalibration": true,
+    "notes": "Reprocessadora de dialisadores #2 — preventiva semestral."
+  },
+  {
+    "id": "EQP-REP-003",
+    "code": "PAT-REP-003",
+    "name": "Reprocessadora de Capilar SAUBERN (#3)",
+    "category": "Biomédico",
+    "subcategory": "Reúso",
+    "brand": "SAUBERN",
+    "model": "QUALITY1",
+    "serialNumber": "PENDENTE-REP3",
+    "sector": "Reúso",
+    "criticality": "Alta",
+    "status": "Em Operação",
+    "preventiveIntervalDays": 180,
+    "checklistTemplateId": "reprocessadora_saubern",
+    "nextPreventiveDate": "2027-01-01",
+    "requiresCalibration": true,
+    "notes": "Reprocessadora de dialisadores #3 — preventiva semestral."
+  },
+  {
+    "id": "EQP-REP-004",
+    "code": "PAT-REP-004",
+    "name": "Reprocessadora de Capilar SAUBERN (#4)",
+    "category": "Biomédico",
+    "subcategory": "Reúso",
+    "brand": "SAUBERN",
+    "model": "QUALITY1",
+    "serialNumber": "PENDENTE-REP4",
+    "sector": "Reúso",
+    "criticality": "Alta",
+    "status": "Em Operação",
+    "preventiveIntervalDays": 180,
+    "checklistTemplateId": "reprocessadora_saubern",
+    "nextPreventiveDate": "2027-01-01",
+    "requiresCalibration": true,
+    "notes": "Reprocessadora de dialisadores #4 — preventiva semestral."
+  },
+  {
+    "id": "EQP-REP-005",
+    "code": "PAT-REP-005",
+    "name": "Reprocessadora de Capilar SAUBERN (#5)",
+    "category": "Biomédico",
+    "subcategory": "Reúso",
+    "brand": "SAUBERN",
+    "model": "QUALITY1",
+    "serialNumber": "PENDENTE-REP5",
+    "sector": "Reúso",
+    "criticality": "Alta",
+    "status": "Em Operação",
+    "preventiveIntervalDays": 180,
+    "checklistTemplateId": "reprocessadora_saubern",
+    "nextPreventiveDate": "2027-01-01",
+    "requiresCalibration": true,
+    "notes": "Reprocessadora de dialisadores #5 — preventiva semestral."
   }
 ];
 
@@ -3660,5 +3787,231 @@ export const INITIAL_IT_WIKI_ARTICLES = [
 export const getITWikiArticles = () => {
   return INITIAL_IT_WIKI_ARTICLES;
 };
+
+// ==========================================
+// CHECKLISTS PREVENTIVOS DE MANUTENÇÃO (.SERVICE)
+// ==========================================
+const LOCAL_STORAGE_MAINT_CHECKLISTS_KEY = 'nexa_maintenance_checklists';
+
+const getStoredChecklists = () => {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_MAINT_CHECKLISTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveStoredChecklists = (list) => {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_MAINT_CHECKLISTS_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+export const getMaintenanceChecklists = async () => {
+  if (USE_MOCK) return getStoredChecklists();
+  try {
+    const { getFirestore, collection, getDocs } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const snap = await getDocs(collection(db, 'maintenance_checklists'));
+    const list = snap.docs
+      .map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    saveStoredChecklists(list);
+    return list;
+  } catch (err) {
+    console.warn('Fallback local para maintenance_checklists:', err);
+    return getStoredChecklists();
+  }
+};
+
+export const saveMaintenanceChecklist = async (checklistData) => {
+  const now = new Date().toISOString();
+  const isNew = !checklistData.id;
+  const docId = checklistData.id || `CHK-${Date.now().toString(36).toUpperCase()}`;
+
+  const payload = {
+    ...checklistData,
+    id: docId,
+    updatedAt: now,
+    createdAt: checklistData.createdAt || now
+  };
+
+  if (!USE_MOCK) {
+    try {
+      const { getFirestore, doc, setDoc, getDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      await setDoc(doc(db, 'maintenance_checklists', docId), payload, { merge: true });
+
+      const finalResult = String(payload.finalResult || '');
+      const isNotReleased = finalResult.toLowerCase().includes('não liberado');
+
+      // 1. Atualiza Ordem de Serviço vinculada
+      if (payload.serviceOrderId) {
+        try {
+          const osRef = doc(db, 'service_orders', payload.serviceOrderId);
+          const osSnap = await getDoc(osRef);
+          const osData = osSnap.exists() ? osSnap.data() : {};
+          const prevLogs = Array.isArray(osData.timelineLogs) ? osData.timelineLogs : [];
+          const targetOsStatus = isNotReleased
+            ? 'Em Execução'
+            : (payload.concludeOrder ? 'Concluída' : (osData.status || 'Em Execução'));
+
+          const logNote = isNotReleased
+            ? `Checklist preventivo ${payload.templateTitle || ''} salvo com resultado "${finalResult}" — equipamento bloqueado em manutenção.`
+            : `Checklist preventivo ${payload.templateTitle || ''} concluído (${finalResult})${payload.photos?.length ? ` com ${payload.photos.length} foto(s)` : ''}.`;
+
+          await setDoc(osRef, {
+            checklistId: docId,
+            checklistTemplateId: payload.templateId,
+            checklistResult: finalResult,
+            checklistCompletedAt: now,
+            checklistPhotosCount: Array.isArray(payload.photos) ? payload.photos.length : 0,
+            status: targetOsStatus,
+            assignedTechnician: osData.assignedTechnician || payload.technicianName || '',
+            completionDate: targetOsStatus === 'Concluída' ? now : (osData.completionDate || null),
+            updatedAt: now,
+            timelineLogs: [
+              {
+                id: `log-chk-${Date.now()}`,
+                date: now,
+                author: payload.technicianName || 'Técnico',
+                status: targetOsStatus,
+                note: logNote
+              },
+              ...prevLogs
+            ]
+          }, { merge: true });
+        } catch (osErr) {
+          console.warn('Erro ao sincronizar OS vinculada ao checklist:', osErr);
+        }
+      }
+
+      // 2. Atualiza Equipamento (Bloqueio se Não liberado OU avanço do ciclo se Liberado)
+      if (payload.equipmentId) {
+        try {
+          const eqRef = doc(db, 'equipments', payload.equipmentId);
+          const eqSnap = await getDoc(eqRef);
+          const eqData = eqSnap.exists() ? eqSnap.data() : {};
+          const intervalDays = Number(eqData.preventiveIntervalDays || payload.intervalDays || 30);
+          const dateOnly = String(payload.inspectionDate || now.split('T')[0]).slice(0, 10);
+
+          if (isNotReleased) {
+            await setDoc(eqRef, {
+              status: 'Em Manutenção',
+              lastChecklistId: docId,
+              lastChecklistResult: finalResult,
+              lastChecklistDate: dateOnly,
+              updatedAt: now
+            }, { merge: true });
+
+            // Notificação por e-mail para Enfermagem, SESMT e Manutenção/T.I.
+            try {
+              const { sendSystemEmail } = await import('./systemService');
+              const ncItems = (payload.answers || []).filter(a => a.status === 'NC');
+              const ncHtml = ncItems.length > 0
+                ? `<ul>${ncItems.map(a => `<li><strong>${a.label}</strong>${a.obs ? ` — Obs: ${a.obs}` : ''}</li>`).join('')}</ul>`
+                : '<p>Sem itens marcados como NC individuais (bloqueio registrado no resultado final).</p>';
+
+              await sendSystemEmail(
+                ['coordenfermagembetim@dialize.com.br', 'sesmtbetim@dialize.com.br', 'ti@dialize.com.br'],
+                `🚨 Equipamento Bloqueado (${finalResult}): ${payload.equipmentName || eqData.name}`,
+                `
+                  <div style="font-family: Arial, sans-serif; color: #0f172a; max-width: 640px; margin: 0 auto; border: 1px solid #fecaca; border-radius: 10px; overflow: hidden;">
+                    <div style="background: #dc2626; color: #ffffff; padding: 16px 20px;">
+                      <h2 style="margin: 0; font-size: 17px;">Equipamento Bloqueado na Preventiva</h2>
+                      <p style="margin: 4px 0 0 0; font-size: 13px;">Status alterado automaticamente para <strong>Em Manutenção</strong></p>
+                    </div>
+                    <div style="padding: 18px 20px; font-size: 14px; line-height: 1.55;">
+                      <p><strong>Equipamento:</strong> ${payload.equipmentName || eqData.name} (${payload.equipmentCode || eqData.code || ''})</p>
+                      <p><strong>Setor:</strong> ${payload.sector || eqData.sector || '-'} | <strong>OS:</strong> ${payload.serviceOrderCode || 'Avulsa'}</p>
+                      <p><strong>Resultado Final:</strong> <span style="color: #dc2626; font-weight: bold;">${finalResult}</span></p>
+                      <p><strong>Técnico Executor:</strong> ${payload.technicianName || '-'} | <strong>Responsável:</strong> ${payload.responsibleName || '-'}</p>
+                      <p><strong>Conclusões / Providências:</strong><br/>${payload.conclusions || 'Não informado.'}</p>
+                      <p><strong>Itens Não Conformes (NC):</strong></p>
+                      ${ncHtml}
+                    </div>
+                  </div>
+                `,
+                'Manutenção (.SERVICE)'
+              );
+            } catch (mailErr) {
+              console.warn('Falha ao enviar alerta de bloqueio de equipamento:', mailErr);
+            }
+          } else {
+            const nextDate = payload.nextPreventiveDate || computeNextPreventiveDate(dateOnly, intervalDays);
+            await setDoc(eqRef, {
+              status: 'Em Operação',
+              lastPreventiveDate: dateOnly,
+              nextPreventiveDate: nextDate,
+              lastChecklistId: docId,
+              lastChecklistResult: finalResult,
+              lastChecklistDate: dateOnly,
+              updatedAt: now
+            }, { merge: true });
+          }
+        } catch (eqErr) {
+          console.warn('Erro ao atualizar equipamento após checklist:', eqErr);
+        }
+      }
+    } catch (err) {
+      console.error('Erro ao salvar maintenance_checklist:', err);
+      throw err;
+    }
+  }
+
+  const stored = getStoredChecklists();
+  const next = isNew
+    ? [payload, ...stored.filter(c => c.id !== docId)]
+    : stored.map(c => (c.id === docId ? payload : c));
+  saveStoredChecklists(next);
+  return payload;
+};
+
+export const deleteMaintenanceChecklist = async (id) => {
+  if (!id) return { success: false };
+  const stored = getStoredChecklists().filter(c => c.id !== id);
+  saveStoredChecklists(stored);
+  if (USE_MOCK) return { success: true, id };
+
+  try {
+    const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await deleteDoc(doc(db, 'maintenance_checklists', id));
+    return { success: true, id };
+  } catch (err) {
+    console.warn('Erro ao excluir checklist no Firestore:', err);
+    return { success: false, id };
+  }
+};
+
+export const triggerGenerateMonthlyPreventives = async ({ monthKey = '', force = false } = {}) => {
+  const res = await fetch('https://us-central1-nexa-index.cloudfunctions.net/generateMonthlyMaintenancePreventivesNow', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: { monthKey, force } })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json?.error) {
+    throw new Error(json?.error?.message || `HTTP ${res.status}`);
+  }
+  return json?.result || { success: true };
+};
+
+export const triggerSyncPreventiveEquipmentCatalog = async () => {
+  const res = await fetch('https://us-central1-nexa-index.cloudfunctions.net/syncPreventiveEquipmentCatalog', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: {} })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json?.error) {
+    throw new Error(json?.error?.message || `HTTP ${res.status}`);
+  }
+  return json?.result || { success: true };
+};
+
 
 

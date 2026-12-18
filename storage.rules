@@ -4,6 +4,9 @@ service firebase.storage {
     match /sesmt_evidence/{allPaths=**} {
       allow read, write: if true;
     }
+    match /maintenance_checklists/{allPaths=**} {
+      allow read, write: if true;
+    }
     match /{allPaths=**} {
       allow read, write: if request.auth != null;
     }

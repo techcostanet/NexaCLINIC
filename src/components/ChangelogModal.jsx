@@ -6,6 +6,18 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.130',
+      date: '18/12/2026',
+      title: 'Nex-Ai CLINIC (.SERVICE) — 4 Checklists Preventivos DIALIZE, Abertura Automática Mensal, Foto Obrigatória & Assinatura Digital',
+      description: 'Implantados os 4 checklists preventivos oficiais da clínica (HD Nipro Anual, Reprocessadora SAUBERN Semestral, Osmose Fixa e Portátil Mensais com foto obrigatória), abertura mensal automática de OS preventivas, bloqueio automático por "Não liberado" e assinatura digital em tela.',
+      changes: [
+        { type: '4 Checklists Oficiais', text: 'Nova aba Checklists + integração na OS com todos os itens de HD Nipro (30 itens, 365d), Reprocessadora SAUBERN (23 itens, 180d), Osmose Fixa (34 itens, 30d) e Osmose Portátil (14 itens, 30d) e emissão em PDF A4.' },
+        { type: 'Foto Obrigatória (Osmoses)', text: 'Anexo fotográfico via câmera/galeria no Firebase Storage obrigatório para salvar checklist e concluir OS Preventiva de Osmoses.' },
+        { type: 'Abertura Automática & Bloqueio', text: 'Cloud Function agendada todo dia 1º (+ botão Gerar Lote no Cronograma), sincronização das 2 Osmoses Fixas + 5 Reprocessadoras + Nipro em 365d e bloqueio automático do equipamento com alerta por e-mail quando marcado como Não liberado.' },
+        { type: 'Assinatura Digital & Relatório 13', text: 'Coleta de assinatura touch/mouse do Técnico e Responsável na tela e novo relatório 13 (Auditoria de Checklists Preventivos) em PDF/Excel.' }
+      ]
+    },
+    {
       version: 'v5.0.129',
       date: '18/12/2026',
       title: 'Nex-Ai CLINIC (.PURCHASING) — Central do Comprador, Alteração Auditada, Compra Item a Item, Consolidação & Cobrança',

@@ -734,7 +734,7 @@ exports.sendQuotationSupplierReminders = functions.https.onCall(async (data) => 
       return { success: true, sentCount: 0, message: 'Nenhum fornecedor pendente com e-mail válido encontrado.' };
     }
 
-    const { transporter, emailConfig } = await getTransporter('Nex-Ai CLINIC — Cotações');
+    const { transporter, settings: emailConfig } = await getTransporter('Nex-Ai CLINIC — Cotações');
     const fromEmail = emailConfig.senderEmail || 'integracao@dialize.com.br';
     const deadlineFormatted = q.deadline
       ? new Date(q.deadline).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
@@ -838,7 +838,7 @@ exports.scheduledQuotationReminders = functions.pubsub
       const usersSnap = await db.collection('users').get();
       const allUsers = usersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-      const { transporter, emailConfig } = await getTransporter('Nex-Ai CLINIC — Cotações');
+      const { transporter, settings: emailConfig } = await getTransporter('Nex-Ai CLINIC — Cotações');
       const fromEmail = emailConfig.senderEmail || 'integracao@dialize.com.br';
       let alerted = 0;
 
@@ -910,4 +910,479 @@ exports.scheduledQuotationReminders = functions.pubsub
       return null;
     }
   });
+
+// ==========================================
+// MANUTENÇÃO PREVENTIVA AUTOMATIZADA (.SERVICE)
+// ==========================================
+
+function normMaintStr(val) {
+  return String(val || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function resolveEquipmentChecklistType(eq) {
+  if (!eq) return null;
+  if (eq.checklistTemplateId) return eq.checklistTemplateId;
+  const hay = normMaintStr([eq.name, eq.subcategory, eq.brand, eq.model, eq.sector, eq.id].join(' '));
+  if (/reprocess|capilar|saubern|dialisador|eqp-rep/.test(hay)) {
+    return 'reprocessadora_saubern';
+  }
+  if (/osmose|stdah|tratamento de agua|eqp-osm/.test(hay)) {
+    if (/portatil|deltamed|ipabras|vexer|orp/.test(hay) && !/eqp-osmf|osmose\s*[12]\b|osmose fixa|attendace|duplo passo/.test(hay)) {
+      return 'osmose_portatil';
+    }
+    return 'osmose_fixa';
+  }
+  if (/hemodialise|nipro|diamax|fresenius|eqp-hd/.test(hay)) {
+    return 'hd_nipro';
+  }
+  return null;
+}
+
+function getSaoPauloNowParts() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+  const map = {};
+  parts.forEach((p) => { map[p.type] = p.value; });
+  return {
+    year: Number(map.year),
+    month: Number(map.month),
+    day: Number(map.day),
+    monthKey: `${map.year}-${map.month}`
+  };
+}
+
+function addMonthsMonthStart(year, month1Based, offsetMonths) {
+  const d = new Date(Date.UTC(year, month1Based - 1 + offsetMonths, 1));
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  return `${y}-${m}-01`;
+}
+
+function getMonthEndDateStr(monthKey) {
+  const [yStr, mStr] = String(monthKey).split('-');
+  const y = Number(yStr);
+  const m = Number(mStr);
+  const d = new Date(Date.UTC(y, m, 0));
+  return `${yStr}-${mStr}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Sincroniza catálogo preventivo oficial no Firestore (idempotente):
+ * - Ajusta máquinas de HD Nipro para 365 dias com escalonamento anual (~8-9/mês)
+ * - Ajusta Osmoses Portáteis para 30 dias + template osmose_portatil
+ * - Garante 2 Osmoses Fixas (OSMOSE 1 e OSMOSE 2) + 5 Reprocessadoras SAUBERN (180 dias)
+ */
+exports.syncPreventiveEquipmentCatalog = functions.https.onCall(async () => {
+  try {
+    const eqSnap = await db.collection('equipments').get();
+    const existing = eqSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const { year, month } = getSaoPauloNowParts();
+    const currentMonthStart = addMonthsMonthStart(year, month, 0);
+    const nowIso = new Date().toISOString();
+
+    const batch = db.batch();
+    let updatedNipro = 0;
+    let updatedPortableOsmosis = 0;
+    let ensuredFixedOsmosis = 0;
+    let ensuredReprocessors = 0;
+
+    // 1. Filtra máquinas de HD Nipro (exclui exemplo EQP-BIO-001 Fresenius da fila Nipro)
+    const niproList = existing
+      .filter((eq) => {
+        const hay = normMaintStr(`${eq.id} ${eq.name} ${eq.brand}`);
+        return eq.id !== 'EQP-BIO-001' && (/nipro/.test(hay) || String(eq.id).startsWith('EQP-HD-'));
+      })
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+
+    const monthlyQuota = Math.max(1, Math.ceil(niproList.length / 12));
+    niproList.forEach((eq, idx) => {
+      const monthOffset = Math.min(11, Math.floor(idx / monthlyQuota));
+      const scheduledDate = addMonthsMonthStart(year, month, monthOffset);
+      batch.set(db.collection('equipments').doc(eq.id), {
+        preventiveIntervalDays: 365,
+        checklistTemplateId: 'hd_nipro',
+        nextPreventiveDate: scheduledDate,
+        updatedAt: nowIso
+      }, { merge: true });
+      updatedNipro += 1;
+    });
+
+    // Marca itens demo iniciais para não interferir na contagem automática (mantendo registro intacto)
+    for (const demoId of ['EQP-BIO-001', 'EQP-BIO-002']) {
+      if (existing.some(e => e.id === demoId)) {
+        batch.set(db.collection('equipments').doc(demoId), {
+          excludeAutoPreventive: true,
+          updatedAt: nowIso
+        }, { merge: true });
+      }
+    }
+
+    // 2. Osmoses Portáteis existentes -> 30 dias + osmose_portatil
+    const portableList = existing.filter((eq) => {
+      const tpl = resolveEquipmentChecklistType(eq);
+      return tpl === 'osmose_portatil';
+    });
+    for (const eq of portableList) {
+      batch.set(db.collection('equipments').doc(eq.id), {
+        preventiveIntervalDays: 30,
+        checklistTemplateId: 'osmose_portatil',
+        nextPreventiveDate: eq.nextPreventiveDate || currentMonthStart,
+        updatedAt: nowIso
+      }, { merge: true });
+      updatedPortableOsmosis += 1;
+    }
+
+    // 3. Garante as 2 Osmoses Fixas (Attendace, Mensal = 30 dias, Foto obrigatória)
+    const fixedOsmosesSpec = [
+      {
+        id: 'EQP-OSMF-001',
+        code: 'PAT-OSMF-001',
+        name: 'OSMOSE 1 (Fixa STDAH)',
+        serialNumber: '180020250901'
+      },
+      {
+        id: 'EQP-OSMF-002',
+        code: 'PAT-OSMF-002',
+        name: 'OSMOSE 2 (Fixa STDAH)',
+        serialNumber: 'PENDENTE-OSM2'
+      }
+    ];
+    for (const spec of fixedOsmosesSpec) {
+      const prev = existing.find(e => e.id === spec.id);
+      batch.set(db.collection('equipments').doc(spec.id), {
+        id: spec.id,
+        code: prev?.code || spec.code,
+        name: prev?.name || spec.name,
+        category: 'Biomédico',
+        subcategory: 'Tratamento de Água',
+        brand: prev?.brand || 'ATTENDACE SOLUÇÕES EM TRATAMENTO DE ÁGUA',
+        model: prev?.model || 'Osmose Reversa Duplo Passo',
+        serialNumber: prev?.serialNumber || spec.serialNumber,
+        sector: prev?.sector || 'Tratamento de Água (ETA)',
+        criticality: 'Alta',
+        status: prev?.status || 'Em Operação',
+        preventiveIntervalDays: 30,
+        checklistTemplateId: 'osmose_fixa',
+        nextPreventiveDate: prev?.nextPreventiveDate || currentMonthStart,
+        requiresCalibration: true,
+        unitId: prev?.unitId || 'betim',
+        unit: prev?.unit || 'Betim',
+        notes: prev?.notes || 'Sistema fixo de tratamento de água STDAH — preventiva mensal obrigatória com foto.',
+        updatedAt: nowIso
+      }, { merge: true });
+      ensuredFixedOsmosis += 1;
+    }
+
+    // 4. Garante as 5 Reprocessadoras de Capilar SAUBERN (Semestral = 180 dias)
+    for (let i = 1; i <= 5; i++) {
+      const docId = `EQP-REP-00${i}`;
+      const prev = existing.find(e => e.id === docId);
+      batch.set(db.collection('equipments').doc(docId), {
+        id: docId,
+        code: prev?.code || `PAT-REP-00${i}`,
+        name: prev?.name || `Reprocessadora de Capilar SAUBERN (#${i})`,
+        category: 'Biomédico',
+        subcategory: 'Reúso',
+        brand: 'SAUBERN',
+        model: prev?.model || 'QUALITY1',
+        serialNumber: prev?.serialNumber || `PENDENTE-REP${i}`,
+        sector: prev?.sector || 'Reuso',
+        criticality: 'Alta',
+        status: prev?.status || 'Em Operação',
+        preventiveIntervalDays: 180,
+        checklistTemplateId: 'reprocessadora_saubern',
+        nextPreventiveDate: prev?.nextPreventiveDate || currentMonthStart,
+        requiresCalibration: true,
+        unitId: prev?.unitId || 'betim',
+        unit: prev?.unit || 'Betim',
+        notes: prev?.notes || `Reprocessadora de capilar #${i} — preventiva semestral (180 dias).`,
+        updatedAt: nowIso
+      }, { merge: true });
+      ensuredReprocessors += 1;
+    }
+
+    await batch.commit();
+
+    return {
+      success: true,
+      updatedNipro,
+      updatedPortableOsmosis,
+      ensuredFixedOsmosis,
+      ensuredReprocessors
+    };
+  } catch (err) {
+    console.error('[syncPreventiveEquipmentCatalog] Erro:', err);
+    throw new functions.https.HttpsError('internal', err.message || 'Erro ao sincronizar equipamentos.');
+  }
+});
+
+/**
+ * Núcleo de abertura automática das Ordens de Serviço Preventivas mensais:
+ * - Osmoses Fixas (mensal) e Osmoses Portáteis (mensal)
+ * - Reprocessadoras SAUBERN (semestral quando vencendo no mês ou sem data)
+ * - Máquinas de HD Nipro (escala mensal anualizado ~8-9/mês)
+ */
+async function runMonthlyMaintenancePreventives({ targetMonthKey = '', force = false, triggeredBy = 'Agendador Automático' } = {}) {
+  const spNow = getSaoPauloNowParts();
+  const monthKey = /^\d{4}-\d{2}$/.test(String(targetMonthKey || '')) ? targetMonthKey : spNow.monthKey;
+  const runRef = db.collection('maintenance_preventive_runs').doc(monthKey);
+  const runSnap = await runRef.get();
+  if (runSnap.exists && !force) {
+    return {
+      alreadyExecuted: true,
+      monthKey,
+      ...(runSnap.data() || {})
+    };
+  }
+
+  const [eqSnap, osSnap] = await Promise.all([
+    db.collection('equipments').get(),
+    db.collection('service_orders').get()
+  ]);
+
+  const equipments = eqSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const orders = osSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+  // Descobre maior sequencial de código OS-YYYY-NNNN para gerar códigos únicos
+  const currentYear = Number(monthKey.split('-')[0]) || spNow.year;
+  let maxSeq = 0;
+  for (const os of orders) {
+    const m = String(os.code || '').match(/(\d+)$/);
+    if (m) {
+      const n = Number(m[1]);
+      if (n > maxSeq && n < 900000) maxSeq = n;
+    }
+  }
+
+  const openPreventiveEqIds = new Set();
+  const monthPreventiveEqIds = new Set();
+  for (const os of orders) {
+    if (String(os.type || '').toLowerCase() !== 'preventiva') continue;
+    const eqId = os.equipmentId;
+    if (!eqId) continue;
+    const st = String(os.status || '');
+    if (st !== 'Concluída' && st !== 'Encerrada' && st !== 'Cancelada') {
+      openPreventiveEqIds.add(eqId);
+    }
+    if (String(os.preventiveMonthKey || os.openDate || '').startsWith(monthKey)) {
+      monthPreventiveEqIds.add(eqId);
+    }
+  }
+
+  const monthEndStr = getMonthEndDateStr(monthKey);
+  const activeEquipments = equipments.filter((eq) =>
+    !eq.excludeAutoPreventive &&
+    eq.status !== 'Desativado' &&
+    eq.status !== 'Inoperante'
+  );
+
+  const selectedList = [];
+  const countByTemplate = {
+    osmose_fixa: 0,
+    osmose_portatil: 0,
+    reprocessadora_saubern: 0,
+    hd_nipro: 0
+  };
+
+  // Osmoses Fixas (mensal) e Portáteis (mensal) + Reprocessadoras (semestral)
+  const niproCandidates = [];
+  for (const eq of activeEquipments) {
+    const tplId = resolveEquipmentChecklistType(eq);
+    if (!tplId) continue;
+    const alreadyCovered = openPreventiveEqIds.has(eq.id) || monthPreventiveEqIds.has(eq.id);
+    if (alreadyCovered) continue;
+
+    if (tplId === 'osmose_fixa' || tplId === 'osmose_portatil') {
+      selectedList.push({ eq, tplId });
+      countByTemplate[tplId] += 1;
+    } else if (tplId === 'reprocessadora_saubern') {
+      if (!eq.nextPreventiveDate || String(eq.nextPreventiveDate) <= monthEndStr) {
+        selectedList.push({ eq, tplId });
+        countByTemplate[tplId] += 1;
+      }
+    } else if (tplId === 'hd_nipro') {
+      niproCandidates.push(eq);
+    }
+  }
+
+  // HD Nipro: abre as do mês (nextPreventiveDate <= fim do mês) e garante cota mensal (~8-9 OS/mês)
+  const allActiveNiproCount = activeEquipments.filter(e => resolveEquipmentChecklistType(e) === 'hd_nipro').length;
+  const targetNiproQuota = Math.max(1, Math.round(allActiveNiproCount / 12));
+  const dueNipro = niproCandidates
+    .filter(e => !e.nextPreventiveDate || String(e.nextPreventiveDate) <= monthEndStr)
+    .sort((a, b) => String(a.nextPreventiveDate || '0000').localeCompare(String(b.nextPreventiveDate || '0000')));
+
+  const extraNipro = niproCandidates
+    .filter(e => !dueNipro.includes(e))
+    .sort((a, b) => String(a.nextPreventiveDate || '9999').localeCompare(String(b.nextPreventiveDate || '9999')));
+
+  const chosenNipro = dueNipro.length >= targetNiproQuota
+    ? dueNipro
+    : [...dueNipro, ...extraNipro.slice(0, Math.max(0, targetNiproQuota - dueNipro.length))];
+
+  for (const eq of chosenNipro) {
+    selectedList.push({ eq, tplId: 'hd_nipro' });
+    countByTemplate.hd_nipro += 1;
+  }
+
+  const nowIso = new Date().toISOString();
+  const createdCodes = [];
+  const labelMap = {
+    hd_nipro: 'Checklist Preventivo Anual — Máquina de Hemodiálise Nipro (sem paciente)',
+    reprocessadora_saubern: 'Checklist Preventivo Semestral — Reprocessadora de Capilar SAUBERN',
+    osmose_fixa: 'Checklist Preventivo Mensal — Osmose Reversa Fixa (FOTO OBRIGATÓRIA)',
+    osmose_portatil: 'Checklist Preventivo Mensal — Osmose Reversa Portátil (FOTO OBRIGATÓRIA)'
+  };
+
+  for (let i = 0; i < selectedList.length; i += 400) {
+    const chunk = selectedList.slice(i, i + 400);
+    const batch = db.batch();
+    for (const { eq, tplId } of chunk) {
+      maxSeq += 1;
+      const code = `OS-${currentYear}-${String(maxSeq).padStart(4, '0')}`;
+      const docRef = db.collection('service_orders').doc();
+      const photoRequired = tplId === 'osmose_fixa' || tplId === 'osmose_portatil';
+      batch.set(docRef, {
+        code,
+        equipmentId: eq.id,
+        equipmentName: eq.name || 'Equipamento',
+        equipmentCategory: eq.category || 'Biomédico',
+        sector: eq.sector || 'Clínica',
+        type: 'Preventiva',
+        priority: photoRequired ? 'Alta' : 'Média',
+        status: 'Aberta',
+        requesterName: triggeredBy,
+        requesterEmail: 'ti@dialize.com.br',
+        requesterSector: eq.sector || 'Manutenção',
+        assignedTechnician: '',
+        description: `[Preventiva Automática ${monthKey}] ${labelMap[tplId] || 'Executar checklist preventivo oficial.'}`,
+        diagnostic: '',
+        checklistTemplateId: tplId,
+        photoRequired,
+        preventiveMonthKey: monthKey,
+        autoGenerated: true,
+        openDate: nowIso,
+        createdAt: nowIso,
+        laborCost: 0,
+        totalCost: 0,
+        partsUsed: [],
+        unitId: eq.unitId || 'betim',
+        unit: eq.unit || 'Betim',
+        timelineLogs: [
+          {
+            id: `log-auto-${Date.now()}-${maxSeq}`,
+            date: nowIso,
+            author: triggeredBy,
+            status: 'Aberta',
+            note: `OS Preventiva (${monthKey}) gerada automaticamente para checklist ${tplId}.`
+          }
+        ]
+      });
+      createdCodes.push(code);
+    }
+    await batch.commit();
+  }
+
+  const runSummary = {
+    monthKey,
+    executedAt: nowIso,
+    triggeredBy,
+    createdCount: selectedList.length,
+    breakdown: countByTemplate,
+    sampleCodes: createdCodes.slice(0, 15)
+  };
+  await runRef.set(runSummary, { merge: true });
+
+  if (selectedList.length > 0) {
+    try {
+      const usersSnap = await db.collection('users').get();
+      const recipientsSet = new Set(['ti@dialize.com.br']);
+      usersSnap.docs.forEach((d) => {
+        const u = d.data() || {};
+        const role = String(u.role || '').toLowerCase();
+        const allowed = Array.isArray(u.allowedSectors) ? u.allowedSectors.map(s => String(s).toLowerCase()) : [];
+        if (role === 'technician' || role === 'eng' || allowed.includes('manutencao') || allowed.includes('engenharia')) {
+          const email = resolveUserNotificationEmail(u);
+          if (email) recipientsSet.add(email);
+        }
+      });
+
+      const { transporter, settings } = await getTransporter('Nex-Ai CLINIC — Manutenção');
+      const fromEmail = settings.senderEmail || 'integracao@dialize.com.br';
+      const toList = Array.from(recipientsSet);
+      await transporter.sendMail({
+        from: `"Nex-Ai CLINIC — Manutenção" <${fromEmail}>`,
+        to: toList.join(', '),
+        subject: `🛠️ Preventivas ${monthKey}: ${selectedList.length} OS abertas automaticamente`,
+        html: `
+          <div style="font-family: Arial, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
+            <div style="background: #0891b2; color: #ffffff; padding: 16px 20px;">
+              <h2 style="margin: 0; font-size: 17px;">Cronograma Preventivo Mensal (${monthKey})</h2>
+              <p style="margin: 4px 0 0 0; font-size: 13px;">Abertura automática de Ordens de Serviço (.SERVICE)</p>
+            </div>
+            <div style="padding: 18px 20px; font-size: 14px; line-height: 1.55;">
+              <p>Foram geradas <strong>${selectedList.length} Ordem(ns) de Serviço Preventiva(s)</strong> para execução neste ciclo:</p>
+              <ul>
+                <li><strong>Osmose Reversa Fixa (Mensal • Foto Obrigatória):</strong> ${countByTemplate.osmose_fixa}</li>
+                <li><strong>Osmose Reversa Portátil (Mensal • Foto Obrigatória):</strong> ${countByTemplate.osmose_portatil}</li>
+                <li><strong>Reprocessadora de Capilar SAUBERN (Semestral):</strong> ${countByTemplate.reprocessadora_saubern}</li>
+                <li><strong>Máquinas de HD Nipro (Anual Escalonado):</strong> ${countByTemplate.hd_nipro}</li>
+              </ul>
+              <p>Acesse o módulo <strong>Manutenção (.SERVICE) &gt; Ordens / Checklists</strong> para preencher os checklists digitais, anexar as fotos obrigatórias nas osmoses e assinar em tela.</p>
+            </div>
+          </div>
+        `
+      });
+    } catch (mailErr) {
+      console.warn('[runMonthlyMaintenancePreventives] Erro ao enviar resumo por e-mail:', mailErr.message);
+    }
+  }
+
+  return { success: true, alreadyExecuted: false, ...runSummary };
+}
+
+/**
+ * Agendador automático: todo dia 1º de cada mês às 07:00 BRT.
+ */
+exports.scheduledMaintenancePreventives = functions.pubsub
+  .schedule('0 7 1 * *')
+  .timeZone('America/Sao_Paulo')
+  .onRun(async () => {
+    try {
+      const res = await runMonthlyMaintenancePreventives({ triggeredBy: 'Agendador Mensal (.SERVICE)' });
+      console.log('[scheduledMaintenancePreventives] Resultado:', res);
+      return res;
+    } catch (err) {
+      console.error('[scheduledMaintenancePreventives] Erro:', err);
+      return null;
+    }
+  });
+
+/**
+ * Acionamento manual pelo botão "Gerar Lote" na aba Cronograma do módulo Manutenção.
+ */
+exports.generateMonthlyMaintenancePreventivesNow = functions.https.onCall(async (data) => {
+  try {
+    const monthKey = (data?.monthKey || '').trim();
+    const force = Boolean(data?.force);
+    const res = await runMonthlyMaintenancePreventives({
+      targetMonthKey: monthKey,
+      force,
+      triggeredBy: 'Geração Manual em Lote'
+    });
+    return { success: true, ...res };
+  } catch (err) {
+    console.error('[generateMonthlyMaintenancePreventivesNow] Erro:', err);
+    throw new functions.https.HttpsError('internal', err.message || 'Erro ao gerar lote preventivo.');
+  }
+});
+
 

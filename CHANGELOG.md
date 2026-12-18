@@ -1,3 +1,23 @@
+## [v5.0.130] - 18 de Dezembro, 2026
+### Nex-Ai CLINIC (.SERVICE / Cloud Functions / Storage) — Checklists Preventivos Oficiais DIALIZE, Abertura Automática Mensal, Bloqueio por Não Liberação & Assinatura Digital
+- **4 Modelos Oficiais de Checklist Digital DIALIZE (`maintenanceChecklistTemplates.js`, `MaintenanceChecklistModal.jsx`, `MaintenanceChecklistsTab.jsx`, `maintenanceChecklistPrint.js`):**
+  - **Máquina de Hemodiálise | Nipro (`hd_nipro`):** 30 itens em 5 blocos (*Anotação, Teste qualitativo, Inspeção, Limpeza e Substituição*), opção `C / NC / NA`, periodicidade atualizada para **Anual (`365 dias`)**.
+  - **Reprocessadora de Dialisadores | SAUBERN (`reprocessadora_saubern`):** 23 itens em 5 blocos (*Teste qualitativo, Substituição, Inspeção, Ajuste e Limpeza*), periodicidade **Semestral (`180 dias`)**.
+  - **Osmose Reversa Fixa STDAH (`osmose_fixa`):** 34 itens em 5 blocos, periodicidade **Mensal (`30 dias`)** com **Foto Obrigatória** no Firebase Storage (`maintenance_checklists`).
+  - **Osmose Reversa Portátil (`osmose_portatil`):** 14 itens em 3 blocos, periodicidade **Mensal (`30 dias`)** com **Foto Obrigatória**.
+  - **Impressão A4 Institucional:** Laudo PDF A4 fiel ao formulário DIALIZE contendo cabeçalho da unidade, tabelas `C / NC / NA`, galeria de fotos anexadas, conclusões e assinaturas renderizadas.
+- **Trava de Foto Obrigatória nas Osmoses (`MaintenancePanel.jsx`, `MaintenanceChecklistModal.jsx`, `storageService.ts`):**
+  - Upload comprimido no navegador para `maintenance_checklists/` no Firebase Storage e bloqueio de salvamento/conclusão de OS Preventiva de Osmoses caso não haja foto anexada.
+- **Melhoria 1 — Bloqueio Automático & Notificação por `Não liberado` (`maintenanceService.js`):**
+  - Ao salvar um checklist com resultado `Não liberado`, o equipamento muda automaticamente para **`Em Manutenção`**, mantém a OS em aberto e dispara e-mail de alerta para Enfermagem, SESMT e Manutenção/T.I. com os itens `NC`.
+- **Melhoria 2 — Assinatura Digital em Tela (`MaintenanceChecklistModal.jsx`, `SignaturePad.jsx`):**
+  - Canvas touch/mouse integrado para coleta das assinaturas do **Técnico Executor** e do **Responsável** diretamente no checklist, impressas no laudo PDF A4.
+- **Abertura Automática Mensal & Catálogo Sincronizado (`functions/index.js`, `MaintenancePanel.jsx`):**
+  - Cloud Function `scheduledMaintenancePreventives` (todo dia 1º às 07:00 BRT) + botão manual **`Gerar Lote`** abrindo automaticamente OS Preventivas mensais das Osmoses, semestrais das 5 Reprocessadoras SAUBERN e anuais escalonadas das máquinas de HD Nipro (~8 a 9/mês).
+  - Endpoint `syncPreventiveEquipmentCatalog` atualizando as Nipro existentes para 365 dias escalonadas e garantindo as 2 Osmoses Fixas (`OSMOSE 1` série `180020250901` e `OSMOSE 2`) + 5 Reprocessadoras SAUBERN.
+- **Auditoria & Manual (`MaintenanceReportsModal.jsx`, `moduleGuidesData.js`):**
+  - Novo relatório **`13. Auditoria de Checklists Preventivos`** (PDF/Excel) e atualização completa do manual interativo do módulo `.SERVICE`.
+
 ## [v5.0.129] - 18 de Dezembro, 2026
 ### Nex-Ai CLINIC (.PURCHASING / Cloud Functions) — Central do Comprador, Alteração com Justificativa, Compra Item a Item, Consolidação & Cobrança Web
 - **Alteração de Pedidos pelo Comprador com Justificativa Obrigatória e Auditoria (`purchasingService.ts`, `PurchaseRequestModal.jsx`, `PurchaseDetailsModal.jsx`, `PurchasingPanel.jsx`):**

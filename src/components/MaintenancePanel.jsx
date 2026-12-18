@@ -6,6 +6,9 @@ import { CLINIC_SECTOR_NAMES } from '../data/hrConstants';
 import ModuleHeader from './common/ModuleHeader';
 import ITServiceOrdersTab from './maintenance/ITServiceOrdersTab';
 import MaintenanceReportsModal from './maintenance/MaintenanceReportsModal';
+import MaintenanceChecklistsTab from './maintenance/MaintenanceChecklistsTab';
+import MaintenanceChecklistModal from './maintenance/MaintenanceChecklistModal';
+import { MAINTENANCE_CHECKLIST_TEMPLATE_LIST, resolveChecklistTemplateForEquipment, getChecklistTemplateById } from '../data/maintenanceChecklistTemplates';
 import * as XLSX from 'xlsx';
 import { 
   Wrench, Plus, Search, Filter, X, FileText, CheckCircle2, 
@@ -13,7 +16,7 @@ import {
   ShieldAlert, Calendar, BarChart3, QrCode, Cpu, Laptop, Layers, 
   ChevronRight, RefreshCw, Check, AlertOctagon, Activity, DollarSign, AlignJustify, List, LayoutGrid,
   User, CheckSquare, Eye, Printer, ShieldCheck, Copy, ExternalLink, Download, FileSpreadsheet,
-  ArrowUpDown, ArrowUp, ArrowDown
+  ArrowUpDown, ArrowUp, ArrowDown, ClipboardCheck
 } from 'lucide-react';
 
 export default function MaintenancePanel({ currentUser, isReportsOpen, setIsReportsOpen }) {
@@ -34,6 +37,9 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
   const [equipments, setEquipments] = useState([]);
   const [serviceOrders, setServiceOrders] = useState([]);
   const [stockItems, setStockItems] = useState([]);
+  const [maintenanceChecklists, setMaintenanceChecklists] = useState([]);
+  const [checklistModalContext, setChecklistModalContext] = useState(null);
+  const [generatingBatch, setGeneratingBatch] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState({ text: '', type: '' });
 
@@ -130,6 +136,7 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
     nextPreventiveDate: '',
     requiresCalibration: false,
     calibrationValidUntil: '',
+    checklistTemplateId: '',
     notes: ''
   });
 
@@ -182,14 +189,16 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [eqList, osList, itemsList, itList] = await Promise.all([
+      const [eqList, osList, itemsList, itList, chkList] = await Promise.all([
         dbService.getEquipments ? dbService.getEquipments() : [],
         dbService.getServiceOrders ? dbService.getServiceOrders() : [],
         dbService.getInventoryItems ? dbService.getInventoryItems() : [],
-        dbService.getITServiceOrders ? dbService.getITServiceOrders() : []
+        dbService.getITServiceOrders ? dbService.getITServiceOrders() : [],
+        dbService.getMaintenanceChecklists ? dbService.getMaintenanceChecklists() : []
       ]);
 
       setItOrders(itList || []);
+      setMaintenanceChecklists(chkList || []);
 
       setEquipments((eqList || []).filter(e => {
         const cat = String(e.category || '').toLowerCase();
@@ -473,8 +482,91 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
     return counts;
   }, [currentEquipments]);
 
+  const hasRequiredChecklistPhotos = (order) => {
+    if (!order || String(order.type || '').toLowerCase() !== 'preventiva') return true;
+    const eq = currentEquipments.find(e => e.id === order.equipmentId) || equipments.find(e => e.id === order.equipmentId);
+    const tpl = getChecklistTemplateById(order.checklistTemplateId) || resolveChecklistTemplateForEquipment(eq);
+    if (!tpl || !tpl.photoRequired) return true;
+    const linkedChk = maintenanceChecklists.find(c => c.id === order.checklistId || c.serviceOrderId === order.id);
+    if (linkedChk && Array.isArray(linkedChk.photos) && linkedChk.photos.length > 0) return true;
+    return Number(order.checklistPhotosCount || 0) > 0;
+  };
+
+  const handleOpenChecklistForOrder = (order) => {
+    const eq = currentEquipments.find(e => e.id === order.equipmentId) || equipments.find(e => e.id === order.equipmentId) || null;
+    const tpl = getChecklistTemplateById(order.checklistTemplateId) || resolveChecklistTemplateForEquipment(eq);
+    const existingChk = maintenanceChecklists.find(c => c.id === order.checklistId || c.serviceOrderId === order.id) || null;
+    setChecklistModalContext({
+      equipment: eq,
+      serviceOrder: order,
+      existingChecklist: existingChk,
+      templateId: existingChk?.templateId || tpl?.id || 'hd_nipro'
+    });
+  };
+
+  const handleStartChecklistForEquipment = (eq, explicitTplId = '') => {
+    const tpl = getChecklistTemplateById(explicitTplId) || resolveChecklistTemplateForEquipment(eq);
+    setChecklistModalContext({
+      equipment: eq,
+      serviceOrder: null,
+      existingChecklist: null,
+      templateId: tpl?.id || 'hd_nipro'
+    });
+  };
+
+  const handleOpenChecklistRecord = (chk) => {
+    const eq = equipments.find(e => e.id === chk.equipmentId) || null;
+    const os = serviceOrders.find(o => o.id === chk.serviceOrderId) || null;
+    setChecklistModalContext({
+      equipment: eq,
+      serviceOrder: os,
+      existingChecklist: chk,
+      templateId: chk.templateId
+    });
+  };
+
+  const handleDeleteChecklistRecord = async (chk) => {
+    if (!chk?.id) return;
+    if (!window.confirm(`Deseja excluir este checklist (${chk.equipmentName || chk.id})?`)) return;
+    try {
+      await dbService.deleteMaintenanceChecklist(chk.id);
+      setMaintenanceChecklists(prev => prev.filter(c => c.id !== chk.id));
+      showAlert('Checklist removido.', 'success');
+    } catch (err) {
+      showAlert(`Erro ao excluir checklist: ${err.message}`, 'danger');
+    }
+  };
+
+  const handleGenerateMonthlyPreventives = async () => {
+    if (!dbService.triggerGenerateMonthlyPreventives) return;
+    setGeneratingBatch(true);
+    try {
+      let res = await dbService.triggerGenerateMonthlyPreventives({ force: false });
+      if (res?.alreadyExecuted) {
+        const forceNow = window.confirm(`O lote preventivo deste mês (${res.monthKey}) já foi executado (${res.createdCount || 0} OS). Deseja verificar equipamentos novos/pendentes agora?`);
+        if (!forceNow) {
+          setGeneratingBatch(false);
+          return;
+        }
+        res = await dbService.triggerGenerateMonthlyPreventives({ force: true });
+      }
+      showAlert(`Lote preventivo (${res.monthKey || 'atual'}): ${res.createdCount || 0} OS aberta(s) — Fixa: ${res.breakdown?.osmose_fixa || 0}, Portátil: ${res.breakdown?.osmose_portatil || 0}, Reproc.: ${res.breakdown?.reprocessadora_saubern || 0}, Nipro: ${res.breakdown?.hd_nipro || 0}.`, 'success');
+      fetchData();
+    } catch (err) {
+      console.error(err);
+      showAlert(`Erro ao gerar lote preventivo: ${err.message}`, 'danger');
+    } finally {
+      setGeneratingBatch(false);
+    }
+  };
+
   // Quick Close Order Handlers
   const handleOpenQuickClose = (order) => {
+    if (!hasRequiredChecklistPhotos(order)) {
+      showAlert('Este equipamento (Osmose Reversa) exige o preenchimento do Checklist com Foto obrigatória antes de concluir a OS.', 'danger');
+      handleOpenChecklistForOrder(order);
+      return;
+    }
     setQuickCloseOrder(order);
     setQuickSolution(order.diagnostic || '');
     setShowQuickCloseModal(true);
@@ -685,6 +777,12 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
       return;
     }
 
+    if (editingOrder && (orderForm.status === 'Concluída' || orderForm.status === 'Encerrada') && !hasRequiredChecklistPhotos(editingOrder)) {
+      showAlert('Para concluir OS Preventiva de Osmose Reversa, preencha o Checklist anexando foto obrigatória.', 'danger');
+      handleOpenChecklistForOrder(editingOrder);
+      return;
+    }
+
     const selectedEq = currentEquipments.find(e => e.id === orderForm.equipmentId) || equipments.find(e => e.id === orderForm.equipmentId);
     
     // Calculate total cost (labor + parts)
@@ -820,6 +918,7 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
       nextPreventiveDate: '',
       requiresCalibration: false,
       calibrationValidUntil: '',
+      checklistTemplateId: '',
       notes: ''
     });
     setIsCustomSector(false);
@@ -1448,6 +1547,12 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
               <Calendar size={16} /> Cronograma
             </button>
             <button 
+              style={{ ...styles.tabButton, ...(activeTab === 'checklists' ? styles.tabActive : {}) }}
+              onClick={() => setActiveTab('checklists')}
+            >
+              <ClipboardCheck size={16} /> Checklists
+            </button>
+            <button 
               style={{ ...styles.tabButton, ...(activeTab === 'kpi' ? styles.tabActive : {}) }}
               onClick={() => setActiveTab('kpi')}
             >
@@ -1796,7 +1901,27 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
                         <div>Sol: {order.requesterName}</div>
                         <div style={{ color: '#0891b2', fontWeight: '500' }}>{order.assignedTechnician || 'Aguardando atribuição'}</div>
                       </div>
-                      <div style={{ display: 'flex', gap: '0.35rem' }}>
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        {(() => {
+                          const eq = currentEquipments.find(e => e.id === order.equipmentId) || equipments.find(e => e.id === order.equipmentId);
+                          const canChecklist = isTechOrAdmin && (order.type === 'Preventiva' || order.checklistTemplateId || resolveChecklistTemplateForEquipment(eq));
+                          if (!canChecklist) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenChecklistForOrder(order)}
+                              style={{
+                                ...styles.btnCardAction,
+                                backgroundColor: order.checklistId ? '#f0fdf4' : '#ecfeff',
+                                color: order.checklistId ? '#15803d' : '#0e7490',
+                                borderColor: order.checklistId ? '#bbf7d0' : '#a5f3fc'
+                              }}
+                              title="Preencher ou visualizar Checklist Preventivo"
+                            >
+                              <ClipboardCheck size={14} /> Checklist
+                            </button>
+                          );
+                        })()}
                         {order.status !== 'Concluída' && order.status !== 'Encerrada' && (
                           <button 
                             type="button"
@@ -1868,6 +1993,26 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
                         </td>
                         <td style={{ ...styles.td, padding: isCompact ? '0.25rem 0.5rem' : '0.6rem 0.75rem', fontSize: isCompact ? '0.78rem' : '0.85rem' }}>
                           <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
+                            {(() => {
+                              const eq = currentEquipments.find(e => e.id === order.equipmentId) || equipments.find(e => e.id === order.equipmentId);
+                              const canChecklist = isTechOrAdmin && (order.type === 'Preventiva' || order.checklistTemplateId || resolveChecklistTemplateForEquipment(eq));
+                              if (!canChecklist) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenChecklistForOrder(order)}
+                                  style={{
+                                    ...styles.actionBtn,
+                                    padding: isCompact ? '0.15rem 0.3rem' : '0.3rem 0.5rem',
+                                    backgroundColor: order.checklistId ? '#f0fdf4' : '#ecfeff',
+                                    border: order.checklistId ? '1px solid #bbf7d0' : '1px solid #a5f3fc'
+                                  }}
+                                  title="Preencher ou visualizar Checklist Preventivo"
+                                >
+                                  <ClipboardCheck size={14} color={order.checklistId ? '#15803d' : '#0e7490'} />
+                                </button>
+                              );
+                            })()}
                             {order.status !== 'Concluída' && order.status !== 'Encerrada' && (
                               <button 
                                 type="button"
@@ -2082,8 +2227,32 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
                 Cronograma
               </h2>
             </div>
-            <div style={{
-              display: 'inline-flex',
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                disabled={generatingBatch}
+                onClick={handleGenerateMonthlyPreventives}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  padding: '0.4rem 0.75rem',
+                  borderRadius: '8px',
+                  border: 'none',
+                  backgroundColor: '#0891b2',
+                  color: '#ffffff',
+                  fontSize: '0.78rem',
+                  fontWeight: '700',
+                  cursor: generatingBatch ? 'wait' : 'pointer',
+                  opacity: generatingBatch ? 0.7 : 1
+                }}
+                title="Gerar OS preventivas do ciclo mensal"
+              >
+                <RefreshCw size={14} />
+                <span>{generatingBatch ? 'Gerando...' : 'Gerar Lote'}</span>
+              </button>
+              <div style={{
+                display: 'inline-flex',
               backgroundColor: '#f8fafc',
               border: '1px solid #cbd5e1',
               borderRadius: '8px',
@@ -2157,6 +2326,7 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
                 <span>Cards</span>
               </button>
             </div>
+            </div>
           </div>
 
           {calendarViewMode === 'card' ? (
@@ -2183,9 +2353,16 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
                           {eq.nextPreventiveDate ? new Date(eq.nextPreventiveDate + 'T00:00:00').toLocaleDateString('pt-BR') : 'Não definida'}
                         </div>
                       </div>
-                      <button onClick={() => handleOpenNewOrder(eq)} style={{ ...styles.btnPrimary, padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}>
-                        <Wrench size={12} /> Agendar
-                      </button>
+                      <div style={{ display: 'flex', gap: '0.35rem' }}>
+                        {resolveChecklistTemplateForEquipment(eq) && (
+                          <button type="button" onClick={() => handleStartChecklistForEquipment(eq)} style={{ ...styles.btnSecondary, padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}>
+                            <ClipboardCheck size={12} /> Checklist
+                          </button>
+                        )}
+                        <button onClick={() => handleOpenNewOrder(eq)} style={{ ...styles.btnPrimary, padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}>
+                          <Wrench size={12} /> Agendar
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -2260,9 +2437,16 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
                           </span>
                         </td>
                         <td style={{ ...styles.td, padding: '0.25rem 0.5rem', fontSize: '0.78rem' }}>
-                          <button onClick={() => handleOpenNewOrder(eq)} style={{ ...styles.btnPrimary, padding: '0.2rem 0.45rem', fontSize: '0.72rem' }}>
-                            <Wrench size={12} /> Agendar OS
-                          </button>
+                          <div style={{ display: 'flex', gap: '0.3rem', justifyContent: 'center' }}>
+                            {resolveChecklistTemplateForEquipment(eq) && (
+                              <button type="button" onClick={() => handleStartChecklistForEquipment(eq)} style={{ ...styles.actionBtn, padding: '0.2rem 0.45rem', fontSize: '0.72rem', backgroundColor: '#ecfeff', border: '1px solid #a5f3fc', color: '#0e7490' }}>
+                                <ClipboardCheck size={12} /> Checklist
+                              </button>
+                            )}
+                            <button onClick={() => handleOpenNewOrder(eq)} style={{ ...styles.btnPrimary, padding: '0.2rem 0.45rem', fontSize: '0.72rem' }}>
+                              <Wrench size={12} /> Agendar OS
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -2272,6 +2456,18 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
             </div>
           )}
         </div>
+      )}
+
+      {/* TAB CONTENT 3.5: CHECKLISTS PREVENTIVOS */}
+      {activeTab === 'checklists' && isTechOrAdmin && (
+        <MaintenanceChecklistsTab
+          equipments={currentEquipments}
+          serviceOrders={currentServiceOrders}
+          checklists={maintenanceChecklists}
+          onStartChecklist={handleStartChecklistForEquipment}
+          onOpenChecklist={handleOpenChecklistRecord}
+          onDeleteChecklist={handleDeleteChecklistRecord}
+        />
       )}
 
       {/* TAB CONTENT 4: KPI & BI DASHBOARD */}
@@ -2590,6 +2786,28 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
               )}
 
               <div style={styles.modalFooter}>
+                {editingOrder && isTechOrAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targetOs = editingOrder;
+                      setShowOrderModal(false);
+                      handleOpenChecklistForOrder(targetOs);
+                    }}
+                    style={{
+                      ...styles.btnSecondary,
+                      marginRight: 'auto',
+                      borderColor: '#0891b2',
+                      color: '#0891b2',
+                      backgroundColor: '#ecfeff',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem'
+                    }}
+                  >
+                    <ClipboardCheck size={15} /> Checklist
+                  </button>
+                )}
                 <button type="button" onClick={() => setShowOrderModal(false)} style={styles.btnSecondary}>
                   {(!editingOrder || isTechOrAdmin) ? 'Cancelar' : 'Fechar'}
                 </button>
@@ -2764,6 +2982,20 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
                     <option value="Desativado">Desativado</option>
                   </select>
                 </div>
+              </div>
+
+              <div style={styles.formField}>
+                <label style={styles.label}>Checklist</label>
+                <select
+                  value={eqForm.checklistTemplateId || ''}
+                  onChange={(e) => setEqForm({ ...eqForm, checklistTemplateId: e.target.value })}
+                  style={styles.input}
+                >
+                  <option value="">Automático</option>
+                  {MAINTENANCE_CHECKLIST_TEMPLATE_LIST.map(t => (
+                    <option key={t.id} value={t.id}>{t.shortTitle} ({t.periodicityLabel})</option>
+                  ))}
+                </select>
               </div>
 
               <div style={styles.modalFooter}>
@@ -3033,6 +3265,23 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
         </div>
       )}
 
+      {/* Modal Checklist Preventivo Digital */}
+      {checklistModalContext && (
+        <MaintenanceChecklistModal
+          isOpen={Boolean(checklistModalContext)}
+          onClose={() => setChecklistModalContext(null)}
+          equipment={checklistModalContext.equipment}
+          serviceOrder={checklistModalContext.serviceOrder}
+          existingChecklist={checklistModalContext.existingChecklist}
+          templateId={checklistModalContext.templateId}
+          currentUser={currentUser}
+          onSaved={() => {
+            showAlert('Checklist preventivo registrado com sucesso!', 'success');
+            fetchData();
+          }}
+        />
+      )}
+
       {/* Central de Relatórios Especializados de Manutenção & T.I. */}
       <MaintenanceReportsModal
         isOpen={isReportsModalOpen}
@@ -3041,6 +3290,7 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
         serviceOrders={currentServiceOrders}
         itOrders={itOrders}
         stockItems={currentStockItems}
+        maintenanceChecklists={maintenanceChecklists}
         currentUser={currentUser}
       />
     </div>

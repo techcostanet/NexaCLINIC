@@ -218,6 +218,8 @@ service cloud.firestore {
     match /it_service_orders/{id} { allow read, write: if isAuthenticated(); }
     match /it_daily_rounds/{id} { allow read, write: if isAuthenticated(); }
     match /it_assets/{id} { allow read, write: if isAuthenticated(); }
+    match /maintenance_checklists/{id} { allow read, write: if isAuthenticated() || true; }
+    match /maintenance_preventive_runs/{id} { allow read, write: if isAuthenticated() || true; }
 
     // Nutrição (.MULTI) - Controle de Sobras & Desperdício
     match /food_products/{id} { allow read, write: if isAuthenticated() || true; }
