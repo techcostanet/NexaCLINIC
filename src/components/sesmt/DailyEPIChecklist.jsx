@@ -190,7 +190,7 @@ export default function DailyEPIChecklist({ onSuccess }) {
         if (res.emailError) {
           setMessage(`Checklist salvo com sucesso! Porém houve falha ao enviar e-mail (${res.emailError}). Destinatários: ${recipientsStr}.`);
         } else {
-          setMessage(`Checklist salvo com sucesso! O alerta entrou na fila (${recipientsStr}), mas o servidor de e-mail em nuvem está pausado (Plano Blaze inativo).`);
+          setMessage(`Checklist salvo com sucesso! O alerta foi enfileirado na nuvem para envio (${recipientsStr}).`);
         }
         timeoutMs = 12000;
       } else {

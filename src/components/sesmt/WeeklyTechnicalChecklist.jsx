@@ -378,7 +378,7 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
           type: 'warning',
           text: res.emailError
             ? `${preset.subtitle} salvo com sucesso! Porém houve falha ao enviar e-mail (${res.emailError}). Destinatários: ${recipientsStr}.`
-            : `${preset.subtitle} salvo com sucesso! O alerta entrou na fila (${recipientsStr}), mas o servidor de e-mail em nuvem está pausado (Plano Blaze inativo).`
+            : `${preset.subtitle} salvo com sucesso! O alerta foi enfileirado na nuvem para envio (${recipientsStr}).`
         });
         timeoutMs = 12000;
       } else {
@@ -672,7 +672,7 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
                   <input
                     type="email"
                     name="email2"
-                    placeholder="ex.: sesmt@dialize.com.br"
+                    placeholder="ex.: sesmtbetim@dialize.com.br"
                     value={formData.email2 || ''}
                     onChange={handleFieldChange}
                     style={styles.input}

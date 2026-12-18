@@ -1,3 +1,11 @@
+## [v5.0.127] - 18 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT) — Sistema de Combate a Incêndio em Geradores & Correção dos E-mails de Não Conformidade
+- **Checklist de Geradores (`src/data/sesmtConstants.js`):**
+  - Adicionado o bloco completo **`SISTEMA DE COMBATE A INCÊNDIO`** (`extintores_local`, `acesso_desobstruido` e `rotas_fuga`) em `GENERATOR_CHECKLIST_SECTIONS`, espelhando o padrão já existente na aba **Subestação** (incluindo exibição na ficha de impressão, histórico, dashboard e relatórios).
+- **Correção da Configuração de E-mails de Não Conformidade do SESMT (`sesmtConstants.js`, `sesmtService.js`, `systemService.js`, formulários SESMT):**
+  - Corrigidos os destinatários padrão em `DEFAULT_SECTOR_EMAILS` / `getSectorDefaultEmails` substituindo caixas inexistentes que retornavam erro `550 Mailbox does not exist` (`sesmt@dialize.com.br` e `enfermagem@dialize.com.br`) pelos endereços reais validados (`sesmtbetim@dialize.com.br`, `coordenfermagembetim@dialize.com.br` e `ti@dialize.com.br`), além de normalização automática (`normalizeSesmtRecipients`) em `sesmtService.js`.
+  - Aumentado o tempo de espera de confirmação real do `processMailQueue` em `systemService.js` (`4,2s` → `12s`) e removida a mensagem incorreta *"Plano Blaze inativo"* quando o e-mail ainda está em processamento na fila em nuvem.
+
 ## [v5.0.126] - 17 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CONFIG / .PURCHASING / Cloud Functions) — E-mail por Usuário, Aba Compras em Config & Alertas Automáticos (Dia 16 e Dia 18)
 - **Campo de E-mail de Notificações por Usuário (`ConfigPanel.jsx`, `authService.js`):**

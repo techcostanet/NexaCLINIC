@@ -128,6 +128,21 @@ export const getEpiInspections = async () => {
     }
 };
 
+export const normalizeSesmtRecipients = (...emails) => {
+    const legacyAliases = {
+        'sesmt@dialize.com.br': 'sesmtbetim@dialize.com.br',
+        'enfermagem@dialize.com.br': 'coordenfermagembetim@dialize.com.br'
+    };
+    const unique = new Set();
+    emails.forEach(raw => {
+        const clean = (raw || '').trim().toLowerCase();
+        if (clean.length > 0 && clean.includes('@')) {
+            unique.add(legacyAliases[clean] || clean);
+        }
+    });
+    return Array.from(unique);
+};
+
 export const saveEpiInspection = async (item) => {
     if (USE_MOCK && mockFirestore.saveEpiInspection) return mockFirestore.saveEpiInspection(item);
     const dataToSave = sanitizeForFirestore({ ...item });
@@ -159,9 +174,7 @@ export const saveEpiInspection = async (item) => {
     updateLocalCache(CACHE_KEY_EPI, savedResult);
 
     // Disparo de E-mail de Alerta se houver Não Conformidade em EPI
-    const emailRecipients = [item.email1, item.email2]
-        .map(e => (e || '').trim())
-        .filter(e => e.length > 0 && e.includes('@'));
+    const emailRecipients = normalizeSesmtRecipients(item.email1, item.email2);
 
     const hasNC = Object.values(item.evaluations || {}).some(ev => ev.status === 'NC');
     savedResult.emailSent = false;
@@ -854,9 +867,7 @@ export const saveWasteInspection = async (item) => {
     }
 
     // Disparo de E-mail de Alerta para os Destinatários Informados
-    const emailRecipients = [item.email1, item.email2]
-        .map(e => (e || '').trim())
-        .filter(e => e.length > 0 && e.includes('@'));
+    const emailRecipients = normalizeSesmtRecipients(item.email1, item.email2);
 
     savedResult.emailSent = false;
     savedResult.emailRecipients = [];
@@ -996,9 +1007,7 @@ export const deleteWasteInspection = async (id) => {
 // ==========================================
 
 async function sendTechnicalInspectionAlertEmail(savedResult, item, type) {
-  const emailRecipients = [item.email1, item.email2]
-    .map(e => (e || '').trim())
-    .filter(e => e.length > 0 && e.includes('@'));
+  const emailRecipients = normalizeSesmtRecipients(item.email1, item.email2);
 
   const ncEntries = Object.entries(item.evaluations || {}).filter(([_, ev]) => ev?.status === 'NC');
   savedResult.emailSent = false;

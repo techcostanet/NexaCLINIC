@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.127',
+      date: '18/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT) — Sistema de Combate a Incêndio em Geradores & Correção de E-mails N/C',
+      description: 'Incluído o bloco Sistema de Combate a Incêndio na aba Geradores (igual à Subestação) e corrigidos os destinatários padrão e retorno da fila de e-mails de Não Conformidade.',
+      changes: [
+        { type: 'Geradores', text: 'Bloco SISTEMA DE COMBATE A INCÊNDIO (Extintores, Acesso desobstruído e Rotas de fuga) adicionado em GENERATOR_CHECKLIST_SECTIONS refletindo no formulário, impressão A4, relatórios e dashboard.' },
+        { type: 'E-mails SESMT', text: 'Substituídos os padrões inexistentes (sesmt@dialize.com.br / enfermagem@dialize.com.br) pelos e-mails reais ativos (sesmtbetim@dialize.com.br e coordenfermagembetim@dialize.com.br) com timeout de confirmação ampliado para 12s em systemService.js.' }
+      ]
+    },
+    {
       version: 'v5.0.126',
       date: '17/12/2026',
       title: 'Nex-Ai CLINIC (.CONFIG / .PURCHASING / Nuvem) — Campo E-mail em Usuários, Aba Compras em Config & Alertas Dia 16 e Dia 18',

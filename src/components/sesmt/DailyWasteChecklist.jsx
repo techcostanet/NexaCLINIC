@@ -221,7 +221,7 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
         if (res.emailError) {
           setMessage(`Vistoria gravada com sucesso! Porém houve falha ao enviar e-mail (${res.emailError}). Destinatários: ${recipientsStr}.`);
         } else {
-          setMessage(`Vistoria gravada com sucesso! O alerta entrou na fila (${recipientsStr}), mas o servidor de e-mail em nuvem está pausado (Plano Blaze inativo).`);
+          setMessage(`Vistoria gravada com sucesso! O alerta foi enfileirado na nuvem para envio (${recipientsStr}).`);
         }
         timeoutMs = 12000;
       } else {
@@ -541,7 +541,7 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
                   <input 
                     type="email" 
                     name="email2" 
-                    placeholder="ex.: sesmt@dialize.com.br"
+                    placeholder="ex.: sesmtbetim@dialize.com.br"
                     value={formData.email2} 
                     onChange={handleChange} 
                     style={styles.input} 

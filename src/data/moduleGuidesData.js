@@ -3224,7 +3224,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Manutenção Preventiva dos Geradores',
-        desc: 'Nova aba "Geradores" com especificações do Gerador CNVN (CUMMINS 313 KVA / 400L), registro de Horímetro Inicial/Final, checklists de Elétrica, Civil e Gerador 1, campos de Responsável e Técnico, exigência de foto ou vídeo e alerta automático por e-mail em itens N/C.'
+        desc: 'Nova aba "Geradores" com especificações do Gerador CNVN (CUMMINS 313 KVA / 400L), registro de Horímetro Inicial/Final, checklists de Elétrica, Civil, Gerador 1 e Sistema de Combate a Incêndio, campos de Responsável e Técnico, exigência de foto ou vídeo e alerta automático por e-mail em itens N/C.'
       },
       {
         title: 'Layout Híbrido para Celular e Computador',

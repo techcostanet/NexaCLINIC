@@ -298,7 +298,7 @@ export const sendSystemEmail = async ({ to, subject, body, html, moduleSource = 
       return { success: false, delivered: false, error: mailErr.message, id: docRef.id, ...emailLog };
     }
 
-    // Aguarda até 4s pela confirmação real da Cloud Function (processMailQueue)
+    // Aguarda até 12s pela confirmação real da Cloud Function (processMailQueue + cold start SMTP)
     const deliveryOutcome = await new Promise((resolve) => {
       let unsub = () => {};
       let settled = false;
@@ -308,7 +308,7 @@ export const sendSystemEmail = async ({ to, subject, body, html, moduleSource = 
           try { unsub(); } catch {}
           resolve({ state: 'TIMEOUT' });
         }
-      }, 4200);
+      }, 12000);
 
       try {
         unsub = onSnapshot(doc(db, 'mail', mailDocId), (snap) => {
@@ -343,15 +343,15 @@ export const sendSystemEmail = async ({ to, subject, body, html, moduleSource = 
       return { success: false, delivered: false, queuedPending: false, error: deliveryOutcome.error, id: docRef.id, ...emailLog };
     }
 
-    // Timeout (Cloud Functions desligadas / Plano Blaze inativo ou latência)
-    await updateDoc(docRef, { status: 'Pendente (Cloud Functions pausada)' }).catch(() => {});
+    // Timeout após aguardar confirmação do processMailQueue (envio segue assíncrono na nuvem)
+    await updateDoc(docRef, { status: 'Na Fila (processamento assíncrono)' }).catch(() => {});
     return {
       success: true,
       delivered: false,
       queuedPending: true,
       id: docRef.id,
       ...emailLog,
-      status: 'Pendente (Cloud Functions pausada)'
+      status: 'Na Fila (processamento assíncrono)'
     };
   } catch (err) {
     console.warn('Erro ao registrar log de e-mail no Firestore:', err);
