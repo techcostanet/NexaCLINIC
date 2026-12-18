@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   ShoppingBag, Plus, Trash2, X, AlertCircle, Package, Sparkles, Check, 
-  Layers, Search, ChevronDown, CheckCircle2
+  Layers, Search, ChevronDown, CheckCircle2, Edit2
 } from 'lucide-react';
 import { CLINIC_ALL_SECTORS } from '../../data/hrConstants';
 
@@ -18,12 +18,15 @@ export default function PurchaseRequestModal({
   stockConnected = false,
   latestUserCounts = null,
   currentUser = null,
+  isBuyerMode = false,
   actionLoading = false
 }) {
   const [sector, setSector] = useState(stockConnected ? 'farmacia' : 'geral');
   const [priority, setPriority] = useState('Normal');
   const [justification, setJustification] = useState('');
+  const [adjustmentReason, setAdjustmentReason] = useState('');
   const [items, setItems] = useState([]);
+  const [editingItemId, setEditingItemId] = useState(null);
 
   // Draft item line state
   const [itemType, setItemType] = useState(stockConnected ? 'Reposição' : 'Novo'); // 'Reposição' | 'Novo'
@@ -96,6 +99,8 @@ export default function PurchaseRequestModal({
       setSpecification('');
       setCountedQtyInput('');
       setMatchedCountMeta(null);
+      setAdjustmentReason('');
+      setEditingItemId(null);
     }
   }, [show, editingRequest, stockConnected]);
 
@@ -213,7 +218,7 @@ export default function PurchaseRequestModal({
       : (autoSnap ? autoSnap.countedQty : undefined);
 
     const newItem = {
-      id: 'item_' + Math.random().toString(36).substr(2, 9),
+      id: editingItemId || ('item_' + Math.random().toString(36).substr(2, 9)),
       type: stockConnected ? itemType : 'Novo',
       productId: prodId,
       productName: finalName,
@@ -227,7 +232,12 @@ export default function PurchaseRequestModal({
       } : {})
     };
 
-    setItems(prev => [...prev, newItem]);
+    if (editingItemId) {
+      setItems(prev => prev.map(it => it.id === editingItemId ? { ...it, ...newItem } : it));
+      setEditingItemId(null);
+    } else {
+      setItems(prev => [...prev, newItem]);
+    }
 
     // Limpar campos de adição
     setSelectedStockId('');
@@ -243,7 +253,46 @@ export default function PurchaseRequestModal({
     setFormError('');
   };
 
+  const handleStartEditRow = (it) => {
+    setFormError('');
+    setEditingItemId(it.id);
+    const useStock = stockConnected && it.type === 'Reposição' && it.productId && it.productId !== 'novo-item';
+    setItemType(useStock ? 'Reposição' : 'Novo');
+    if (useStock) {
+      const matched = inventoryItems.find(inv => inv.id === it.productId) || { id: it.productId, name: it.productName, unit: it.unit };
+      setSelectedStockId(matched.id);
+      setSelectedStockItem(matched);
+      setStockSearchQuery(it.productName || matched.name || '');
+      setNewItemName('');
+    } else {
+      setSelectedStockId('');
+      setSelectedStockItem(null);
+      setStockSearchQuery('');
+      setNewItemName(it.productName || '');
+    }
+    setQuantity(it.quantity || 1);
+    setUnit(it.unit || 'Unidade');
+    setSpecification(it.specification || '');
+    setCountedQtyInput(it.lastCountedQty !== undefined && it.lastCountedQty !== null ? String(it.lastCountedQty) : '');
+    setIsStockDropdownOpen(false);
+  };
+
+  const handleCancelEditRow = () => {
+    setEditingItemId(null);
+    setSelectedStockId('');
+    setSelectedStockItem(null);
+    setStockSearchQuery('');
+    setNewItemName('');
+    setQuantity(1);
+    setUnit('Unidade');
+    setSpecification('');
+    setCountedQtyInput('');
+  };
+
   const handleRemoveItem = (id) => {
+    if (editingItemId === id) {
+      handleCancelEditRow();
+    }
     setItems(prev => prev.filter(i => i.id !== id));
   };
 
@@ -304,10 +353,16 @@ export default function PurchaseRequestModal({
       return;
     }
 
+    if (editingRequest?.id && isBuyerMode && !adjustmentReason.trim()) {
+      setFormError('Informe a justificativa do comprador para registrar a alteração no histórico.');
+      return;
+    }
+
     onSave({
       sector,
       priority,
       justification: justification.trim(),
+      adjustmentReason: adjustmentReason.trim(),
       items: finalItems,
       originCountId: editingRequest?.originCountId || '',
       originCountCode: editingRequest?.originCountCode || ''
@@ -643,15 +698,25 @@ export default function PurchaseRequestModal({
                 />
               </div>
 
-              <div>
+              <div style={{ display: 'flex', gap: '0.35rem' }}>
+                {editingItemId && (
+                  <button
+                    type="button"
+                    onClick={handleCancelEditRow}
+                    style={{ ...styles.modalCancelBtn, padding: '0.5rem 0.65rem' }}
+                    title="Cancelar edição do item"
+                  >
+                    <X size={15} />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleAddItem}
                   style={styles.addItemBtn}
-                  title="Adicionar insumo à lista do pedido"
+                  title={editingItemId ? 'Salvar substituição/ajuste do item' : 'Adicionar insumo à lista do pedido'}
                 >
-                  <Plus size={16} />
-                  <span>Adicionar</span>
+                  {editingItemId ? <Check size={16} /> : <Plus size={16} />}
+                  <span>{editingItemId ? 'Aplicar' : 'Adicionar'}</span>
                 </button>
               </div>
             </div>
@@ -724,14 +789,24 @@ export default function PurchaseRequestModal({
                           {it.specification || '-'}
                         </td>
                         <td style={{ ...styles.itemsTd, textAlign: 'center' }}>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(it.id)}
-                            style={styles.deleteItemBtn}
-                            title="Remover insumo da lista"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditRow(it)}
+                              style={{ ...styles.deleteItemBtn, color: '#d97706' }}
+                              title="Substituir ou ajustar este item"
+                            >
+                              <Edit2 size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(it.id)}
+                              style={styles.deleteItemBtn}
+                              title="Remover insumo da lista"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -740,6 +815,31 @@ export default function PurchaseRequestModal({
               </div>
             )}
           </div>
+
+          {/* Justificativa Obrigatória do Comprador quando alterando um pedido */}
+          {editingRequest?.id && isBuyerMode && (
+            <div style={{
+              backgroundColor: '#fffbeb',
+              border: '1px solid #fcd34d',
+              borderRadius: '10px',
+              padding: '0.85rem 1rem'
+            }}>
+              <label style={{ ...styles.formLabel, color: '#92400e', fontWeight: '700' }}>
+                Justificativa *
+              </label>
+              <textarea
+                rows={2}
+                required
+                placeholder="Informe o motivo da alteração realizada pelo comprador (ex: substituído item semelhante incorreto pelo produto padrão; ajustada quantidade)..."
+                value={adjustmentReason}
+                onChange={(e) => setAdjustmentReason(e.target.value)}
+                style={{ ...styles.modalTextarea, borderColor: '#f59e0b', backgroundColor: '#ffffff' }}
+              />
+              <span style={{ fontSize: '0.72rem', color: '#b45309', display: 'block', marginTop: '0.25rem' }}>
+                Toda alteração fica registrada no histórico completo (antes, depois, data e responsável).
+              </span>
+            </div>
+          )}
 
           {/* Rodapé do Modal */}
           <div style={styles.modalActions}>

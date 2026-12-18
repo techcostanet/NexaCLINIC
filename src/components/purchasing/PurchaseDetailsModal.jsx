@@ -122,9 +122,9 @@ export default function PurchaseDetailsModal({
                 {['Pedido', 'Gestor', 'Diretor', 'Cotação', 'Finalizado'].map((step, idx) => {
                   let isDone = false;
                   if (step === 'Pedido') isDone = true;
-                  if (step === 'Gestor' && ['Aguardando Diretor', 'Aguardando Cotação', 'Finalizado'].includes(request.status)) isDone = true;
-                  if (step === 'Diretor' && ['Aguardando Cotação', 'Finalizado'].includes(request.status)) isDone = true;
-                  if (step === 'Cotação' && request.status === 'Finalizado') isDone = true;
+                  if (step === 'Gestor' && ['Aguardando Diretor', 'Aguardando Cotação', 'Aguardando Entrega', 'Finalizado'].includes(request.status)) isDone = true;
+                  if (step === 'Diretor' && ['Aguardando Cotação', 'Aguardando Entrega', 'Finalizado'].includes(request.status)) isDone = true;
+                  if (step === 'Cotação' && ['Aguardando Entrega', 'Finalizado'].includes(request.status)) isDone = true;
                   if (step === 'Finalizado' && request.status === 'Finalizado') isDone = true;
 
                   const isCurrent = (
@@ -132,7 +132,7 @@ export default function PurchaseDetailsModal({
                     (step === 'Gestor' && request.status === 'Aguardando Gestor') ||
                     (step === 'Diretor' && request.status === 'Aguardando Diretor') ||
                     (step === 'Cotação' && request.status === 'Aguardando Cotação') ||
-                    (step === 'Finalizado' && request.status === 'Finalizado')
+                    (step === 'Finalizado' && ['Aguardando Entrega', 'Finalizado'].includes(request.status))
                   );
 
                   return (
@@ -160,8 +160,8 @@ export default function PurchaseDetailsModal({
             </div>
           </div>
 
-          {/* Resumo da Compra Realizada */}
-          {request.status === 'Finalizado' && (request.selectedSupplierName || request.totalAmount || request.purchasedBy || request.winningQuotationCode) && (
+          {/* Resumo da Compra Realizada / Em Entrega */}
+          {['Aguardando Entrega', 'Finalizado'].includes(request.status) && (request.selectedSupplierName || request.totalAmount || request.purchasedBy || request.winningQuotationCode) && (
             <div style={{
               backgroundColor: '#f0fdf4',
               border: '1px solid #bbf7d0',
@@ -278,6 +278,41 @@ export default function PurchaseDetailsModal({
             </div>
           </div>
 
+          {/* Registro de Alterações do Comprador */}
+          {Array.isArray(request.adjustmentLogs) && request.adjustmentLogs.length > 0 && (
+            <div style={{
+              backgroundColor: '#fffbeb',
+              border: '1px solid #fde68a',
+              borderRadius: '10px',
+              padding: '0.85rem 1rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.55rem'
+            }}>
+              <span style={{ ...styles.sectionTitle, color: '#92400e' }}>
+                Alterações ({request.adjustmentLogs.length})
+              </span>
+              {request.adjustmentLogs.map((adj, idx) => (
+                <div key={idx} style={{ backgroundColor: '#ffffff', border: '1px solid #fef3c7', borderRadius: '8px', padding: '0.65rem 0.8rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.4rem', fontSize: '0.75rem', color: '#78350f' }}>
+                    <strong>{adj.actorName || 'Comprador'}</strong>
+                    <span>{adj.date ? new Date(adj.date).toLocaleString('pt-BR') : '-'}</span>
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: '#92400e', marginTop: '0.25rem', fontWeight: 600 }}>
+                    Motivo: "{adj.reason}"
+                  </div>
+                  {Array.isArray(adj.changes) && adj.changes.length > 0 && (
+                    <ul style={{ margin: '0.35rem 0 0 0', paddingLeft: '1.1rem', fontSize: '0.78rem', color: '#334155', lineHeight: 1.45 }}>
+                      {adj.changes.map((c, cIdx) => (
+                        <li key={cIdx}>{c}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Histórico / Logs */}
           {history.length > 0 && (
             <div style={styles.historySection}>
@@ -315,14 +350,14 @@ export default function PurchaseDetailsModal({
                 <span>Excluir</span>
               </button>
             )}
-            {canEdit && (
+            {(canEdit || isBuyer) && onEdit && (
               <button
                 type="button"
                 onClick={() => { onClose(); onEdit(request); }}
                 style={styles.editBtn}
               >
                 <Edit size={15} />
-                <span>Editar</span>
+                <span>{isBuyer ? 'Alterar' : 'Editar'}</span>
               </button>
             )}
           </div>

@@ -704,3 +704,210 @@ exports.sendPurchasingDeadlineAlertsNow = functions.https.onCall(async (data) =>
     throw new functions.https.HttpsError('internal', err.message || 'Erro ao disparar avisos de compra.');
   }
 });
+
+/**
+ * Envia lembrete de cotação por e-mail para fornecedores pendentes (1 clique ou em lote).
+ */
+exports.sendQuotationSupplierReminders = functions.https.onCall(async (data) => {
+  try {
+    const quotationId = (data?.quotationId || '').trim();
+    const supplierTokens = Array.isArray(data?.supplierTokens) ? data.supplierTokens.filter(Boolean) : [];
+    if (!quotationId) {
+      throw new functions.https.HttpsError('invalid-argument', 'ID da cotação obrigatório.');
+    }
+
+    const quoteRef = db.collection('web_quotations').doc(quotationId);
+    const quoteSnap = await quoteRef.get();
+    if (!quoteSnap.exists) {
+      throw new functions.https.HttpsError('not-found', 'Cotação não encontrada.');
+    }
+
+    const q = quoteSnap.data() || {};
+    const suppliersList = Array.isArray(q.suppliers) ? q.suppliers : [];
+    const targetSuppliers = suppliersList.filter((s) => {
+      if (s.status === 'Respondida') return false;
+      if (supplierTokens.length > 0 && !supplierTokens.includes(s.token)) return false;
+      return Boolean(s.email && String(s.email).includes('@'));
+    });
+
+    if (targetSuppliers.length === 0) {
+      return { success: true, sentCount: 0, message: 'Nenhum fornecedor pendente com e-mail válido encontrado.' };
+    }
+
+    const { transporter, emailConfig } = await getTransporter('Nex-Ai CLINIC — Cotações');
+    const fromEmail = emailConfig.senderEmail || 'integracao@dialize.com.br';
+    const deadlineFormatted = q.deadline
+      ? new Date(q.deadline).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+      : 'A definir';
+    const itemsList = Array.isArray(q.items) ? q.items : [];
+    const itemsPreviewHtml = itemsList
+      .slice(0, 12)
+      .map((it) => `<li><strong>${it.quantity} ${it.unit || 'un'}</strong> — ${it.productName}</li>`)
+      .join('');
+
+    const nowIso = new Date().toISOString();
+    let sentCount = 0;
+    const remindedTokens = new Set();
+
+    for (const sup of targetSuppliers) {
+      const toEmail = String(sup.email).trim();
+      const portalUrl = `https://nexa-index.web.app/?token=${encodeURIComponent(sup.token)}`;
+      const subject = `Cotação #${q.code || ''} — ${q.title || 'Solicitação de Orçamento'} (Prazo: ${deadlineFormatted})`;
+      const html = `
+        <div style="font-family: Arial, sans-serif; color: #0f172a; max-width: 620px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+          <div style="background: #0284c7; color: #ffffff; padding: 18px 22px;">
+            <h2 style="margin: 0; font-size: 18px;">Lembrete de Cotação — ${q.code || ''}</h2>
+            <p style="margin: 4px 0 0 0; font-size: 13px; opacity: 0.92;">Clínica Dialize • Nex-Ai.PROCURE</p>
+          </div>
+          <div style="padding: 20px 22px; line-height: 1.55; font-size: 14px;">
+            <p>Olá, <strong>${sup.contactPerson || sup.name}</strong>,</p>
+            <p>Convidamos sua empresa (<strong>${sup.name}</strong>) para registrar sua proposta comercial na cotação <strong>${q.title || q.code}</strong>.</p>
+            <p style="background: #f8fafc; border-left: 4px solid #0284c7; padding: 10px 14px; border-radius: 6px;">
+              <strong>Prazo Limite:</strong> ${deadlineFormatted}<br/>
+              <strong>Comprador:</strong> ${q.buyerName || 'Setor de Compras'}
+            </p>
+            ${itemsPreviewHtml ? `<p style="margin-bottom: 6px;"><strong>Resumo dos Itens (${itemsList.length}):</strong></p><ul style="margin-top: 0;">${itemsPreviewHtml}</ul>` : ''}
+            ${itemsList.length > 12 ? `<p style="font-size: 12px; color: #64748b;">...e mais ${itemsList.length - 12} item(ns) no portal.</p>` : ''}
+            <p style="margin: 22px 0; text-align: center;">
+              <a href="${portalUrl}" style="background: #0284c7; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold; display: inline-block;">
+                Responder Cotação no Portal B2B
+              </a>
+            </p>
+            <p style="font-size: 12px; color: #64748b;">Ou acesse diretamente pelo link exclusivo:<br/>${portalUrl}</p>
+          </div>
+        </div>
+      `;
+
+      await transporter.sendMail({
+        from: `"Nex-Ai CLINIC — Cotações" <${fromEmail}>`,
+        to: toEmail,
+        subject,
+        html
+      });
+
+      await db.collection('email_logs').add({
+        recipientEmail: toEmail,
+        subject,
+        senderEmail: fromEmail,
+        moduleSource: 'Compras (.PURCHASING)',
+        quotationId,
+        quotationCode: q.code || '',
+        status: 'sent',
+        sentAt: nowIso
+      });
+
+      remindedTokens.add(sup.token);
+      sentCount += 1;
+    }
+
+    if (remindedTokens.size > 0) {
+      const updatedSuppliers = suppliersList.map((s) =>
+        remindedTokens.has(s.token) ? { ...s, remindedAt: nowIso } : s
+      );
+      await quoteRef.update({ suppliers: updatedSuppliers });
+    }
+
+    return {
+      success: true,
+      sentCount,
+      message: `Lembrete enviado por e-mail para ${sentCount} fornecedor(es).`
+    };
+  } catch (err) {
+    console.error('[sendQuotationSupplierReminders] Erro:', err);
+    if (err instanceof functions.https.HttpsError) throw err;
+    throw new functions.https.HttpsError('internal', err.message || 'Erro ao cobrar fornecedores.');
+  }
+});
+
+/**
+ * Monitor horário de Cotações Abertas próximas do vencimento (<= 4h): alerta o comprador por e-mail.
+ */
+exports.scheduledQuotationReminders = functions.pubsub
+  .schedule('0 * * * *')
+  .timeZone('America/Sao_Paulo')
+  .onRun(async () => {
+    try {
+      const snap = await db.collection('web_quotations')
+        .where('status', 'in', ['Aberta', 'Em Análise'])
+        .get();
+
+      if (snap.empty) return null;
+
+      const nowMs = Date.now();
+      const fourHoursMs = 4 * 60 * 60 * 1000;
+      const usersSnap = await db.collection('users').get();
+      const allUsers = usersSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+
+      const { transporter, emailConfig } = await getTransporter('Nex-Ai CLINIC — Cotações');
+      const fromEmail = emailConfig.senderEmail || 'integracao@dialize.com.br';
+      let alerted = 0;
+
+      for (const docSnap of snap.docs) {
+        const q = docSnap.data() || {};
+        if (q.deadlineAlertSentAt || !q.deadline) continue;
+        const deadlineMs = new Date(q.deadline).getTime();
+        if (Number.isNaN(deadlineMs)) continue;
+
+        const diffMs = deadlineMs - nowMs;
+        if (diffMs <= 0 || diffMs > fourHoursMs) continue;
+
+        const suppliersList = Array.isArray(q.suppliers) ? q.suppliers : [];
+        const pendingSuppliers = suppliersList.filter(s => s.status !== 'Respondida');
+        if (pendingSuppliers.length === 0) continue;
+
+        const matchedUser = allUsers.find(u =>
+          (q.buyerEmail && String(u.email || '').toLowerCase() === String(q.buyerEmail).toLowerCase()) ||
+          (q.buyerName && String(u.name || '').toLowerCase() === String(q.buyerName).toLowerCase())
+        );
+        const targetEmail = resolveUserNotificationEmail(matchedUser)
+          || (q.buyerEmail && !String(q.buyerEmail).endsWith('@nexa.com') ? q.buyerEmail : '');
+
+        if (!targetEmail) continue;
+
+        const deadlineStr = new Date(q.deadline).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+        const pendingHtml = pendingSuppliers.map(s => `<li>${s.name} (${s.email || s.phone || 'Sem contato'})</li>`).join('');
+        const subject = `⚠️ Cotação #${q.code || ''} perto do prazo (${pendingSuppliers.length} pendente(s))`;
+        const html = `
+          <div style="font-family: Arial, sans-serif; color: #0f172a; max-width: 600px; margin: 0 auto; border: 1px solid #fed7aa; border-radius: 12px; overflow: hidden;">
+            <div style="background: #d97706; color: #ffffff; padding: 16px 20px;">
+              <h2 style="margin: 0; font-size: 17px;">Cotação #${q.code || ''} vence em breve</h2>
+            </div>
+            <div style="padding: 18px 20px; font-size: 14px; line-height: 1.5;">
+              <p>Olá, <strong>${q.buyerName || 'Comprador'}</strong>,</p>
+              <p>A cotação <strong>${q.title || q.code}</strong> encerra às <strong>${deadlineStr}</strong> e ainda possui <strong>${pendingSuppliers.length} fornecedor(es) pendente(s)</strong> de resposta:</p>
+              <ul>${pendingHtml}</ul>
+              <p>Acesse o módulo <strong>.PURCHASING &gt; Cotações &gt; Links</strong> para cobrar via E-mail ou WhatsApp em 1 clique.</p>
+            </div>
+          </div>
+        `;
+
+        await transporter.sendMail({
+          from: `"Nex-Ai CLINIC — Cotações" <${fromEmail}>`,
+          to: targetEmail,
+          subject,
+          html
+        });
+
+        const nowIso = new Date().toISOString();
+        await docSnap.ref.update({ deadlineAlertSentAt: nowIso });
+        await db.collection('email_logs').add({
+          recipientEmail: targetEmail,
+          subject,
+          senderEmail: fromEmail,
+          moduleSource: 'Compras (.PURCHASING)',
+          quotationId: docSnap.id,
+          quotationCode: q.code || '',
+          status: 'sent',
+          sentAt: nowIso
+        });
+        alerted += 1;
+      }
+
+      console.log(`[scheduledQuotationReminders] Cotações alertadas ao comprador: ${alerted}`);
+      return { alerted };
+    } catch (err) {
+      console.error('[scheduledQuotationReminders] Erro:', err);
+      return null;
+    }
+  });
+

@@ -1,3 +1,19 @@
+## [v5.0.129] - 18 de Dezembro, 2026
+### Nex-Ai CLINIC (.PURCHASING / Cloud Functions) — Central do Comprador, Alteração com Justificativa, Compra Item a Item, Consolidação & Cobrança Web
+- **Alteração de Pedidos pelo Comprador com Justificativa Obrigatória e Auditoria (`purchasingService.ts`, `PurchaseRequestModal.jsx`, `PurchaseDetailsModal.jsx`, `PurchasingPanel.jsx`):**
+  - Habilitado modo Comprador no formulário de Pedido permitindo substituir produto semelhante/incorreto diretamente na linha (`Edit2` + `Aplicar`), ajustar quantidades/unidades ou adicionar/remover insumos.
+  - Exigência obrigatória do campo **`Justificativa *`** para salvar qualquer alteração feita pelo Comprador, gravando registro imutável em `adjustmentLogs` (autor, data/hora, justificativa e resumo item a item via `computePurchaseItemChanges`) e na linha do tempo, com visualização dedicada nos Detalhes do Pedido.
+- **Ideia 1 — Nova Aba Exclusiva `Comprador` (`BuyerWorkspaceTab.jsx`, `PurchasingPanel.jsx`):**
+  - Criado espaço operacional para perfis `purchasing` / administradores com 3 painéis: **`Liberados`** (fila pronta para compra com seleção em lote), **`Entregas`** (rastreamento de pedidos em `Aguardando Entrega` / `Finalizado`, alerta visual de **`Atrasado`** pela previsão de entrega e botão **`Entregue`**) e **`Histórico`** (consulta global de todos os setores mantendo a aba `Pedidos` estritamente pessoal).
+- **Ideia 2 — Compra Direta Item a Item & Pedido Residual Automático (`PurchasingPanel.jsx`, `WebQuotationsTab.jsx`):**
+  - O modal **`Efetuar Compra`** passa a listar os itens com checkbox individual e preço **`Unitário (R$)`** auto-somado no valor total; desmarcar itens não comprados desmembra automaticamente um pedido residual `#SOL` em `Aguardando Cotação`, enquanto pedidos comprados (diretos ou homologados) transitam para `Aguardando Entrega`.
+- **Ideia 3 — Consolidação de Pedidos Aprovados em Cotação Única (`purchasingService.ts`, `WebQuotationsTab.jsx`, `BuyerWorkspaceTab.jsx`):**
+  - Seleção de 2 ou mais pedidos aprovados e ação **`Consolidar (N)`** somando itens idênticos automaticamente via `consolidateApprovedPurchaseItems` e preservando todos os `linkedPurchaseIds`.
+- **Ideia 5 — Cobrança de Fornecedores em 1 Clique & Alerta de Prazo (`WebQuotationsTab.jsx`, `systemService.js`, `functions/index.js`):**
+  - Modal **`Links`** atualizado com contador `Respondidos: X / Y`, botão individual **`E-mail`** e cobrança em lote **`Cobrar (N)`** via Cloud Function `sendQuotationSupplierReminders` (remetente `integracao@dialize.com.br`), além do monitor horário `scheduledQuotationReminders` alertando o comprador quando cotações abertas estiverem a até 4h do prazo.
+- **Backlog & Manual (`SUGESTOES_MELHORIAS.md`, `moduleGuidesData.js`):**
+  - Registradas as ideias 4 e 6 do Comprador como `SM-052` e `SM-053` no backlog estratégico e atualizado o manual interativo do módulo `.PURCHASING`.
+
 ## [v5.0.128] - 18 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT) — Storage Nativo para Vídeos de N/C & Ajuste em Geradores
 - **Ativação Oficial do Firebase Storage (`storage.rules`, `storageService.ts`, `NonConformityEvidenceBox.jsx`):**

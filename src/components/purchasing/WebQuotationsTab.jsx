@@ -2,10 +2,10 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Plus, Search, Building2, Clock, Copy, Send, Check, Eye, Trash2, Award, 
   FileText, Package, Filter, X, Share2, ChevronDown, CheckSquare,
-  Square, Sparkles, TrendingDown, BarChart3, Edit2, ShoppingBag
+  Square, Sparkles, TrendingDown, BarChart3, Edit2, ShoppingBag, Mail, Layers, Edit
 } from 'lucide-react';
 import { dbService } from '../../firebase';
-import { generateQuoteToken, generateQuotationCode, generatePurchaseOrderCode } from '../../services/firebase/purchasingService';
+import { generateQuoteToken, generateQuotationCode, generatePurchaseOrderCode, consolidateApprovedPurchaseItems } from '../../services/firebase/purchasingService';
 import PurchaseOrderModal from './PurchaseOrderModal';
 import PriceHistoryModal from './PriceHistoryModal';
 
@@ -21,10 +21,12 @@ export default function WebQuotationsTab({
   requisitions = [],
   stockConnected = false,
   approvedRequests = [],
+  initialDraftRequests = [],
   initialDraftRequest = null,
   onClearInitialDraft = null,
   onDirectBuyRequest = null,
   onViewRequestDetails = null,
+  onAlterOrder = null,
   onPurchasesUpdated = null,
   onUpdateStock
 }) {
@@ -92,6 +94,10 @@ export default function WebQuotationsTab({
   const [showShareModal, setShowShareModal] = useState(false);
   const [selectedQuotationForShare, setSelectedQuotationForShare] = useState(null);
   const [copiedToken, setCopiedToken] = useState(null);
+  const [sendingReminderKey, setSendingReminderKey] = useState('');
+
+  // Approved Orders Batch Consolidation Selection (Ideia 3)
+  const [selectedApprovedIds, setSelectedApprovedIds] = useState([]);
 
   // PO / Order View Modal
   const [showOrderModal, setShowOrderModal] = useState(false);
@@ -105,8 +111,10 @@ export default function WebQuotationsTab({
     loadQuotations();
   }, []);
 
-  const openQuotationFromRequest = (req) => {
-    if (!req) return;
+  const openQuotationFromRequests = (reqOrList) => {
+    const reqList = Array.isArray(reqOrList) ? reqOrList.filter(Boolean) : [reqOrList].filter(Boolean);
+    if (reqList.length === 0) return;
+
     setEditingQuotationId(null);
     const nextCode = generateQuotationCode(quotations.length);
     const tomorrow = new Date();
@@ -114,16 +122,15 @@ export default function WebQuotationsTab({
     tomorrow.setHours(18, 0, 0, 0);
     const formattedDeadline = tomorrow.toISOString().slice(0, 16);
 
-    const reqItems = (req.items && Array.isArray(req.items) && req.items.length > 0)
-      ? req.items
-      : [{
-          id: 'req_item_1',
-          productId: req.productId || 'livre',
-          productName: req.productName || 'Item Solicitado',
-          quantity: req.quantity || 1,
-          unit: req.unit || 'un',
-          specification: req.justification || ''
-        }];
+    const { items: consolidatedItems, linkedPurchaseIds, codes } = consolidateApprovedPurchaseItems(reqList);
+    const firstReq = reqList[0];
+    const titleLabel = reqList.length > 1
+      ? `Consolidada ${codes.join(' + ')}`
+      : `Cotação #${firstReq.code || nextCode}${firstReq.sector ? ` (${firstReq.sector})` : ''}`;
+
+    const combinedNotes = reqList.length > 1
+      ? `Consolidada (${codes.join(', ')}). Frete CIF prioritário. Pagamento via Boleto 28 dias.`
+      : (firstReq.justification || 'Frete CIF prioritário. Pagamento via Boleto 28 dias.');
 
     setProductSearchQuery('');
     setIsProductDropdownOpen(false);
@@ -133,17 +140,17 @@ export default function WebQuotationsTab({
 
     setNewQuoteForm({
       code: nextCode,
-      title: `Cotação #${req.code || nextCode}${req.sector ? ` (${req.sector})` : ''}`,
+      title: titleLabel,
       deadline: formattedDeadline,
-      notes: req.justification || 'Frete CIF prioritário. Pagamento via Boleto 28 dias.',
-      items: reqItems.map((it, idx) => ({
+      notes: combinedNotes,
+      items: consolidatedItems.map((it, idx) => ({
         id: it.id || `req_it_${idx}_${Date.now()}`,
         productId: it.productId || 'custom_' + Date.now() + idx,
         productName: it.productName,
         quantity: parseFloat(it.quantity) || 1,
         unit: it.unit || 'un',
         specification: it.specification || '',
-        lastPricePaid: 0
+        lastPricePaid: parseFloat(it.lastPricePaid) || 0
       })),
       selectedSuppliers: sortedSuppliers.slice(0, 4).map(s => ({
         supplierId: s.id,
@@ -156,19 +163,26 @@ export default function WebQuotationsTab({
         token: generateQuoteToken(),
         status: 'Pendente'
       })),
-      linkedPurchaseIds: req.id ? [req.id] : []
+      linkedPurchaseIds
     });
+    setSelectedApprovedIds([]);
     setShowNewModal(true);
   };
 
+  const openQuotationFromRequest = (req) => openQuotationFromRequests(req ? [req] : []);
+
   useEffect(() => {
-    if (initialDraftRequest) {
-      openQuotationFromRequest(initialDraftRequest);
+    const incomingList = Array.isArray(initialDraftRequests) && initialDraftRequests.length > 0
+      ? initialDraftRequests
+      : (initialDraftRequest ? [initialDraftRequest] : []);
+
+    if (incomingList.length > 0) {
+      openQuotationFromRequests(incomingList);
       if (typeof onClearInitialDraft === 'function') {
         onClearInitialDraft();
       }
     }
-  }, [initialDraftRequest]);
+  }, [initialDraftRequest, initialDraftRequests]);
 
   const loadQuotations = async () => {
     setLoading(true);
@@ -1009,30 +1023,35 @@ export default function WebQuotationsTab({
         totalSavingsAmount: quotationTotalSavings
       });
 
-      // Atualiza solicitações de compra vinculadas para Finalizado
+      // Atualiza pedidos vinculados para Aguardando Entrega (rastreamento do comprador)
       const linkedIds = Array.isArray(activeQuotation.linkedPurchaseIds) ? activeQuotation.linkedPurchaseIds : [];
       if (linkedIds.length > 0 && dbService.updatePurchase) {
         const totalOrdersAmount = generatedOrders.reduce((acc, o) => acc + (parseFloat(o.totalGrandAmount) || 0), 0);
         const orderCodes = generatedOrders.map(o => o.code).join(', ');
-        const nowIso = new Date().toISOString();
+        const leadDays = Number(generatedOrders[0]?.leadTimeDays) || 3;
+        const now = new Date();
+        const nowIso = now.toISOString();
+        const expectedDate = new Date(now.getTime() + leadDays * 24 * 60 * 60 * 1000).toISOString();
         for (const reqId of linkedIds) {
           const matchedReq = (approvedRequests || []).find(r => r.id === reqId);
           const prevHistory = matchedReq?.history || [];
           await dbService.updatePurchase(reqId, {
-            status: 'Finalizado',
+            status: 'Aguardando Entrega',
             selectedSupplierName: winningSupplierName,
             totalAmount: totalOrdersAmount,
             purchaseOrderNumber: orderCodes,
             winningQuotationCode: activeQuotation.code,
             purchasedBy: currentUser?.name || 'Comprador',
             purchasedAt: nowIso,
+            deliveryDays: leadDays,
+            expectedDeliveryDate: expectedDate,
             paymentMethod: generatedOrders[0]?.paymentTerm || 'Boleto',
             history: [
               ...prevHistory,
               {
-                status: 'Finalizado',
+                status: 'Aguardando Entrega',
                 date: nowIso,
-                message: `Compra homologada na Cotação #${activeQuotation.code} (${orderCodes}) por ${currentUser?.name || 'Comprador'} — ${winningSupplierName}.`
+                message: `Compra homologada na Cotação #${activeQuotation.code} (${orderCodes}) por ${currentUser?.name || 'Comprador'} — ${winningSupplierName}. Entrega em ${leadDays} dia(s).`
               }
             ]
           });
@@ -1129,99 +1148,160 @@ export default function WebQuotationsTab({
               {approvedRequests.length} pedido(s) aprovado(s) aguardando compra ou cotação
             </strong>
             <span style={{ fontSize: '0.76rem', color: '#3b82f6' }}>
-              Clique em um pedido abaixo para abrir uma cotação com os itens já preenchidos:
+              Marque múltiplos pedidos para consolidar em uma única cotação ou clique em Comprar / Cotar:
             </span>
           </div>
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            {approvedRequests.map(req => (
-              <div
-                key={req.id}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {selectedApprovedIds.length >= 2 && (
+              <button
+                type="button"
+                onClick={() => openQuotationFromRequests(approvedRequests.filter(r => selectedApprovedIds.includes(r.id)))}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '0.4rem',
-                  padding: '0.35rem 0.6rem',
+                  gap: '0.35rem',
+                  padding: '0.4rem 0.75rem',
                   borderRadius: '8px',
-                  border: '1px solid #93c5fd',
-                  backgroundColor: '#ffffff'
+                  border: 'none',
+                  backgroundColor: '#0284c7',
+                  color: '#ffffff',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer'
                 }}
-                title={`${req.productName} (${req.requesterName})`}
+                title="Consolidar pedidos selecionados em uma única cotação"
               >
-                <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>
-                  #{req.code || req.id?.substring(0, 6)}
-                </span>
-                <span style={{ fontSize: '0.74rem', color: '#475569' }}>
-                  {req.requesterName?.split(' ')[0] || ''} • {req.productName}
-                </span>
-                {onViewRequestDetails && (
+                <Layers size={14} />
+                <span>Consolidar ({selectedApprovedIds.length})</span>
+              </button>
+            )}
+            {approvedRequests.map(req => {
+              const isSelected = selectedApprovedIds.includes(req.id);
+              return (
+                <div
+                  key={req.id}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    padding: '0.35rem 0.6rem',
+                    borderRadius: '8px',
+                    border: isSelected ? '2px solid #0284c7' : '1px solid #93c5fd',
+                    backgroundColor: isSelected ? '#f0f9ff' : '#ffffff'
+                  }}
+                  title={`${req.productName} (${req.requesterName})`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() =>
+                      setSelectedApprovedIds(prev =>
+                        prev.includes(req.id) ? prev.filter(x => x !== req.id) : [...prev, req.id]
+                      )
+                    }
+                    title="Selecionar para consolidar cotação"
+                    style={{ width: '15px', height: '15px', cursor: 'pointer', accentColor: '#0284c7' }}
+                  />
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>
+                    #{req.code || req.id?.substring(0, 6)}
+                  </span>
+                  <span style={{ fontSize: '0.74rem', color: '#475569' }}>
+                    {req.requesterName?.split(' ')[0] || ''} • {req.productName}
+                  </span>
+                  {onViewRequestDetails && (
+                    <button
+                      type="button"
+                      onClick={() => onViewRequestDetails(req)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                        padding: '0.22rem 0.45rem',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        backgroundColor: '#f8fafc',
+                        color: '#334155',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                      title="Ver detalhes do pedido"
+                    >
+                      <Eye size={12} />
+                      <span>Ver</span>
+                    </button>
+                  )}
+                  {onAlterOrder && (
+                    <button
+                      type="button"
+                      onClick={() => onAlterOrder(req)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                        padding: '0.22rem 0.45rem',
+                        borderRadius: '6px',
+                        border: '1px solid #fde68a',
+                        backgroundColor: '#fffbeb',
+                        color: '#b45309',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                      title="Alterar itens do pedido com justificativa"
+                    >
+                      <Edit size={12} />
+                      <span>Alterar</span>
+                    </button>
+                  )}
+                  {onDirectBuyRequest && (
+                    <button
+                      type="button"
+                      onClick={() => onDirectBuyRequest(req)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                        padding: '0.22rem 0.5rem',
+                        borderRadius: '6px',
+                        border: 'none',
+                        backgroundColor: '#059669',
+                        color: '#ffffff',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                      title="Efetuar compra direta deste pedido"
+                    >
+                      <ShoppingBag size={12} />
+                      <span>Comprar</span>
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => onViewRequestDetails(req)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.25rem',
-                      padding: '0.22rem 0.45rem',
-                      borderRadius: '6px',
-                      border: '1px solid #cbd5e1',
-                      backgroundColor: '#f8fafc',
-                      color: '#334155',
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      cursor: 'pointer'
-                    }}
-                    title="Ver detalhes do pedido"
-                  >
-                    <Eye size={12} />
-                    <span>Ver</span>
-                  </button>
-                )}
-                {onDirectBuyRequest && (
-                  <button
-                    type="button"
-                    onClick={() => onDirectBuyRequest(req)}
+                    onClick={() => openQuotationFromRequest(req)}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '0.25rem',
                       padding: '0.22rem 0.5rem',
                       borderRadius: '6px',
-                      border: 'none',
-                      backgroundColor: '#059669',
-                      color: '#ffffff',
+                      border: '1px solid #93c5fd',
+                      backgroundColor: '#eff6ff',
+                      color: '#1d4ed8',
                       fontSize: '0.72rem',
                       fontWeight: 700,
                       cursor: 'pointer'
                     }}
-                    title="Efetuar compra direta deste pedido"
+                    title="Abrir cotação com os itens deste pedido"
                   >
-                    <ShoppingBag size={12} />
-                    <span>Comprar</span>
+                    <Plus size={12} />
+                    <span>Cotar</span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => openQuotationFromRequest(req)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.25rem',
-                    padding: '0.22rem 0.5rem',
-                    borderRadius: '6px',
-                    border: '1px solid #93c5fd',
-                    backgroundColor: '#eff6ff',
-                    color: '#1d4ed8',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                  title="Abrir cotação com os itens deste pedido"
-                >
-                  <Plus size={12} />
-                  <span>Cotar</span>
-                </button>
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -1972,79 +2052,171 @@ export default function WebQuotationsTab({
       {/* ========================================================================= */}
       {/* MODAL 2: LINKS DOS FORNECEDORES & WHATSAPP */}
       {/* ========================================================================= */}
-      {showShareModal && selectedQuotationForShare && (
-        <div style={styles.modalOverlay}>
-          <div style={styles.modalContentMedium}>
-            <div style={styles.modalHeader}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Share2 size={18} color="#0284c7" />
-                <h2 style={styles.modalTitle}>Links Exclusivos dos Fornecedores ({selectedQuotationForShare.code})</h2>
+      {showShareModal && selectedQuotationForShare && (() => {
+        const allSuppliers = selectedQuotationForShare.suppliers || [];
+        const respondedCount = allSuppliers.filter(s => s.status === 'Respondida').length;
+        const pendingWithEmail = allSuppliers.filter(s => s.status !== 'Respondida' && s.email && String(s.email).includes('@'));
+
+        const handleSendSupplierEmailReminder = async (tokensList, keyId) => {
+          setSendingReminderKey(keyId);
+          try {
+            const res = await dbService.triggerQuotationSupplierReminders({
+              quotationId: selectedQuotationForShare.id,
+              supplierTokens: tokensList,
+              mode: 'reminder'
+            });
+            alert(res?.message || `Lembrete enviado para ${res?.sentCount || 0} fornecedor(es) via e-mail.`);
+            await loadQuotations();
+          } catch (err) {
+            alert(`Erro ao enviar lembrete por e-mail: ${err.message}`);
+          } finally {
+            setSendingReminderKey('');
+          }
+        };
+
+        return (
+          <div style={styles.modalOverlay}>
+            <div style={styles.modalContentMedium}>
+              <div style={styles.modalHeader}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Share2 size={18} color="#0284c7" />
+                  <h2 style={styles.modalTitle}>Links dos Fornecedores ({selectedQuotationForShare.code})</h2>
+                </div>
+                <button onClick={() => setShowShareModal(false)} style={styles.closeBtn}>×</button>
               </div>
-              <button onClick={() => setShowShareModal(false)} style={styles.closeBtn}>×</button>
-            </div>
 
-            <div style={{ padding: '1.25rem' }}>
-              <p style={{ fontSize: '0.82rem', color: '#64748b', margin: '0 0 1rem 0' }}>
-                Cada fornecedor possui um link único criptografado. Clique em <strong>WhatsApp</strong> para abrir a mensagem pré-formatada ou <strong>Copiar</strong> para colar em e-mails.
-              </p>
+              <div style={{ padding: '1.25rem' }}>
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.75rem',
+                  flexWrap: 'wrap',
+                  marginBottom: '0.9rem',
+                  padding: '0.65rem 0.85rem',
+                  borderRadius: '8px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0'
+                }}>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>
+                    Respondidos: {respondedCount} / {allSuppliers.length}
+                  </span>
+                  {pendingWithEmail.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={Boolean(sendingReminderKey)}
+                      onClick={() => handleSendSupplierEmailReminder(pendingWithEmail.map(x => x.token), 'BULK')}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.4rem 0.75rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        backgroundColor: '#0284c7',
+                        color: '#ffffff',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        cursor: sendingReminderKey ? 'wait' : 'pointer',
+                        opacity: sendingReminderKey ? 0.7 : 1
+                      }}
+                      title="Cobrar por e-mail todos os fornecedores pendentes com e-mail cadastrado"
+                    >
+                      <Mail size={14} />
+                      <span>{sendingReminderKey === 'BULK' ? 'Enviando...' : `Cobrar (${pendingWithEmail.length})`}</span>
+                    </button>
+                  )}
+                </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '350px', overflowY: 'auto' }}>
-                {selectedQuotationForShare.suppliers?.map(s => {
-                  const isCopied = copiedToken === s.token;
-                  return (
-                    <div key={s.token} style={styles.shareRowCard}>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <strong style={{ fontSize: '0.88rem', color: '#0f172a' }}>{s.name}</strong>
-                          <span style={{
-                            fontSize: '0.7rem',
-                            fontWeight: '700',
-                            padding: '0.1rem 0.4rem',
-                            borderRadius: '4px',
-                            backgroundColor: s.status === 'Respondida' ? '#dcfce7' : '#f1f5f9',
-                            color: s.status === 'Respondida' ? '#166534' : '#64748b'
-                          }}>
-                            {s.status}
+                <p style={{ fontSize: '0.82rem', color: '#64748b', margin: '0 0 1rem 0' }}>
+                  Cada fornecedor possui um link exclusivo. Use <strong>WhatsApp</strong>, <strong>E-mail</strong> (para cobrar pendentes) ou <strong>Copiar</strong>.
+                </p>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '350px', overflowY: 'auto' }}>
+                  {allSuppliers.map(s => {
+                    const isCopied = copiedToken === s.token;
+                    const hasEmail = Boolean(s.email && String(s.email).includes('@'));
+                    const isPending = s.status !== 'Respondida';
+                    const isSendingThis = sendingReminderKey === s.token;
+                    return (
+                      <div key={s.token} style={styles.shareRowCard}>
+                        <div style={{ flex: 1 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <strong style={{ fontSize: '0.88rem', color: '#0f172a' }}>{s.name}</strong>
+                            <span style={{
+                              fontSize: '0.7rem',
+                              fontWeight: '700',
+                              padding: '0.1rem 0.4rem',
+                              borderRadius: '4px',
+                              backgroundColor: s.status === 'Respondida' ? '#dcfce7' : '#f1f5f9',
+                              color: s.status === 'Respondida' ? '#166534' : '#64748b'
+                            }}>
+                              {s.status}
+                            </span>
+                            {s.remindedAt && isPending && (
+                              <span style={{ fontSize: '0.68rem', color: '#0284c7', fontWeight: 600 }}>
+                                Cobrado {new Date(s.remindedAt).toLocaleDateString('pt-BR')}
+                              </span>
+                            )}
+                          </div>
+                          <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginTop: '0.15rem' }}>
+                            Contato: {s.contactPerson || 'Representante'} {s.phone && `• ${s.phone}`} {hasEmail && `• ${s.email}`}
                           </span>
                         </div>
-                        <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginTop: '0.15rem' }}>
-                          Contato: {s.contactPerson || 'Representante'} {s.phone && `• ${s.phone}`}
-                        </span>
-                      </div>
 
-                      <div style={{ display: 'flex', gap: '0.35rem' }}>
-                        <button 
-                          onClick={() => handleCopyLink(s.token)} 
-                          style={styles.actionBtnSecondary}
-                          title="Copiar Link Seguro do Fornecedor"
-                        >
-                          {isCopied ? <Check size={14} color="#16a34a" /> : <Copy size={14} />}
-                          <span>{isCopied ? 'Copiado!' : 'Copiar'}</span>
-                        </button>
+                        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          <button 
+                            onClick={() => handleCopyLink(s.token)} 
+                            style={styles.actionBtnSecondary}
+                            title="Copiar Link Seguro do Fornecedor"
+                          >
+                            {isCopied ? <Check size={14} color="#16a34a" /> : <Copy size={14} />}
+                            <span>{isCopied ? 'Copiado!' : 'Copiar'}</span>
+                          </button>
 
-                        <button 
-                          onClick={() => handleSendWhatsApp(s, selectedQuotationForShare)} 
-                          style={styles.btnWhatsApp}
-                          title="Enviar convite por WhatsApp"
-                        >
-                          <Send size={14} />
-                          <span>WhatsApp</span>
-                        </button>
+                          {isPending && (
+                            <button
+                              type="button"
+                              disabled={!hasEmail || Boolean(sendingReminderKey)}
+                              onClick={() => handleSendSupplierEmailReminder([s.token], s.token)}
+                              style={{
+                                ...styles.actionBtnSecondary,
+                                backgroundColor: hasEmail ? '#eff6ff' : '#f8fafc',
+                                color: hasEmail ? '#1d4ed8' : '#94a3b8',
+                                borderColor: hasEmail ? '#bfdbfe' : '#e2e8f0',
+                                cursor: hasEmail && !sendingReminderKey ? 'pointer' : 'not-allowed'
+                              }}
+                              title={hasEmail ? `Enviar lembrete por e-mail para ${s.email}` : 'Fornecedor sem e-mail cadastrado'}
+                            >
+                              <Mail size={14} />
+                              <span>{isSendingThis ? 'Enviando...' : 'E-mail'}</span>
+                            </button>
+                          )}
+
+                          <button 
+                            onClick={() => handleSendWhatsApp(s, selectedQuotationForShare)} 
+                            style={styles.btnWhatsApp}
+                            title="Enviar convite por WhatsApp"
+                          >
+                            <Send size={14} />
+                            <span>WhatsApp</span>
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div style={styles.modalFooter}>
+                <button onClick={() => setShowShareModal(false)} style={styles.btnSecondary}>
+                  Fechar
+                </button>
               </div>
             </div>
-
-            <div style={styles.modalFooter}>
-              <button onClick={() => setShowShareModal(false)} style={styles.btnSecondary}>
-                Fechar
-              </button>
-            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* MODAL 3: MAPA COMPARATIVO DE PREÇOS (QUADRO INTELIGENTE) */}

@@ -6,6 +6,18 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.129',
+      date: '18/12/2026',
+      title: 'Nex-Ai CLINIC (.PURCHASING) — Central do Comprador, Alteração Auditada, Compra Item a Item, Consolidação & Cobrança',
+      description: 'Criada a aba exclusiva Comprador (Liberados, Entregas e Histórico), edição pelo comprador com justificativa obrigatória e histórico item a item, compra direta parcial por item, consolidação de pedidos e cobrança de fornecedores por e-mail.',
+      changes: [
+        { type: 'Alteração Auditada', text: 'Comprador pode corrigir/substituir itens de pedidos informando Justificativa obrigatória, gerando histórico detalhado (antes → depois) nos Detalhes.' },
+        { type: 'Aba Comprador (Ideia 1)', text: 'Painel dedicado com sub-abas Liberados, Entregas (prazo previsto, alerta Atrasado e botão Entregue) e Histórico global de setores.' },
+        { type: 'Compra Item a Item (Ideia 2)', text: 'Seleção individual de itens + preço Unitário (R$) no modal Efetuar Compra; itens desmarcados geram Pedido residual automático e compras avançam para Aguardando Entrega.' },
+        { type: 'Consolidação & Cobrança (Ideias 3 e 5)', text: 'Consolidação em lote de múltiplos pedidos em uma Cotação Web e cobrança por e-mail em 1 clique no modal Links + alerta automático de prazo de 4h ao comprador.' }
+      ]
+    },
+    {
       version: 'v5.0.128',
       date: '18/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT) — Firebase Storage Nativo para Vídeos & Ajuste em Geradores',

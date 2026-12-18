@@ -2509,8 +2509,24 @@ export const MODULE_GUIDES = {
         desc: 'Funciona por padrão de forma independente do estoque da farmácia (Solicitar -> Aprovar -> Comprar), preservando a chave "Integração de Compras" em .CONFIG (Autônomo vs Estoque) para reativar reposição crítica e entrada automática futura com 1 clique.'
       },
       {
-        title: 'Execução Direta pelo Comprador & Importação de Pedidos',
-        desc: 'Pedidos autorizados pela diretoria ("Aguardando Cotação") exibem o botão "Comprar" para registro direto de fornecedor/valor/pagamento ou podem ser importados com 1 clique para Cotação Web multi-fornecedor.'
+        title: 'Execução Direta pelo Comprador & Compra Parcial por Item',
+        desc: 'Pedidos autorizados pela diretoria ("Aguardando Cotação") podem ser comprados item a item na modal Efetuar Compra (com cálculo automático por Unitário R$); itens desmarcados geram automaticamente um pedido residual (#SOL) para cotação posterior e o pedido comprado avança para "Aguardando Entrega".'
+      },
+      {
+        title: 'Central Exclusiva do Comprador (.PURCHASING > Comprador)',
+        desc: 'Aba exclusiva para perfis Compradores com 3 painéis operacionais: Liberados (fila de compra e consolidação em lote), Entregas (acompanhamento de pedidos comprados com alerta de atraso e baixa por entrega) e Histórico Global de todos os setores.'
+      },
+      {
+        title: 'Consolidação de Múltiplos Pedidos em Cotação Única',
+        desc: 'Seleção em lote de 2 ou mais pedidos aprovados (em Comprador > Liberados ou Cotações) mesclando insumos idênticos com soma automática das quantidades e encerramento sincronizado de todos os pedidos vinculados após homologação.'
+      },
+      {
+        title: 'Alteração pelo Comprador com Justificativa & Auditoria Item a Item',
+        desc: 'O Comprador pode substituir produtos equivocados, ajustar quantidades ou remover/adicionar insumos em qualquer pedido mediante Justificativa obrigatória, gravando log detalhado na ficha do pedido (quem alterou, motivo e diff antes/depois).'
+      },
+      {
+        title: 'Cobrança de Fornecedores em 1 Clique & Alerta de Prazo Próximo',
+        desc: 'No modal de Links da Cotação, acompanhamento de respostas (Respondidos X/Y) com disparo de cobrança por e-mail via integracao@dialize.com.br para pendentes, além de alerta automático ao Comprador quando uma cotação está a 4h do prazo.'
       },
       {
         title: 'Reposição Inteligente dos 4 Saldos (Quando Conectado ao Estoque)',
@@ -2543,11 +2559,29 @@ export const MODULE_GUIDES = {
         ]
       },
       {
-        title: 'Como Aprovar e Efetuar a Compra do Pedido',
+        title: 'Como Aprovar e Efetuar a Compra do Pedido (Total ou Parcial)',
         steps: [
           'Na aba "Aprovações", o Gestor avalia o pedido ("Aprovar Gestor" / "Recusar") e encaminha para autorização da Diretoria ("Autorizar Verba").',
-          'Após autorizado ("Aguardando Cotação"), o Comprador visualiza o botão "Comprar" na lista ou nos Detalhes do pedido.',
-          'No modal "Efetuar Compra", escolha entre finalizar diretamente (informando Fornecedor, Valor, Pagamento e Prazo) ou clicar em "Cotar Fornecedores" para abrir uma Cotação Web já preenchida com os itens do pedido.'
+          'Após autorizado ("Aguardando Cotação"), o Comprador acessa "Comprador > Liberados" (ou "Cotações") e escolhe "Comprar" ou "Cotar".',
+          'Na Compra Direta, marque os itens efetivamente adquiridos, informe o preço "Unitário (R$)" (soma automática no Valor total), Fornecedor, Pagamento e Prazo de Entrega.',
+          'Se apenas parte dos itens for comprada agora, os itens desmarcados ficam preservados em um novo Pedido residual pronto para cotação, enquanto o pedido comprado vai para "Comprador > Entregas" (status "Aguardando Entrega") até clicar em "Entregue".'
+        ]
+      },
+      {
+        title: 'Como Alterar um Pedido com Justificativa (Visão Comprador)',
+        steps: [
+          'Clique em "Alterar" na linha do pedido (em "Comprador", "Cotações" ou nos "Detalhes" do pedido).',
+          'Na tabela de itens, clique no ícone de lápis da linha para substituir um produto semelhante incorreto pelo item correto ou ajustar quantidade, unidade e especificação, clicando em "Aplicar".',
+          'Preencha obrigatoriamente o campo "Justificativa *" explicando o motivo da correção (obrigatório para liberar o salvamento).',
+          'Clique em "Salvar". Todas as substituições e ajustes ficam registrados na seção "Alterações" dentro dos Detalhes do Pedido e na linha do tempo.'
+        ]
+      },
+      {
+        title: 'Como Consolidar Pedidos e Cobrar Fornecedores Pendentes',
+        steps: [
+          'Em "Comprador > Liberados" ou na barra superior de "Cotações", marque as caixas de seleção dos pedidos aprovados que podem ser comprados juntos e clique em "Consolidar (N)".',
+          'O sistema une itens iguais somando as quantidades e mantendo o vínculo com todos os pedidos de origem.',
+          'Após publicar a cotação, abra "Links" na aba "Cotações" para ver o contador de respostas e clique em "E-mail" (por fornecedor) ou "Cobrar (N)" para enviar lembrete direto ao e-mail do distribuidor.'
         ]
       },
       {
@@ -2622,8 +2656,8 @@ export const MODULE_GUIDES = {
         resposta: 'Quando a integração com Estoque estiver ativa em .CONFIG, o formulário permite mesclar insumos do almoxarifado e itens de texto livre. No modo Autônomo, qualquer item pode ser solicitado diretamente em texto livre.'
       },
       {
-        pergunta: 'Até quando posso editar ou excluir minha solicitação?',
-        resposta: 'Você pode editar ou excluir sua solicitação enquanto ela estiver com status "Aguardando Gestor" ou caso tenha sido recusada. Após aprovada pelo gestor/diretoria ou em cotação, a edição é bloqueada para garantir a rastreabilidade.'
+        pergunta: 'Até quando posso editar ou excluir meu pedido e quando o Comprador pode alterar?',
+        resposta: 'O solicitante pode editar ou excluir seu próprio pedido enquanto estiver com status "Aguardando Gestor" ou caso tenha sido recusado. Já o perfil Comprador pode clicar em "Alterar" para corrigir produtos equivocados ou ajustar quantidades antes da entrega, mediante Justificativa obrigatória gravada com histórico completo.'
       }
     ]
   },

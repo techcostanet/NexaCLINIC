@@ -861,3 +861,143 @@ export const getNextUniquePurchaseCode = async (existingList: any[] = []): Promi
     return `SOL-${year}-${String(maxFromList + 1).padStart(3, '0')}`;
   }
 };
+
+export interface PurchaseAdjustmentLog {
+  date: string;
+  actorUid?: string;
+  actorName: string;
+  actorEmail?: string;
+  reason: string;
+  changes: string[];
+  previousItems: any[];
+  newItems: any[];
+}
+
+const normalizeKeyPart = (val: any): string =>
+  String(val || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+
+/**
+ * Calcula diferenças detalhadas item a item entre a versão anterior e a nova versão de um Pedido.
+ */
+export const computePurchaseItemChanges = (previousItems: any[] = [], nextItems: any[] = []): string[] => {
+  const prevList = Array.isArray(previousItems) ? previousItems : [];
+  const nextList = Array.isArray(nextItems) ? nextItems : [];
+  const changes: string[] = [];
+
+  const matchedNextIdx = new Set<number>();
+
+  prevList.forEach((p, idx) => {
+    // 1. Tenta casar pelo mesmo ID de item
+    let nIdx = p?.id ? nextList.findIndex((n, i) => !matchedNextIdx.has(i) && n?.id === p.id) : -1;
+    // 2. Caso contrário tenta pelo mesmo produto (productId ou nome normalizado)
+    if (nIdx === -1) {
+      nIdx = nextList.findIndex((n, i) => {
+        if (matchedNextIdx.has(i)) return false;
+        const sameId = p?.productId && p.productId !== 'novo-item' && n?.productId === p.productId;
+        const sameName = normalizeKeyPart(p?.productName) === normalizeKeyPart(n?.productName);
+        return sameId || sameName;
+      });
+    }
+
+    if (nIdx !== -1) {
+      matchedNextIdx.add(nIdx);
+      const n = nextList[nIdx];
+      if (normalizeKeyPart(p?.productName) !== normalizeKeyPart(n?.productName)) {
+        changes.push(`Substituído item: "${p.productName}" → "${n.productName}" (${n.quantity} ${n.unit || 'un'})`);
+      } else {
+        const subDiffs: string[] = [];
+        if (Number(p?.quantity) !== Number(n?.quantity)) {
+          subDiffs.push(`qtd: ${p.quantity} → ${n.quantity}`);
+        }
+        if (normalizeKeyPart(p?.unit) !== normalizeKeyPart(n?.unit)) {
+          subDiffs.push(`unid: ${p.unit || 'un'} → ${n.unit || 'un'}`);
+        }
+        if (String(p?.specification || '').trim() !== String(n?.specification || '').trim()) {
+          subDiffs.push(`especificação atualizada`);
+        }
+        if (subDiffs.length > 0) {
+          changes.push(`Ajustado "${n.productName}": ${subDiffs.join(', ')}`);
+        }
+      }
+    } else if (idx < nextList.length && !matchedNextIdx.has(idx)) {
+      // Substituição direta na mesma posição caso o comprador tenha trocado o produto errado pelo correto
+      matchedNextIdx.add(idx);
+      const n = nextList[idx];
+      changes.push(`Substituído: "${p.productName}" (${p.quantity} ${p.unit || 'un'}) → "${n.productName}" (${n.quantity} ${n.unit || 'un'})`);
+    } else {
+      changes.push(`Removido: "${p.productName}" (${p.quantity} ${p.unit || 'un'})`);
+    }
+  });
+
+  nextList.forEach((n, idx) => {
+    if (!matchedNextIdx.has(idx)) {
+      changes.push(`Adicionado: "${n.productName}" (${n.quantity} ${n.unit || 'un'})`);
+    }
+  });
+
+  return changes;
+};
+
+/**
+ * Consolida múltiplos pedidos aprovados em uma única cesta de cotação,
+ * somando itens idênticos e preservando os IDs de origem para encerramento em lote.
+ */
+export const consolidateApprovedPurchaseItems = (selectedRequests: any[] = []) => {
+  const requests = Array.isArray(selectedRequests) ? selectedRequests.filter(Boolean) : [];
+  const mergedMap = new Map<string, any>();
+
+  requests.forEach((req, rIdx) => {
+    const reqLabel = `#${req.code || req.id?.substring(0, 6) || rIdx + 1}`;
+    const reqItems = (req.items && Array.isArray(req.items) && req.items.length > 0)
+      ? req.items
+      : [{
+          id: `cons_legacy_${rIdx}`,
+          productId: req.productId || 'livre',
+          productName: req.productName || 'Insumo',
+          quantity: req.quantity || 1,
+          unit: req.unit || 'un',
+          specification: req.justification || ''
+        }];
+
+    (reqItems as any[]).forEach((it: any, iIdx: number) => {
+      const pid = String(it.productId || '').trim();
+      const genericIds = new Set(['', 'novo-item', 'multiplo', 'livre', 'lote-critico']);
+      const usePid = !genericIds.has(pid) && !pid.startsWith('custom_');
+      const unitKey = normalizeKeyPart(it.unit || 'un');
+      const itemKey = usePid
+        ? `pid:${pid}|${unitKey}`
+        : `name:${normalizeKeyPart(it.productName)}|${unitKey}`;
+
+      const qty = parseFloat(it.quantity) || 1;
+      const originSpec = `${reqLabel} (${qty}${it.unit ? ` ${it.unit}` : ''}${req.sector ? ` • ${req.sector}` : ''}${it.specification ? `: ${it.specification}` : ''})`;
+
+      if (mergedMap.has(itemKey)) {
+        const existing = mergedMap.get(itemKey);
+        existing.quantity = Number((existing.quantity + qty).toFixed(2));
+        existing.originSpecs.push(originSpec);
+        existing.specification = existing.originSpecs.join(' | ');
+      } else {
+        mergedMap.set(itemKey, {
+          id: `cons_${Date.now()}_${rIdx}_${iIdx}`,
+          productId: usePid ? pid : `custom_${Date.now()}_${iIdx}`,
+          productName: it.productName,
+          quantity: qty,
+          unit: it.unit || 'un',
+          originSpecs: [originSpec],
+          specification: originSpec,
+          lastPricePaid: parseFloat(it.lastPricePaid) || 0
+        });
+      }
+    });
+  });
+
+  const items = Array.from(mergedMap.values()).map(({ originSpecs: _omit, ...rest }) => rest);
+  const linkedPurchaseIds = Array.from(new Set(requests.map(r => r.id).filter(Boolean)));
+  const codes = requests.map(r => `#${r.code || r.id?.substring(0, 6)}`).filter(Boolean);
+
+  return { items, linkedPurchaseIds, codes };
+};

@@ -590,5 +590,41 @@ export const triggerPurchasingDeadlineAlerts = async ({
   }
 };
 
+/**
+ * Aciona na Cloud Function o envio de lembrete por e-mail para fornecedores pendentes
+ * de uma Cotação Web via canal integracao@dialize.com.br.
+ */
+export const triggerQuotationSupplierReminders = async ({
+  quotationId,
+  supplierTokens = [],
+  mode = 'reminder'
+} = {}) => {
+  if (!quotationId) {
+    throw new Error('Cotação não informada.');
+  }
+  const payload = {
+    quotationId,
+    supplierTokens: Array.isArray(supplierTokens) ? supplierTokens.filter(Boolean) : [],
+    mode
+  };
+
+  try {
+    const res = await fetch('https://us-central1-nexa-index.cloudfunctions.net/sendQuotationSupplierReminders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: payload })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json?.error) {
+      throw new Error(json?.error?.message || `HTTP ${res.status}`);
+    }
+    return json?.result || { success: true };
+  } catch (err) {
+    console.error('Erro ao acionar sendQuotationSupplierReminders:', err);
+    throw err;
+  }
+};
+
+
 
 

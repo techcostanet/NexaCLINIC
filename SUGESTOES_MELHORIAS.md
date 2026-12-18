@@ -791,6 +791,37 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `src/components/StockPanel.jsx`, `src/components/Stock/hooks/useStockLogic.jsx`.
 - **Complexidade:** Baixa.
 
+---
+
+### [SM-052] Referência Instantânea de "Última Compra" dentro do Modal `Comprar`
+- **Data:** 18/12/2026
+- **Módulo:** `.PURCHASING` (Compras — Visão do Comprador)
+- **Título:** Chip Comparativo de Último Preço Pago e Último Fornecedor na Tela de Compra Direta
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Solicitada para futuro após análise da visão do comprador (`rafaelas@nexa.com`) na v5.0.129.
+- **Descrição Técnica:**
+  - Ao abrir o modal `Efetuar Compra` em `PurchasingPanel.jsx`, consultar as compras anteriores e cotações homologadas para cada item do pedido.
+  - Exibir ao lado de cada item o selo `Último: R$ XX,XX • Fornecedor Y (dd/mm)` com botão rápido de 1 clique para preencher o mesmo fornecedor e alerta visual caso o novo preço unitário supere +10% do histórico.
+- **Benefício Operacional:** Dá referência imediata de preço ao comprador mesmo quando desconectado do estoque, evitando pagar acima da última compra sem perceber.
+- **Arquivos Envolvidos:** `src/components/PurchasingPanel.jsx`, `src/services/firebase/purchasingService.ts`.
+- **Complexidade:** Baixa.
+
+---
+
+### [SM-053] Anexo de NF / Orçamento PDF no Fechamento da Compra + Notificação Financeira
+- **Data:** 18/12/2026
+- **Módulo:** `.PURCHASING` / `.FINANCE` / Storage
+- **Título:** Upload de Orçamento/NF PDF na Compra Direta/OC Integrado ao Contas a Pagar
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Evolução complementar da `SM-049` selecionada para futuro após ativação do Firebase Storage na v5.0.128.
+- **Descrição Técnica:**
+  - Adicionar campo de upload PDF (`uploadFileToStorage`) no modal `Efetuar Compra` e na conferência de entrega da aba `Comprador > Entregas`.
+  - Vincular a URL da NF/Orçamento tanto no registro do pedido (`purchases`) quanto na provisão gerada automaticamente em `accounts_payable`.
+- **Benefício Operacional:** Elimina retrabalho entre Compras e Financeiro ao já entregar o PDF da nota ou orçamento anexado na despesa a pagar.
+- **Arquivos Envolvidos:** `src/components/PurchasingPanel.jsx`, `src/components/purchasing/BuyerWorkspaceTab.jsx`, `src/services/firebase/storageService.ts`.
+- **Complexidade:** Média.
+
+
 
 
 
