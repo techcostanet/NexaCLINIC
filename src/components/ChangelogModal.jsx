@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.131',
+      date: '18/12/2026',
+      title: 'Nex-Ai CLINIC (.CLINIC) — Importação LIS de Exames (587 Pacientes) & Mapa Resumo em Paisagem',
+      description: 'Integrado integralmente o novo arquivo XML de exames laboratoriais (100% conectado aos pacientes) e criado o relatório 13 (Mapa Resumo de Exames em Paisagem) aproveitando ao máximo a folha A4.',
+      changes: [
+        { type: 'Exames Importados (100%)', text: '587 solicitações de exames do arquivo RES_17122026_1210.xml integradas a 100% dos respectivos pacientes no prontuário (.CLINIC), elevando o histórico para 2.776 sessões laboratoriais.' },
+        { type: 'Mapa Resumo (Paisagem)', text: 'Novo relatório 13 em .CLINIC > Relatórios > Exames com pacientes em linhas e exames em colunas, filtro por Mês, compactação automática de colunas vazias, destaques SBN em vermelho e PDF/Impressão A4 Paisagem de alta densidade.' }
+      ]
+    },
+    {
       version: 'v5.0.130',
       date: '18/12/2026',
       title: 'Nex-Ai CLINIC (.SERVICE) — 4 Checklists Preventivos DIALIZE, Abertura Automática Mensal, Foto Obrigatória & Assinatura Digital',

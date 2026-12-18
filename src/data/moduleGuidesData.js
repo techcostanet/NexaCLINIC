@@ -2014,8 +2014,8 @@ export const MODULE_GUIDES = {
         desc: '5 métricas essenciais em tempo real: Pacientes Cadastrados, Prescrições Vigentes, Sessões de Hoje, Evoluções no Prontuário e Farmacoterapia Ativa com navegação rápida em 1 clique.'
       },
       {
-        title: 'Central de Relatórios Clínicos Especializados (12 Relatórios)',
-        desc: 'Relatórios analíticos cobrindo Censo de Pacientes, Acessos Vasculares, Prescrições, Monitoramento Horário, Alerta de Taxa de UF (>13 mL/kg/h), Metas SBN, Anemia, Metabolismo Ósseo (DMO), Validade APAC, Farmacoterapia, Evoluções e Mural de Ocorrências com exportação em Excel (.xlsx) e PDF.'
+        title: 'Central de Relatórios Clínicos Especializados (13 Relatórios)',
+        desc: 'Relatórios analíticos cobrindo Censo de Pacientes, Acessos Vasculares, Prescrições, Monitoramento Horário, Alerta de Taxa de UF (>13 mL/kg/h), Mapa Resumo de Exames (Paisagem de alta densidade com pacientes em linhas e exames em colunas), Metas SBN, Anemia, Metabolismo Ósseo (DMO), Validade APAC, Farmacoterapia, Evoluções e Mural de Ocorrências com exportação em Excel (.xlsx), PDF e impressão otimizada.'
       },
       {
         title: 'Cockpit 360 do Paciente Renal',
@@ -2027,7 +2027,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Painel Laboratorial com Semáforo SBN & Ingestão LIS',
-        desc: 'Repositório completo com 2.189 sessões laboratoriais integradas dos últimos 4 meses (Agosto a Novembro de 2026), cálculo automático de Kt/V Daugirdas e URR, biomarcadores essenciais (Potássio, Fósforo, Cálcio, Sódio, Creatinina, Albumina, PTH, Ferritina, Sorologias) e semáforo clínico das metas SBN.'
+        desc: 'Repositório completo com 2.776 sessões laboratoriais integradas (Agosto a Dezembro de 2026, incluindo lote RES_17122026_1210.xml com 587 pacientes conectados 100%), cálculo automático de Kt/V Daugirdas e URR, biomarcadores essenciais (Potássio, Fósforo, Cálcio, Sódio, Creatinina, Albumina, PTH, Ferritina, Sorologias) e semáforo clínico das metas SBN.'
       },
       {
         title: 'Acompanhamento Horário de Sessões e Alerta Hemodinâmico',
@@ -2060,8 +2060,8 @@ export const MODULE_GUIDES = {
         steps: [
           'Clique no botão "Relatórios" no cabeçalho oficial do módulo (.CLINIC) ou na barra de navegação global superior.',
           'Navegue entre as seções temáticas (Censo, Diálise, Exames, APAC, Equipe) ou visualize a lista completa.',
-          'Utilize os filtros rápidos de Salão, Turno ou o campo de busca por paciente e máquina.',
-          'Clique em "Excel" para baixar a planilha estruturada (.xlsx) ou em "PDF" para gerar o documento formatado com cabeçalho da clínica.'
+          'Para o Mapa Resumo de Exames (Paisagem), selecione o relatório 13 na aba Exames, escolha a competência no filtro "Mês", salão/turno e use "Compactar" para ocultar colunas sem lançamentos.',
+          'Clique em "Excel" para baixar a planilha estruturada (.xlsx), "PDF" para gerar o documento A4 paisagem de alta densidade ou "Imprimir" para enviar direto à folha aproveitando 100% da página.'
         ]
       },
       {

@@ -1,3 +1,12 @@
+## [v5.0.131] - 18 de Dezembro, 2026
+### Nex-Ai CLINIC (.CLINIC) — Ingestão LIS Dezembro/2026 (100%) & Mapa Resumo de Exames em Paisagem (Alta Densidade)
+- **Importação Completa de Exames LIS (`RES_17122026_1210.xml`, `scripts/ingestAllLabExams.cjs`, `src/data/allPatientLabExams.json`):**
+  - Importadas todas as **587 solicitações** do arquivo XML de exames (`100.0%` de conexão com os pacientes cadastrados via CPF, CNS e Nome), elevando a base consolidada para **2.776 sessões laboratoriais** (Agosto a Dezembro/2026).
+  - Ajustado o parser de atributos (`codigo`) em `ingestAllLabExams.cjs` para preservar corretamente os identificadores das solicitações LIS.
+- **Novo Relatório `13. Mapa Resumo de Exames (Paisagem)` (`ClinicalReportsModal.jsx`, `clinicalLabSummaryPrint.js`):**
+  - Matriz consolidada com **1 paciente por linha** e **siglas de exames nas colunas** (`Hb`, `Ht`, `Ur Pré`, `Ur Pós`, `Kt/V`, `URR`, `K`, `Na`, `Ca`, `P`, `Cr`, `Gli`, `A1c`, `TGP`, `Ferr`, `SAT`, `Fe`, `CTLF`, `PTH`, `Alb`, `FA`, `Leuc`, `Plaq`).
+  - **Otimização máxima de folha A4 Paisagem:** filtro por competência (`Mês`), normalização automática de `Salão 01/02/03` para `Salão 1/2/3`, opção `Compactar` ocultando colunas sem resultados no mês selecionado, margens reduzidas (`4.5mm` no PDF / `5mm` na impressão direta), destaque clínico SBN em vermelho e pré-visualização com coluna `Paciente` fixa à esquerda.
+
 ## [v5.0.130] - 18 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SERVICE / Cloud Functions / Storage) — Checklists Preventivos Oficiais DIALIZE, Abertura Automática Mensal, Bloqueio por Não Liberação & Assinatura Digital
 - **4 Modelos Oficiais de Checklist Digital DIALIZE (`maintenanceChecklistTemplates.js`, `MaintenanceChecklistModal.jsx`, `MaintenanceChecklistsTab.jsx`, `maintenanceChecklistPrint.js`):**

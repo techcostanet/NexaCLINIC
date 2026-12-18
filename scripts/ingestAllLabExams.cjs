@@ -68,7 +68,7 @@ for (const f of files) {
     const innerContent = sMatch[2];
 
     const getAttr = (name) => {
-      const m = new RegExp('\\s+' + name + '="([^"]*)"', 'i').exec(attrsStr);
+      const m = new RegExp('(?:^|\\s)' + name + '="([^"]*)"', 'i').exec(attrsStr);
       return m ? m[1] : '';
     };
 

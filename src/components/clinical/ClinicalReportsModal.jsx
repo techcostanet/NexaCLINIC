@@ -10,6 +10,14 @@ import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import * as XLSX from 'xlsx';
 import { dbService } from '../../firebase';
+import {
+  buildLabSummaryMatrix,
+  exportClinicalLabSummaryPdf,
+  formatMonthLabelBR,
+  getAvailableExamMonths,
+  normalizeClinicRoom,
+  printClinicalLabSummaryLandscape
+} from '../../utils/clinicalLabSummaryPrint';
 
 export default function ClinicalReportsModal({
   isOpen,
@@ -25,8 +33,6 @@ export default function ClinicalReportsModal({
   assistPosts = [],
   currentUser
 }) {
-  if (!isOpen) return null;
-
   // Seletor de Seção e Relatório
   const [activeSection, setActiveSection] = useState('ALL'); // 'ALL' | 'CENSO' | 'DIALISE' | 'LAB' | 'REGULACAO' | 'MULTI'
   const [selectedReport, setSelectedReport] = useState('CLINIC_CENSO_PACIENTES');
@@ -36,6 +42,11 @@ export default function ClinicalReportsModal({
   const [shiftFilter, setShiftFilter] = useState('Todos');
   const [statusFilter, setStatusFilter] = useState('Todos');
   const [searchFilter, setSearchFilter] = useState('');
+  const [monthFilter, setMonthFilter] = useState('');
+  const [onlyPopulatedCols, setOnlyPopulatedCols] = useState(true);
+
+  const availableExamMonths = useMemo(() => getAvailableExamMonths(labExams), [labExams]);
+  const effectiveMonthFilter = monthFilter || availableExamMonths[0] || 'LATEST';
 
   // Dados da Clínica
   const [tenantSettings, setTenantSettings] = useState({ 
@@ -72,6 +83,7 @@ export default function ClinicalReportsModal({
     { id: 'CLINIC_ALERTA_UF', section: 'DIALISE', name: '5. Auditoria de Taxa de Ultrafiltração (> 13 mL/kg/h)', icon: AlertTriangle, desc: 'Identificação preventiva de risco hemodinâmico por perda ponderal excessiva por hora.' },
 
     // Seção Laboratório & Metas SBN
+    { id: 'CLINIC_MAPA_RESUMO_EXAMES', section: 'LAB', name: '13. Mapa Resumo de Exames (Paisagem)', icon: ClipboardList, desc: 'Matriz de alta densidade em paisagem com pacientes nas linhas e exames nas colunas, maximizando a folha A4.' },
     { id: 'CLINIC_PAINEL_LABORATORIAL', section: 'LAB', name: '6. Painel Laboratorial Consolidado', icon: TrendingUp, desc: 'Mapeamento geral de biomarcadores séricos mensais conforme metas clínicas da SBN.' },
     { id: 'CLINIC_CONTROLE_ANEMIA', section: 'LAB', name: '7. Controle de Anemia & Cinética de Ferro', icon: Droplets, desc: 'Acompanhamento de Hemoglobina, Ferritina e Saturação de Transferrina com alerta de anemia.' },
     { id: 'CLINIC_METABOLISMO_OSSEO', section: 'LAB', name: '8. Metabolismo Ósseo e Mineral (DMO)', icon: ShieldCheck, desc: 'Valores de Cálcio, Fósforo, produto Ca x P e PTH intacto para profilaxia de osteodistrofia.' },
@@ -111,11 +123,11 @@ export default function ClinicalReportsModal({
   // Base de Pacientes com filtros de salão, turno e busca
   const filteredPatients = useMemo(() => {
     return patients.filter(p => {
-      const pRoom = p.room || 'Salão 1';
+      const pRoom = normalizeClinicRoom(p.room || 'Salão 1');
       const pShift = p.shift || '1º Turno';
       const pStatus = p.treatmentStatus || 'Ativo';
 
-      const matchRoom = roomFilter === 'Todos' || pRoom === roomFilter;
+      const matchRoom = roomFilter === 'Todos' || pRoom === normalizeClinicRoom(roomFilter);
       const matchShift = shiftFilter === 'Todos' || pShift === shiftFilter;
       const matchStatus = statusFilter === 'Todos' || pStatus === statusFilter;
 
@@ -133,13 +145,37 @@ export default function ClinicalReportsModal({
   }, [patients, roomFilter, shiftFilter, statusFilter, searchFilter]);
 
   // Montagem dinâmica dos dados do relatório selecionado
-  const { reportData, reportColumns, reportKpis, currentReportMeta } = useMemo(() => {
+  const { reportData, reportColumns, reportKpis, currentReportMeta, labAlertMap, labTotalAlerts } = useMemo(() => {
     const meta = REPORTS.find(r => r.id === selectedReport) || REPORTS[0];
     let data = [];
     let cols = [];
     let kpis = [];
+    let alertMap = {};
+    let totalAlerts = 0;
 
     switch (selectedReport) {
+      case 'CLINIC_MAPA_RESUMO_EXAMES': {
+        const matrix = buildLabSummaryMatrix({
+          patients,
+          labExams,
+          monthFilter: effectiveMonthFilter,
+          roomFilter,
+          shiftFilter,
+          statusFilter,
+          searchFilter,
+          onlyPopulatedCols
+        });
+        cols = matrix.cols;
+        data = matrix.rows;
+        alertMap = matrix.alertMap;
+        totalAlerts = matrix.totalAlerts;
+        kpis = [
+          { label: 'Pacientes', value: matrix.rows.length, color: '#8b5cf6' },
+          { label: 'Exames', value: matrix.examColsCount, color: '#0891b2' },
+          { label: 'Alertas SBN', value: matrix.totalAlerts, color: matrix.totalAlerts > 0 ? '#dc2626' : '#10b981' }
+        ];
+        break;
+      }
       // 1. Censo Geral de Pacientes Renais
       case 'CLINIC_CENSO_PACIENTES': {
         cols = [
@@ -676,8 +712,15 @@ export default function ClinicalReportsModal({
         break;
     }
 
-    return { reportData: data, reportColumns: cols, reportKpis: kpis, currentReportMeta: meta };
-  }, [selectedReport, filteredPatients, prescriptions, sessionsLogs, labExams, apacRecords, medications, clinicalNotes, assistPosts, roomFilter, shiftFilter, searchFilter, patients]);
+    return {
+      reportData: data,
+      reportColumns: cols,
+      reportKpis: kpis,
+      currentReportMeta: meta,
+      labAlertMap: alertMap,
+      labTotalAlerts: totalAlerts
+    };
+  }, [selectedReport, filteredPatients, prescriptions, sessionsLogs, labExams, apacRecords, medications, clinicalNotes, assistPosts, roomFilter, shiftFilter, statusFilter, searchFilter, patients, effectiveMonthFilter, onlyPopulatedCols]);
 
   // Exportar para Excel (.xlsx)
   const handleExportExcel = () => {
@@ -705,6 +748,20 @@ export default function ClinicalReportsModal({
   const handleExportPdf = () => {
     if (reportData.length === 0) {
       alert('Não há dados disponíveis para exportação com os filtros selecionados.');
+      return;
+    }
+
+    if (selectedReport === 'CLINIC_MAPA_RESUMO_EXAMES') {
+      exportClinicalLabSummaryPdf({
+        rows: reportData,
+        cols: reportColumns,
+        alertMap: labAlertMap,
+        monthLabel: formatMonthLabelBR(effectiveMonthFilter),
+        tenantName: tenantSettings.name,
+        userName: currentUser?.name || 'Clínico',
+        totalAlerts: labTotalAlerts,
+        fileName: `Mapa_Resumo_Exames_${effectiveMonthFilter}_${new Date().toISOString().substring(0, 10)}.pdf`
+      });
       return;
     }
 
@@ -741,8 +798,22 @@ export default function ClinicalReportsModal({
   };
 
   const handlePrint = () => {
+    if (selectedReport === 'CLINIC_MAPA_RESUMO_EXAMES') {
+      printClinicalLabSummaryLandscape({
+        rows: reportData,
+        cols: reportColumns,
+        alertMap: labAlertMap,
+        monthLabel: formatMonthLabelBR(effectiveMonthFilter),
+        tenantName: tenantSettings.name,
+        userName: currentUser?.name || 'Clínico',
+        totalAlerts: labTotalAlerts
+      });
+      return;
+    }
     window.print();
   };
+
+  if (!isOpen) return null;
 
   return (
     <div style={styles.overlay}>
@@ -894,6 +965,35 @@ export default function ClinicalReportsModal({
                     <option value="3º Turno">3º Turno (Noite)</option>
                   </select>
                 </div>
+
+                {selectedReport === 'CLINIC_MAPA_RESUMO_EXAMES' && (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <span style={styles.filterLabel}>Mês:</span>
+                      <select
+                        value={effectiveMonthFilter}
+                        onChange={e => setMonthFilter(e.target.value)}
+                        style={styles.filterSelect}
+                      >
+                        {availableExamMonths.map(m => (
+                          <option key={m} value={m}>{formatMonthLabelBR(m)}</option>
+                        ))}
+                        <option value="LATEST">Último por paciente</option>
+                      </select>
+                    </div>
+
+                    {selectedReport === 'CLINIC_MAPA_RESUMO_EXAMES' && (
+                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.78rem', fontWeight: 700, color: '#581c87', cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={onlyPopulatedCols}
+                          onChange={e => setOnlyPopulatedCols(e.target.checked)}
+                        />
+                        <span>Compactar</span>
+                      </label>
+                    )}
+                  </>
+                )}
               </div>
 
               {/* Mini KPIs do Relatório */}
@@ -920,22 +1020,49 @@ export default function ClinicalReportsModal({
                 <table style={styles.table}>
                   <thead>
                     <tr>
-                      {reportColumns.map(col => (
-                        <th key={col.key} style={styles.th}>{col.header}</th>
-                      ))}
+                      {reportColumns.map((col, cIdx) => {
+                        const isCompactMap = selectedReport === 'CLINIC_MAPA_RESUMO_EXAMES';
+                        return (
+                          <th
+                            key={col.key}
+                            style={{
+                              ...styles.th,
+                              ...(isCompactMap ? {
+                                padding: '0.38rem 0.45rem',
+                                fontSize: '0.72rem',
+                                textAlign: col.key === 'name' ? 'left' : 'center',
+                                whiteSpace: 'nowrap',
+                                ...(cIdx === 1 ? { position: 'sticky', left: 0, zIndex: 2 } : {})
+                              } : {})
+                            }}
+                          >
+                            {col.header}
+                          </th>
+                        );
+                      })}
                     </tr>
                   </thead>
                   <tbody>
                     {reportData.map((row, rIdx) => (
-                      <tr key={rIdx} style={rIdx % 2 === 0 ? styles.trEven : styles.trOdd}>
-                        {reportColumns.map(col => {
+                      <tr key={row._rowId || rIdx} style={rIdx % 2 === 0 ? styles.trEven : styles.trOdd}>
+                        {reportColumns.map((col, cIdx) => {
                           const val = row[col.key];
-                          const isAlert = typeof val === 'string' && (val.includes('CRÍTICO') || val.includes('EXPIRADA') || val.includes('Alerta'));
+                          const isCompactMap = selectedReport === 'CLINIC_MAPA_RESUMO_EXAMES';
+                          const isLabCellAlert = isCompactMap && Boolean(labAlertMap[rIdx]?.[col.key]);
+                          const isAlert = isLabCellAlert || (typeof val === 'string' && (val.includes('CRÍTICO') || val.includes('EXPIRADA') || val.includes('Alerta')));
                           const isSuccess = typeof val === 'string' && (val.includes('Ativo') || val.includes('Seguro') || val.includes('Meta SBN'));
                           return (
                             <td key={col.key} style={{
                               ...styles.td,
-                              fontWeight: (col.key === 'name' || col.key === 'patientName') ? '700' : 'normal',
+                              ...(isCompactMap ? {
+                                padding: '0.3rem 0.42rem',
+                                fontSize: '0.74rem',
+                                textAlign: col.key === 'name' ? 'left' : 'center',
+                                whiteSpace: 'nowrap',
+                                ...(cIdx === 1 ? { position: 'sticky', left: 0, backgroundColor: rIdx % 2 === 0 ? '#ffffff' : '#f8fafc', zIndex: 1 } : {})
+                              } : {}),
+                              ...(isLabCellAlert ? { backgroundColor: '#fee2e2', fontWeight: '700' } : {}),
+                              fontWeight: (col.key === 'name' || col.key === 'patientName' || isLabCellAlert) ? '700' : 'normal',
                               color: isAlert ? '#dc2626' : (isSuccess ? '#059669' : '#1e293b')
                             }}>
                               {val !== undefined ? val : '-'}
