@@ -184,7 +184,6 @@ export const GENERATOR_CHECKLIST_SECTIONS = [
     title: 'SISTEMA DE COMBATE A INCÊNDIO',
     items: [
       { id: 'extintores_local', label: 'Extintores no local, com carga e validade em dia' },
-      { id: 'acesso_desobstruido', label: 'Acesso desobstruído aos equipamentos de emergência' },
       { id: 'rotas_fuga', label: 'Sinalização de rotas de fuga visível' }
     ]
   }

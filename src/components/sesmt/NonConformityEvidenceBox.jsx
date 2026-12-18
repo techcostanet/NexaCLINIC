@@ -17,7 +17,7 @@ import { uploadSesmtEvidence, dataUrlToBlob } from '../../services/firebase/stor
 const MAX_PHOTOS = 5;
 const MAX_VIDEO_SECONDS = 15;
 const MAX_VIDEO_TOLERANCE_SECONDS = 16.2;
-const MAX_VIDEO_BYTES = 25 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
 export function normalizeEvidencePhotos(entry) {
   if (!entry) return [];
@@ -191,7 +191,7 @@ export default function NonConformityEvidenceBox({
       return;
     }
     if (blobOrFile.size > MAX_VIDEO_BYTES) {
-      setErrorMsg(`Vídeo muito grande (${(blobOrFile.size / (1024 * 1024)).toFixed(1)} MB). O limite máximo é 25 MB (até ${MAX_VIDEO_SECONDS}s).`);
+      setErrorMsg(`Vídeo muito grande (${(blobOrFile.size / (1024 * 1024)).toFixed(1)} MB). O limite máximo é 100 MB (até ${MAX_VIDEO_SECONDS}s).`);
       return;
     }
     setUploading(true);

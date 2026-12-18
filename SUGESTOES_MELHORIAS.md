@@ -665,7 +665,7 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Data:** 15/12/2026
 - **Módulo:** `.SESMT` / Infraestrutura Firebase
 - **Título:** Inicialização do Bucket Padrão `nexa-index.firebasestorage.app` e Publicação de `storage.rules`
-- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Status:** `Aprovada / Implementada (18/12/2026 — v5.0.128)`
 - **Origem / Contexto:** Identificada na v5.0.115 ao diagnosticar erro `404` no envio de vídeos do SESMT, quando foi implementado o transporte resiliente via `sesmt_evidence_videos` + Cloud Function `sesmtVideo`.
 - **Descrição Técnica:**
   - Acessar `https://console.firebase.google.com/project/nexa-index/storage`, clicar em **Começar (Get Started)** para provisionar o bucket padrão e executar `npx firebase-tools deploy --only storage`.

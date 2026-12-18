@@ -135,14 +135,21 @@ export const uploadFileToStorage = async (
     const uploadTask = uploadBytesResumable(fileRef, file, { contentType });
 
     const downloadUrl = await new Promise<string>((resolve, reject) => {
-      const timeoutId = setTimeout(() => {
+      let lastBytes = -1;
+      const resetStallTimer = () => setTimeout(() => {
         try { uploadTask.cancel(); } catch (_) {}
-        reject(new Error('Timeout Firebase Storage (bucket indisponível ou conexão lenta)'));
-      }, 45000);
+        reject(new Error('Timeout Firebase Storage (conexão interrompida ou bucket indisponível)'));
+      }, 35000);
+      let timeoutId = resetStallTimer();
 
       uploadTask.on(
         'state_changed',
         (snap) => {
+          if (snap.bytesTransferred > lastBytes) {
+            lastBytes = snap.bytesTransferred;
+            clearTimeout(timeoutId);
+            timeoutId = resetStallTimer();
+          }
           if (onProgress && snap.totalBytes > 0) {
             onProgress(Math.round((snap.bytesTransferred / snap.totalBytes) * 100));
           }

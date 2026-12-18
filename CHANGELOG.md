@@ -1,3 +1,11 @@
+## [v5.0.128] - 18 de Dezembro, 2026
+### Nex-Ai CLINIC (.SESMT) — Storage Nativo para Vídeos de N/C & Ajuste em Geradores
+- **Ativação Oficial do Firebase Storage (`storage.rules`, `storageService.ts`, `NonConformityEvidenceBox.jsx`):**
+  - Publicadas regras de acesso em `storage.rules` liberando gravação e leitura resiliente em `/sesmt_evidence/{allPaths=**}` no bucket oficial `nexa-index.firebasestorage.app`.
+  - Substituído timeout fixo de 45s por watchdog de inatividade (35s resetados a cada avanço de bytes) no upload resumable do `storageService.ts` e ampliado o teto de envio de vídeo em `NonConformityEvidenceBox.jsx` de 25 MB para 100 MB (suportando gravações nativas da câmera do tablet/celular).
+- **Ajuste no Bloco `SISTEMA DE COMBATE A INCÊNDIO` em Geradores (`sesmtConstants.js`):**
+  - Removido o item `"Acesso desobstruído aos equipamentos de emergência"` da aba **Geradores** (mantendo os 2 itens: *Extintores no local, com carga e validade em dia* e *Sinalização de rotas de fuga visível*), preservando os 3 itens intactos na aba **Subestação**.
+
 ## [v5.0.127] - 18 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SESMT) — Sistema de Combate a Incêndio em Geradores & Correção dos E-mails de Não Conformidade
 - **Checklist de Geradores (`src/data/sesmtConstants.js`):**

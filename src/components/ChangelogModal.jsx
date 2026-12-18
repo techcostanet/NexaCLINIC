@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.128',
+      date: '18/12/2026',
+      title: 'Nex-Ai CLINIC (.SESMT) — Firebase Storage Nativo para Vídeos & Ajuste em Geradores',
+      description: 'Publicadas as regras do Firebase Storage ativo (nexa-index.firebasestorage.app), otimizado upload resumable de vídeos de até 100 MB e ajustados os itens de incêndio na aba Geradores.',
+      changes: [
+        { type: 'Vídeos SESMT (Storage)', text: 'storage.rules liberado para sesmt_evidence, limite ampliado para 100 MB em NonConformityEvidenceBox e watchdog progressivo de upload em storageService.ts.' },
+        { type: 'Geradores', text: 'Removido o item "Acesso desobstruído aos equipamentos de emergência" do bloco Combate a Incêndio na aba Geradores (mantendo os 2 itens solicitados).' }
+      ]
+    },
+    {
       version: 'v5.0.127',
       date: '18/12/2026',
       title: 'Nex-Ai CLINIC (.SESMT) — Sistema de Combate a Incêndio em Geradores & Correção de E-mails N/C',
