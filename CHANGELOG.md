@@ -1,3 +1,14 @@
+## [v5.0.132] - 21 de Dezembro, 2026
+### Nex-Ai CLINIC (.PURCHASING / .CONFIG) — Aprovação Direta pelo Gestor (Diretor Opcional em Config) & Visão Global de Contagens
+- **Alçada de Aprovação Simplificada (`PurchasingPanel.jsx`, `PurchaseDetailsModal.jsx`, `BuyerWorkspaceTab.jsx`, `PurchasingSettingsTab.jsx`, `ConfigPanel.jsx`):**
+  - Retirada a etapa obrigatória do **Diretor** do fluxo padrão: ao aprovar na aba **`Aprovações`**, o **Gestor** libera o pedido diretamente para **`Aguardando Cotação`** (pronto para cotação ou compra direta).
+  - Adicionado novo card **`Aprovação`** em **`.CONFIG > Compras`** (`purchasingRequireDirectorApproval`, padrão `Gestor`), permitindo reativar a segunda alçada do **Diretor** com 1 clique no futuro.
+  - Esteira de progresso dinâmica exibindo 4 etapas (`Pedido → Gestor → Cotação → Finalizado`) no modo padrão e 5 etapas quando a alçada do Diretor estiver ativa.
+- **Visão Consolidada de Contagens para Gestores (`purchasingService.ts`, `SectorCountTab.jsx`, `PurchasingPanel.jsx`):**
+  - Criada função `mergeSectorCountsWithPurchaseCounts` unificando contagens registradas na aba **`Contagem`** (`purchase_sector_counts`) com contagens informadas diretamente nos itens de pedidos (`lastCountedQty`), sem duplicidade.
+  - Ao abrir a aba **`Contagem`**, perfis Gestores/Administradores (ex.: **Janaína Soares**) acessam diretamente a lista consolidada de **todas** as contagens feitas pelos solicitantes, com novos filtros por **`Solicitante`** e **`Setor`**.
+  - Novos pedidos que incluam quantidade contada nos itens também gravam automaticamente seu registro correspondente em `purchase_sector_counts`.
+
 ## [v5.0.131] - 18 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CLINIC) — Ingestão LIS Dezembro/2026 (100%) & Mapa Resumo de Exames em Paisagem (Alta Densidade)
 - **Importação Completa de Exames LIS (`RES_17122026_1210.xml`, `scripts/ingestAllLabExams.cjs`, `src/data/allPatientLabExams.json`):**

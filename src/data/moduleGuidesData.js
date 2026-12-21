@@ -2491,8 +2491,8 @@ export const MODULE_GUIDES = {
     color: '#0891b2',
     recursos: [
       {
-        title: 'Contagem de Estoque por Setor',
-        desc: 'Aba dedicada ("Contagem") para qualquer solicitante registrar a contagem física dos insumos do seu setor ou de outros setores antes de pedir, salvando inclusive itens suficientes no histórico e vinculando a última quantidade contada automaticamente a cada item do Pedido de Compra.'
+        title: 'Contagem de Estoque por Setor & Visão Global para Gestores',
+        desc: 'Aba dedicada ("Contagem") para solicitantes registrarem a contagem física antes de pedir (ou diretamente nos itens do pedido). Perfis Gestores e Administradores visualizam diretamente todas as contagens unificadas de todos os solicitantes com filtros por Solicitante e Setor.'
       },
       {
         title: 'Pedidos Multi-Itens',
@@ -2595,7 +2595,7 @@ export const MODULE_GUIDES = {
       {
         title: 'Como Aprovar e Efetuar a Compra do Pedido (Total ou Parcial)',
         steps: [
-          'Na aba "Aprovações", o Gestor avalia o pedido ("Aprovar Gestor" / "Recusar") e encaminha para autorização da Diretoria ("Autorizar Verba").',
+          'Na aba "Aprovações", o Gestor avalia o pedido ("Aprovar" / "Recusar"). No modo padrão, a aprovação do Gestor já libera diretamente para compras ("Aguardando Cotação"). Caso deseje reativar a segunda alçada do Diretor, ative a opção em ".CONFIG > Compras > Aprovação".',
           'Após autorizado ("Aguardando Cotação"), o Comprador acessa "Comprador > Liberados" (ou "Cotações") e escolhe "Comprar" ou "Cotar".',
           'Na Compra Direta, marque os itens efetivamente adquiridos, informe o preço "Unitário (R$)" (soma automática no Valor total), Fornecedor, Pagamento e Prazo de Entrega.',
           'Se apenas parte dos itens for comprada agora, os itens desmarcados ficam preservados em um novo Pedido residual pronto para cotação, enquanto o pedido comprado vai para "Comprador > Entregas" (status "Aguardando Entrega") até clicar em "Entregue".'

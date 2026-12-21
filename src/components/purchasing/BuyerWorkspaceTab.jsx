@@ -29,6 +29,7 @@ export default function BuyerWorkspaceTab({
   onQuoteOrder,
   onConsolidateOrders,
   onMarkDelivered,
+  requireDirectorApproval = false,
   actionLoading = false
 }) {
   const [subView, setSubView] = useState('released'); // 'released' | 'deliveries' | 'history'
@@ -185,7 +186,9 @@ export default function BuyerWorkspaceTab({
           >
             <option value="all">Todos</option>
             <option value="Aguardando Gestor">Aguardando Gestor</option>
-            <option value="Aguardando Diretor">Aguardando Diretor</option>
+            {(requireDirectorApproval || purchases.some(p => p.status === 'Aguardando Diretor')) && (
+              <option value="Aguardando Diretor">Aguardando Diretor</option>
+            )}
             <option value="Aguardando Cotação">Aguardando Cotação</option>
             <option value="Aguardando Entrega">Aguardando Entrega</option>
             <option value="Finalizado">Finalizado</option>

@@ -26,7 +26,8 @@ import {
   updatePurchaseSectorCount,
   generateSectorCountCode,
   filterScopedCountsForUser,
-  getLatestUserProductCountsMap
+  getLatestUserProductCountsMap,
+  mergeSectorCountsWithPurchaseCounts
 } from '../services/firebase/purchasingService';
 
 export default function PurchasingPanel({ currentUser }) {
@@ -90,6 +91,7 @@ export default function PurchasingPanel({ currentUser }) {
   });
 
   const stockConnected = Boolean(tenantSettings?.purchasingStockConnected);
+  const requireDirectorApproval = Boolean(tenantSettings?.purchasingRequireDirectorApproval);
 
   // Fornecedores e Ordenação
   const [supplierSearch, setSupplierSearch] = useState('');
@@ -225,14 +227,19 @@ export default function PurchasingPanel({ currentUser }) {
   const currentRequisitions = useMemo(() => filterByActiveUnit(requisitions), [requisitions, activeUnitId]);
   const currentSectorCounts = useMemo(() => filterByActiveUnit(sectorCounts), [sectorCounts, activeUnitId]);
 
+  const unifiedSectorCounts = useMemo(
+    () => mergeSectorCountsWithPurchaseCounts(currentSectorCounts, currentPurchases),
+    [currentSectorCounts, currentPurchases]
+  );
+
   const scopedCounts = useMemo(
-    () => filterScopedCountsForUser(currentSectorCounts, user),
-    [currentSectorCounts, user]
+    () => filterScopedCountsForUser(unifiedSectorCounts, user),
+    [unifiedSectorCounts, user]
   );
 
   const latestUserCounts = useMemo(
-    () => getLatestUserProductCountsMap(currentSectorCounts, user),
-    [currentSectorCounts, user]
+    () => getLatestUserProductCountsMap(unifiedSectorCounts, user),
+    [unifiedSectorCounts, user]
   );
 
   // Na aba Pedidos, TODO usuário (inclusive Admin/Gestor) visualiza exclusivamente seus próprios pedidos
@@ -814,6 +821,43 @@ export default function PurchasingPanel({ currentUser }) {
             console.warn('Não foi possível vincular pedido à contagem de origem:', linkErr);
           }
           setActiveTab('requests');
+        } else {
+          const itemsWithInlineCount = items.filter(
+            i => i.lastCountedQty !== null && i.lastCountedQty !== undefined && String(i.lastCountedQty).trim() !== ''
+          );
+          if (itemsWithInlineCount.length > 0) {
+            try {
+              const autoCountCode = generateSectorCountCode(sectorCounts);
+              await createPurchaseSectorCount({
+                code: autoCountCode,
+                userUid: user?.uid || currentUser?.uid || '',
+                userEmail: user?.email || currentUser?.email || '',
+                userName: user?.name || currentUser?.name || 'Solicitante',
+                unitId: targetUnitId,
+                unit: targetUnit,
+                sectorFilter: formData.sector || 'Geral',
+                notes: formData.justification || `Contagem registrada junto ao Pedido #${newCode}`,
+                totalCounted: itemsWithInlineCount.length,
+                totalRequestedItems: itemsWithInlineCount.length,
+                linkedPurchaseId: createdPurchase?.id || '',
+                linkedPurchaseCode: newCode,
+                countedAt: new Date().toISOString(),
+                items: itemsWithInlineCount.map(i => ({
+                  productId: i.productId || '',
+                  productName: i.productName || 'Insumo',
+                  unit: i.unit || 'un',
+                  category: i.category || '',
+                  sectorId: formData.sector || '',
+                  sectorName: formData.sector || 'Geral',
+                  countedQty: Number(i.lastCountedQty) || 0,
+                  requestedQty: Number(i.quantity) || 0,
+                  notes: i.specification || ''
+                }))
+              });
+            } catch (autoErr) {
+              console.warn('Não foi possível gravar contagem automática do pedido:', autoErr);
+            }
+          }
         }
         showAlert(`Pedido #${newCode} criado com sucesso (${items.length} insumos)!`, 'success');
       }
@@ -855,24 +899,38 @@ export default function PurchasingPanel({ currentUser }) {
     }
   };
 
-  // Aprovação Gestor
+  // Aprovação Gestor (direto para Cotação/Compra quando Diretor estiver desativado em .CONFIG)
   const handleApproveManager = async (req, approve = true) => {
     const actorName = user?.name || currentUser?.name || 'Gestor';
+    const nextStatus = approve
+      ? (requireDirectorApproval ? 'Aguardando Diretor' : 'Aguardando Cotação')
+      : 'Recusado pelo Gestor';
+    const message = approve
+      ? (requireDirectorApproval
+          ? `Aprovado pelo Gestor (${actorName}). Enviado ao Diretor.`
+          : `Aprovado pelo Gestor (${actorName}). Liberado para compras.`)
+      : `Recusado pelo Gestor (${actorName}).`;
+
     const updatedHistory = [
       ...(req.history || []),
-      { 
-        status: approve ? 'Aguardando Diretor' : 'Recusado pelo Gestor', 
-        date: new Date().toISOString(), 
-        message: approve ? `Aprovado pelo Gestor (${actorName}).` : `Recusado pelo Gestor (${actorName}).` 
+      {
+        status: nextStatus,
+        date: new Date().toISOString(),
+        message
       }
     ];
 
     try {
       await dbService.updatePurchase(req.id, {
-        status: approve ? 'Aguardando Diretor' : 'Recusado pelo Gestor',
+        status: nextStatus,
         history: updatedHistory
       });
-      showAlert(approve ? 'Aprovado! Enviado ao Diretor.' : 'Pedido recusado.', 'success');
+      showAlert(
+        approve
+          ? (requireDirectorApproval ? 'Aprovado! Enviado ao Diretor.' : 'Pedido aprovado pelo Gestor e liberado para compras!')
+          : 'Pedido recusado.',
+        'success'
+      );
       fetchData(false);
     } catch (err) {
       console.error(err);
@@ -1807,7 +1865,9 @@ export default function PurchasingPanel({ currentUser }) {
                   >
                     <option value="all">🔍 Todos os Status</option>
                     <option value="Aguardando Gestor">⏳ Aguardando Gestor</option>
-                    <option value="Aguardando Diretor">🔑 Aguardando Diretor</option>
+                    {(requireDirectorApproval || currentPurchases.some(p => p.status === 'Aguardando Diretor')) && (
+                      <option value="Aguardando Diretor">🔑 Aguardando Diretor</option>
+                    )}
                     <option value="Aguardando Cotação">💰 Aguardando Cotação</option>
                     <option value="Finalizado">✅ Finalizado</option>
                     <option value="Recusado">❌ Recusados</option>
@@ -2178,12 +2238,15 @@ export default function PurchasingPanel({ currentUser }) {
                             <div style={styles.timelineWrapper}>
                               <div style={styles.timelineTrack}></div>
                               <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative', width: '100%' }}>
-                                {['Pedido', 'Gestor', 'Diretor', 'Cotação', 'Finalizado'].map((step, idx) => {
+                                {((requireDirectorApproval || req.status === 'Aguardando Diretor')
+                                  ? ['Pedido', 'Gestor', 'Diretor', 'Cotação', 'Finalizado']
+                                  : ['Pedido', 'Gestor', 'Cotação', 'Finalizado']
+                                ).map((step, idx) => {
                                   let isDone = false;
                                   if (step === 'Pedido') isDone = true;
-                                  if (step === 'Gestor' && ['Aguardando Diretor', 'Aguardando Cotação', 'Finalizado'].includes(req.status)) isDone = true;
-                                  if (step === 'Diretor' && ['Aguardando Cotação', 'Finalizado'].includes(req.status)) isDone = true;
-                                  if (step === 'Cotação' && req.status === 'Finalizado') isDone = true;
+                                  if (step === 'Gestor' && ['Aguardando Diretor', 'Aguardando Cotação', 'Aguardando Entrega', 'Finalizado'].includes(req.status)) isDone = true;
+                                  if (step === 'Diretor' && ['Aguardando Cotação', 'Aguardando Entrega', 'Finalizado'].includes(req.status)) isDone = true;
+                                  if (step === 'Cotação' && ['Aguardando Entrega', 'Finalizado'].includes(req.status)) isDone = true;
                                   if (step === 'Finalizado' && req.status === 'Finalizado') isDone = true;
 
                                   return (
@@ -2261,8 +2324,9 @@ export default function PurchasingPanel({ currentUser }) {
             <SectorCountTab
               user={user}
               isRequesterOnly={isRequesterOnly}
+              canViewAllCounts={isPurchasingApprover || isPurchasingAdmin}
               inventoryItems={currentInventoryItems.length > 0 ? currentInventoryItems : inventoryItems}
-              counts={currentSectorCounts}
+              counts={unifiedSectorCounts}
               actionLoading={actionLoading}
               onSaveCount={handleSaveSectorCount}
               onGenerateOrderFromCount={handleGenerateOrderFromCount}
@@ -2339,7 +2403,7 @@ export default function PurchasingPanel({ currentUser }) {
                           {isManagerLevel ? (
                             <>
                               <button onClick={() => handleApproveManager(req, false)} style={styles.rejectBtn}>Recusar</button>
-                              <button onClick={() => handleApproveManager(req, true)} style={styles.approveBtn}>Aprovar Gestor</button>
+                              <button onClick={() => handleApproveManager(req, true)} style={styles.approveBtn}>Aprovar</button>
                             </>
                           ) : (
                             <>
@@ -2367,6 +2431,7 @@ export default function PurchasingPanel({ currentUser }) {
               onQuoteOrder={(req) => handleSendToWebQuotation([req])}
               onConsolidateOrders={(list) => handleSendToWebQuotation(list)}
               onMarkDelivered={handleMarkPurchaseDelivered}
+              requireDirectorApproval={requireDirectorApproval}
               actionLoading={actionLoading}
             />
           )}
@@ -2568,6 +2633,7 @@ export default function PurchasingPanel({ currentUser }) {
         isBuyer={isPurchasingAdmin}
         canEdit={canUserEditRequest(selectedRequestDetails)}
         canDelete={canUserDeleteRequest(selectedRequestDetails)}
+        requireDirectorApproval={requireDirectorApproval}
         getStatusBadgeColor={getStatusBadgeColor}
       />
 

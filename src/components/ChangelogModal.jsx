@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.132',
+      date: '21/12/2026',
+      title: 'Nex-Ai CLINIC (.PURCHASING / .CONFIG) — Aprovação Direta pelo Gestor & Todas as Contagens Visíveis',
+      description: 'Fluxo de aprovação simplificado diretamente no Gestor (mantendo opção do Diretor salva em .CONFIG > Compras) e visualização consolidada de todas as contagens para o Gestor na aba Contagem.',
+      changes: [
+        { type: 'Aprovação Simplificada', text: 'Gestor aprova e libera diretamente para cotação/compra (4 etapas); a segunda alçada do Diretor fica preservada e ativável em .CONFIG > Compras > Aprovação.' },
+        { type: 'Contagens do Gestor', text: 'Aba Contagem abre diretamente com todas as contagens de todos os solicitantes (tanto da aba Contagem quanto das quantidades contadas dentro dos pedidos), com filtros por Solicitante e Setor.' }
+      ]
+    },
+    {
       version: 'v5.0.131',
       date: '18/12/2026',
       title: 'Nex-Ai CLINIC (.CLINIC) — Importação LIS de Exames (587 Pacientes) & Mapa Resumo em Paisagem',

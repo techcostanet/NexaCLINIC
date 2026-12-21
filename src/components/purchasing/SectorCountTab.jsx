@@ -33,6 +33,7 @@ const getSectorDisplayName = (sectorIdOrName) => {
 export default function SectorCountTab({
   user,
   isRequesterOnly = true,
+  canViewAllCounts = false,
   inventoryItems = [],
   counts = [],
   actionLoading = false,
@@ -40,7 +41,8 @@ export default function SectorCountTab({
   onGenerateOrderFromCount,
   onUpdateProductSector
 }) {
-  const [subView, setSubView] = useState('count'); // 'count' | 'history'
+  const showAllCounts = Boolean(canViewAllCounts || !isRequesterOnly);
+  const [subView, setSubView] = useState(showAllCounts ? 'history' : 'count'); // 'count' | 'history'
   const [sectorFilter, setSectorFilter] = useState('all'); // 'all' | 'unassigned' | sectorId
   const [searchTerm, setSearchTerm] = useState('');
   const [onlyCounted, setOnlyCounted] = useState(false);
@@ -62,6 +64,8 @@ export default function SectorCountTab({
 
   // Histórico e Detalhes
   const [historySearch, setHistorySearch] = useState('');
+  const [historyUserFilter, setHistoryUserFilter] = useState('all');
+  const [historySectorFilter, setHistorySectorFilter] = useState('all');
   const [viewingCount, setViewingCount] = useState(null);
   const [savingSectorItemId, setSavingSectorItemId] = useState(null);
 
@@ -260,10 +264,28 @@ export default function SectorCountTab({
     }
   };
 
+  const historyUserOptions = useMemo(() => {
+    const names = new Set();
+    (scopedCounts || []).forEach(c => {
+      if (c?.userName) names.add(c.userName);
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [scopedCounts]);
+
+  const historySectorOptions = useMemo(() => {
+    const secs = new Set();
+    (scopedCounts || []).forEach(c => {
+      if (c?.sectorFilter) secs.add(c.sectorFilter);
+    });
+    return Array.from(secs).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [scopedCounts]);
+
   const filteredHistory = useMemo(() => {
-    if (!historySearch.trim()) return scopedCounts;
-    const q = normalizeText(historySearch);
     return scopedCounts.filter(c => {
+      if (historyUserFilter !== 'all' && c.userName !== historyUserFilter) return false;
+      if (historySectorFilter !== 'all' && (c.sectorFilter || 'Geral') !== historySectorFilter) return false;
+      if (!historySearch.trim()) return true;
+      const q = normalizeText(historySearch);
       const mCode = normalizeText(c.code).includes(q);
       const mUser = normalizeText(c.userName).includes(q);
       const mSec = normalizeText(c.sectorFilter).includes(q);
@@ -271,7 +293,7 @@ export default function SectorCountTab({
       const mItems = (c.items || []).some(i => normalizeText(i.productName).includes(q));
       return mCode || mUser || mSec || mPed || mItems;
     });
-  }, [scopedCounts, historySearch]);
+  }, [scopedCounts, historySearch, historyUserFilter, historySectorFilter]);
 
   return (
     <div style={styles.wrapper}>
@@ -308,7 +330,7 @@ export default function SectorCountTab({
             }}
           >
             <History size={15} />
-            <span>Histórico ({scopedCounts.length})</span>
+            <span>Contagens ({scopedCounts.length})</span>
           </button>
         </div>
       </div>
@@ -665,15 +687,43 @@ export default function SectorCountTab({
                 type="text"
                 value={historySearch}
                 onChange={e => setHistorySearch(e.target.value)}
-                placeholder="Buscar por código (#CNT), setor, produto ou pedido vinculado..."
+                placeholder="Buscar por código, setor, produto ou pedido vinculado..."
                 style={styles.searchInput}
               />
               {historySearch && (
                 <button type="button" onClick={() => setHistorySearch('')} style={styles.clearBtn}>×</button>
               )}
             </div>
+
+            {showAllCounts && (
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                <select
+                  value={historyUserFilter}
+                  onChange={e => setHistoryUserFilter(e.target.value)}
+                  style={styles.select}
+                  title="Filtrar por Solicitante"
+                >
+                  <option value="all">Solicitante</option>
+                  {historyUserOptions.map(uName => (
+                    <option key={uName} value={uName}>{uName}</option>
+                  ))}
+                </select>
+                <select
+                  value={historySectorFilter}
+                  onChange={e => setHistorySectorFilter(e.target.value)}
+                  style={styles.select}
+                  title="Filtrar por Setor"
+                >
+                  <option value="all">Setor</option>
+                  {historySectorOptions.map(sec => (
+                    <option key={sec} value={sec}>{getSectorDisplayName(sec)}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
-              {isRequesterOnly ? 'Exibindo apenas as suas contagens' : `${filteredHistory.length} contagem(ns)`}
+              {showAllCounts ? `${filteredHistory.length} contagem(ns)` : 'Apenas suas contagens'}
             </span>
           </div>
 
@@ -683,7 +733,7 @@ export default function SectorCountTab({
                 <tr style={styles.theadRow}>
                   <th style={styles.th}>Código</th>
                   <th style={styles.th}>Data</th>
-                  {!isRequesterOnly && <th style={styles.th}>Usuário</th>}
+                  {showAllCounts && <th style={styles.th}>Solicitante</th>}
                   <th style={styles.th}>Setor</th>
                   <th style={styles.th}>Contados</th>
                   <th style={styles.th}>Pedido</th>
@@ -693,7 +743,7 @@ export default function SectorCountTab({
               <tbody>
                 {filteredHistory.length === 0 ? (
                   <tr>
-                    <td colSpan={isRequesterOnly ? 6 : 7} style={styles.emptyTd}>
+                    <td colSpan={showAllCounts ? 7 : 6} style={styles.emptyTd}>
                       <History size={32} color="#94a3b8" style={{ marginBottom: '0.4rem' }} />
                       <div style={{ fontWeight: 700, color: '#334155' }}>Nenhuma contagem registrada.</div>
                       <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
@@ -712,13 +762,13 @@ export default function SectorCountTab({
                           {cnt.countedAt ? new Date(cnt.countedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '-'}
                         </span>
                       </td>
-                      {!isRequesterOnly && (
+                      {showAllCounts && (
                         <td style={styles.td}>
                           <span style={{ fontWeight: 600, fontSize: '0.82rem' }}>{cnt.userName}</span>
                         </td>
                       )}
                       <td style={styles.td}>
-                        <span style={styles.catTag}>{cnt.sectorFilter || 'Todos'}</span>
+                        <span style={styles.catTag}>{getSectorDisplayName(cnt.sectorFilter || 'Geral')}</span>
                       </td>
                       <td style={styles.td}>
                         <strong>{cnt.totalCounted ?? cnt.items?.length ?? 0}</strong>{' '}
@@ -742,7 +792,7 @@ export default function SectorCountTab({
                           style={styles.pillBtn}
                         >
                           <Eye size={14} />
-                          <span>Detalhes</span>
+                          <span>Ver</span>
                         </button>
                       </td>
                     </tr>

@@ -1001,3 +1001,84 @@ export const consolidateApprovedPurchaseItems = (selectedRequests: any[] = []) =
 
   return { items, linkedPurchaseIds, codes };
 };
+
+/**
+ * Unifica contagens salvas na aba Contagem (purchase_sector_counts) com contagens
+ * informadas diretamente nos itens de pedidos (lastCountedQty), evitando duplicidade
+ * quando o pedido já está vinculado a uma contagem de origem.
+ */
+export const mergeSectorCountsWithPurchaseCounts = (
+  sectorCounts: PurchaseSectorCount[] = [],
+  purchases: any[] = []
+): PurchaseSectorCount[] => {
+  const baseList = Array.isArray(sectorCounts) ? [...sectorCounts] : [];
+  const linkedIds = new Set<string>();
+  const linkedCodes = new Set<string>();
+
+  for (const cnt of baseList) {
+    if (cnt?.linkedPurchaseId) linkedIds.add(String(cnt.linkedPurchaseId));
+    if (cnt?.linkedPurchaseCode) linkedCodes.add(String(cnt.linkedPurchaseCode).trim().toUpperCase());
+  }
+
+  const synthesized: PurchaseSectorCount[] = [];
+  for (const req of Array.isArray(purchases) ? purchases : []) {
+    if (!req) continue;
+    const reqId = String(req.id || '');
+    const reqCode = String(req.code || '').trim().toUpperCase();
+    if ((reqId && linkedIds.has(reqId)) || (reqCode && linkedCodes.has(reqCode))) {
+      continue;
+    }
+
+    const reqItems = Array.isArray(req.items) && req.items.length > 0
+      ? req.items
+      : [{
+          productId: req.productId || '',
+          productName: req.productName || 'Insumo',
+          unit: req.unit || 'un',
+          quantity: req.quantity || 1,
+          lastCountedQty: req.lastCountedQty,
+          lastCountedAt: req.lastCountedAt
+        }];
+
+    const countedItems = reqItems.filter((it: any) =>
+      it && it.lastCountedQty !== null && it.lastCountedQty !== undefined && String(it.lastCountedQty).trim() !== ''
+    );
+
+    if (countedItems.length === 0) continue;
+
+    synthesized.push({
+      id: `from_purchase_${req.id || req.code || Math.random().toString(36).slice(2, 8)}`,
+      code: req.code || String(req.id || '').slice(0, 8),
+      sourceType: 'pedido',
+      userUid: req.requesterUid || '',
+      userEmail: req.requesterEmail || '',
+      userName: req.requesterName || 'Solicitante',
+      unitId: req.unitId || 'betim',
+      unit: req.unit || 'Betim',
+      sectorFilter: req.sector || 'Geral',
+      notes: req.justification || '',
+      totalCounted: countedItems.length,
+      totalRequestedItems: countedItems.length,
+      linkedPurchaseId: req.id || '',
+      linkedPurchaseCode: req.code || '',
+      countedAt: countedItems[0]?.lastCountedAt || req.createdAt || '',
+      createdAt: req.createdAt || '',
+      items: countedItems.map((it: any) => ({
+        productId: it.productId || '',
+        productName: it.productName || 'Insumo',
+        unit: it.unit || 'un',
+        category: it.category || '',
+        sectorId: req.sector || '',
+        sectorName: req.sector || 'Geral',
+        countedQty: Number(it.lastCountedQty) || 0,
+        requestedQty: Number(it.quantity) || 0,
+        notes: it.specification || ''
+      }))
+    } as PurchaseSectorCount);
+  }
+
+  return [...baseList, ...synthesized].sort((a, b) =>
+    String(b.countedAt || b.createdAt || '').localeCompare(String(a.countedAt || a.createdAt || ''))
+  );
+};
+

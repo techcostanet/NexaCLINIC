@@ -28,6 +28,7 @@ export default function PurchasingSettingsTab({
   testingAlert = false,
   themeColor = '#0891b2',
   onSaveStockConnected,
+  onSaveRequireDirectorApproval,
   onSaveDeadlineAlerts,
   onTriggerAlert,
   onQuickEditUser
@@ -54,6 +55,7 @@ export default function PurchasingSettingsTab({
 
   const integrationSenderEmail = emailSettings?.senderEmail || emailSettings?.smtpUser || 'integracao@dialize.com.br';
   const stockConnected = Boolean(tenantSettings?.purchasingStockConnected);
+  const requireDirectorApproval = Boolean(tenantSettings?.purchasingRequireDirectorApproval);
   const selectedIds = useMemo(() => new Set((alertConfig.recipientUserIds || []).map(String)), [alertConfig.recipientUserIds]);
 
   const enrichedUsers = useMemo(() => {
@@ -173,7 +175,62 @@ export default function PurchasingSettingsTab({
         </div>
       </div>
 
-      {/* Card 2: Alertas Automáticos de Prazo */}
+      {/* Card 2: Alçada de Aprovação (Gestor vs Gestor + Diretor) */}
+      <div style={styles.card}>
+        <div style={styles.cardHeader}>
+          <div>
+            <h3 style={styles.cardTitle}>
+              <CheckCircle2 size={19} color={themeColor} />
+              <span>Aprovação</span>
+            </h3>
+            <p style={styles.cardDesc}>
+              Define se o Gestor aprova e libera diretamente para compras ou se exige segunda alçada do Diretor.
+            </p>
+          </div>
+          <span style={{
+            ...styles.statusPill,
+            backgroundColor: requireDirectorApproval ? '#f0f9ff' : '#dcfce7',
+            color: requireDirectorApproval ? '#0369a1' : '#166534',
+            borderColor: requireDirectorApproval ? '#bae6fd' : '#bbf7d0'
+          }}>
+            {requireDirectorApproval ? 'Diretor' : 'Gestor'}
+          </span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
+          {[
+            { id: false, label: 'Gestor', desc: 'Apenas o Gestor aprova o pedido e libera diretamente para cotação e compra.' },
+            { id: true, label: 'Diretor', desc: 'Ativa segunda alçada do Diretor após o Gestor antes de liberar para compras.' }
+          ].map(opt => {
+            const active = requireDirectorApproval === opt.id;
+            return (
+              <button
+                key={String(opt.id)}
+                type="button"
+                disabled={actionLoading}
+                onClick={() => onSaveRequireDirectorApproval && onSaveRequireDirectorApproval(opt.id, opt.label)}
+                style={{
+                  padding: '0.85rem 1rem',
+                  borderRadius: '10px',
+                  border: active ? `2px solid ${themeColor}` : '1px solid var(--border-color, #e2e8f0)',
+                  backgroundColor: active ? 'rgba(8, 145, 178, 0.08)' : '#ffffff',
+                  textAlign: 'left',
+                  cursor: 'pointer'
+                }}
+              >
+                <div style={{ fontWeight: '700', fontSize: '0.9rem', color: active ? themeColor : 'var(--text-primary)' }}>
+                  {opt.label}
+                </div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '0.25rem', lineHeight: 1.4 }}>
+                  {opt.desc}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Card 3: Alertas Automáticos de Prazo */}
       <div style={styles.card}>
         <div style={styles.cardHeader}>
           <div>

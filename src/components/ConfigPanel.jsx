@@ -1239,6 +1239,25 @@ export default function ConfigPanel() {
     }
   };
 
+  const handleSavePurchasingDirectorApproval = async (requireFlag, label) => {
+    setActionLoading(true);
+    try {
+      const nextPayload = {
+        ...tenantSettings,
+        passwordPolicy: passwordPolicyForm,
+        purchasingRequireDirectorApproval: requireFlag
+      };
+      setTenantSettings(nextPayload);
+      await dbService.saveTenantSettings(nextPayload);
+      showAlert(`Aprovação de Compras definida como "${label}"!`, 'success');
+      logAudit('Aprovação Compras', `Alçada configurada para "${label}".`);
+    } catch {
+      showAlert('Erro ao atualizar alçada de aprovação de Compras.', 'danger');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleSavePurchasingDeadlineAlerts = async (deadlineConfig) => {
     setActionLoading(true);
     try {
@@ -3446,6 +3465,7 @@ export default function ConfigPanel() {
               testingAlert={testingPurchasingAlert}
               themeColor={tenantSettings.themeColor || '#0891b2'}
               onSaveStockConnected={handleSavePurchasingStockConnected}
+              onSaveRequireDirectorApproval={handleSavePurchasingDirectorApproval}
               onSaveDeadlineAlerts={handleSavePurchasingDeadlineAlerts}
               onTriggerAlert={handleTriggerPurchasingAlerts}
               onQuickEditUser={handleOpenUserEdit}

@@ -14,6 +14,7 @@ export default function PurchaseDetailsModal({
   isBuyer = false,
   canEdit = false,
   canDelete = false,
+  requireDirectorApproval = false,
   getStatusBadgeColor
 }) {
   if (!show || !request) return null;
@@ -113,13 +114,16 @@ export default function PurchaseDetailsModal({
             </div>
           </div>
 
-          {/* Stepper de 5 Etapas */}
+          {/* Stepper Dinâmico (Gestor direto ou Gestor + Diretor) */}
           <div style={styles.stepperBox}>
             <span style={styles.sectionTitle}>Esteira de Aprovação</span>
             <div style={styles.timelineWrapper}>
               <div style={styles.timelineTrack}></div>
               <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative', width: '100%' }}>
-                {['Pedido', 'Gestor', 'Diretor', 'Cotação', 'Finalizado'].map((step, idx) => {
+                {((requireDirectorApproval || request.status === 'Aguardando Diretor')
+                  ? ['Pedido', 'Gestor', 'Diretor', 'Cotação', 'Finalizado']
+                  : ['Pedido', 'Gestor', 'Cotação', 'Finalizado']
+                ).map((step, idx) => {
                   let isDone = false;
                   if (step === 'Pedido') isDone = true;
                   if (step === 'Gestor' && ['Aguardando Diretor', 'Aguardando Cotação', 'Aguardando Entrega', 'Finalizado'].includes(request.status)) isDone = true;
