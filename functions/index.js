@@ -1385,4 +1385,85 @@ exports.generateMonthlyMaintenancePreventivesNow = functions.https.onCall(async 
   }
 });
 
+/**
+ * Busca pública e segura de paciente exclusivamente pelo CPF (11 dígitos)
+ * para pré-preenchimento e vínculo no formulário público de Anamnese Social (/social).
+ * Não expõe a lista completa de pacientes.
+ */
+exports.lookupPatientByCpfForSocial = functions.https.onCall(async (data) => {
+  try {
+    const rawCpf = String(data?.cpf || '');
+    const digits = rawCpf.replace(/\D/g, '').slice(0, 11);
+    if (digits.length !== 11) {
+      throw new functions.https.HttpsError('invalid-argument', 'Informe um CPF válido com 11 dígitos.');
+    }
+
+    const formatted = `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`;
+
+    // 1. Tenta busca exata por CPF formatado ou apenas dígitos
+    let matchedDoc = null;
+    const [snapFormatted, snapDigits] = await Promise.all([
+      db.collection('patients').where('cpf', '==', formatted).limit(1).get(),
+      db.collection('patients').where('cpf', '==', digits).limit(1).get()
+    ]);
+
+    if (!snapFormatted.empty) matchedDoc = snapFormatted.docs[0];
+    else if (!snapDigits.empty) matchedDoc = snapDigits.docs[0];
+
+    // 2. Fallback: caso algum CPF esteja gravado com máscara diferente
+    if (!matchedDoc) {
+      const allSnap = await db.collection('patients').select('name', 'nome', 'cpf', 'chartNumber', 'unitId', 'birthDate', 'dataNascimento', 'data_nascimento', 'phone', 'telefone', 'telefonePrincipal', 'phoneSecondary', 'telefoneSecundario', 'address', 'endereco', 'neighborhood', 'bairro', 'city', 'cidade', 'ubs', 'ubsReferencia', 'room', 'sala', 'shift', 'turno', 'treatmentStatus').get();
+      matchedDoc = allSnap.docs.find((d) => {
+        const pCpf = String(d.data()?.cpf || '').replace(/\D/g, '');
+        return pCpf === digits;
+      }) || null;
+    }
+
+    if (!matchedDoc) {
+      return { found: false, patient: null, existingAnamnese: null };
+    }
+
+    const p = matchedDoc.data() || {};
+    const patientPayload = {
+      id: matchedDoc.id,
+      name: p.name || p.nome || '',
+      cpf: formatted,
+      chartNumber: p.chartNumber || '',
+      unitId: p.unitId || 'betim',
+      birthDate: p.birthDate || p.dataNascimento || p.data_nascimento || '',
+      phone: p.phone || p.telefone || p.telefonePrincipal || '',
+      phoneSecondary: p.phoneSecondary || p.telefoneSecundario || '',
+      address: p.address || p.endereco || '',
+      neighborhood: p.neighborhood || p.bairro || '',
+      city: p.city || p.cidade || '',
+      ubs: p.ubs || p.ubsReferencia || '',
+      room: p.room || p.sala || '',
+      shift: p.shift || p.turno || ''
+    };
+
+    // Verifica se já existe anamnese preenchida para este paciente/CPF
+    let existingAnamnese = null;
+    const [exByPat, exByCpf] = await Promise.all([
+      db.collection('multi_social_anamnesis').where('patientId', '==', matchedDoc.id).limit(1).get(),
+      db.collection('multi_social_anamnesis').where('cpfDigits', '==', digits).limit(1).get()
+    ]);
+
+    const existingDoc = !exByPat.empty ? exByPat.docs[0] : (!exByCpf.empty ? exByCpf.docs[0] : null);
+    if (existingDoc) {
+      existingAnamnese = { id: existingDoc.id, ...existingDoc.data() };
+    }
+
+    return {
+      found: true,
+      patient: patientPayload,
+      existingAnamnese
+    };
+  } catch (err) {
+    console.error('[lookupPatientByCpfForSocial] Erro:', err);
+    if (err instanceof functions.https.HttpsError) throw err;
+    throw new functions.https.HttpsError('internal', err.message || 'Erro ao localizar paciente por CPF.');
+  }
+});
+
+
 

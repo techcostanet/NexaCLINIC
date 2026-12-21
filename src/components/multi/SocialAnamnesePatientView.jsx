@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   HeartHandshake, CheckCircle2, ArrowRight, ArrowLeft, Send, 
-  HelpCircle, ShieldCheck, User, Phone, MapPin, Home, AlertCircle
+  HelpCircle, ShieldCheck, User, Phone, MapPin, Home, AlertCircle, Search, Loader
 } from 'lucide-react';
 import { 
   CIDADES_ATENDIDAS, TIPOS_TRATAMENTO, ESCALAS_TURNO, SALAS_TRATAMENTO,
@@ -9,9 +9,9 @@ import {
   FAIXAS_RENDA_FAMILIAR, SITUACOES_MORADIA, CONDICOES_ESGOTAMENTO,
   BENEFICIOS_SOCIAIS, MEIOS_TRANSPORTE, OPCOES_SIM_NAO, OPCOES_SIM_NAO_PARCIAL,
   OPCOES_NAO_SIM_AS_VEZES, OPCOES_DIFICULDADE_TRATAMENTO, OPCOES_GOSTARIA_CONVERSAR,
-  INITIAL_SOCIAL_ANAMNESE
+  INITIAL_SOCIAL_ANAMNESE, cleanCpfDigits, formatCpf, isValidCpf
 } from '../../utils/socialAnamnesisQuestions';
-import { saveSocialAnamnese, getSocialAnamneseByPatientId } from '../../services/firebase/multiService';
+import { saveSocialAnamnese, getSocialAnamneseByPatientId, lookupPatientByCpfPublic } from '../../services/firebase/multiService';
 import { dbService } from '../../firebase';
 
 export default function SocialAnamnesePatientView({
@@ -25,6 +25,10 @@ export default function SocialAnamnesePatientView({
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [cpfStatus, setCpfStatus] = useState('idle'); // 'idle' | 'searching' | 'found' | 'not_found' | 'invalid' | 'error'
+  const [cpfMessage, setCpfMessage] = useState('');
+  const [matchedPatientInfo, setMatchedPatientInfo] = useState(null);
+  const lastLookedUpCpfRef = useRef('');
 
   useEffect(() => {
     let isMounted = true;
@@ -44,6 +48,10 @@ export default function SocialAnamnesePatientView({
               setFormData(prev => ({
                 ...prev,
                 patientId: pat.id,
+                patientChartNumber: pat.chartNumber || '',
+                patientLinked: true,
+                cpf: pat.cpf ? formatCpf(pat.cpf) : '',
+                cpfDigits: pat.cpf ? cleanCpfDigits(pat.cpf) : '',
                 unitId: pat.unitId || 'betim',
                 nomeCompleto: pat.name || pat.nome || '',
                 dataNascimento: pat.birthDate || pat.dataNascimento || '',
@@ -54,6 +62,11 @@ export default function SocialAnamnesePatientView({
                 cidade: pat.city || pat.cidade || 'Betim',
                 ubsReferencia: pat.ubs || ''
               }));
+              if (pat.cpf && isValidCpf(pat.cpf)) {
+                setCpfStatus('found');
+                setMatchedPatientInfo({ name: pat.name || pat.nome, chartNumber: pat.chartNumber || '', unitId: pat.unitId || 'betim' });
+                setCpfMessage('Cadastro localizado e vinculado automaticamente.');
+              }
             }
           }
         }
@@ -71,11 +84,119 @@ export default function SocialAnamnesePatientView({
     setFormData(prev => ({ ...prev, [field]: val }));
   };
 
+  const handleCpfLookup = async (rawCpfValue = null) => {
+    const digits = cleanCpfDigits(rawCpfValue !== null ? rawCpfValue : formData.cpf);
+    if (digits.length < 11) {
+      setCpfStatus('invalid');
+      setCpfMessage('Digite os 11 dígitos do CPF.');
+      setMatchedPatientInfo(null);
+      return;
+    }
+    if (!isValidCpf(digits)) {
+      setCpfStatus('invalid');
+      setCpfMessage('CPF inválido. Confira os números digitados.');
+      setMatchedPatientInfo(null);
+      return;
+    }
+
+    lastLookedUpCpfRef.current = digits;
+    setCpfStatus('searching');
+    setCpfMessage('Buscando cadastro do paciente...');
+    try {
+      const result = await lookupPatientByCpfPublic(digits);
+      if (result?.found && result.patient) {
+        const pat = result.patient;
+        const existing = result.existingAnamnese;
+        setMatchedPatientInfo({
+          name: pat.name || '',
+          chartNumber: pat.chartNumber || '',
+          unitId: pat.unitId || 'betim',
+          hasPrevious: Boolean(existing)
+        });
+        setCpfStatus('found');
+        setCpfMessage(existing
+          ? 'Paciente localizado! Carregamos sua anamnese anterior para atualização.'
+          : 'Paciente localizado! Dados iniciais preenchidos automaticamente.');
+
+        setFormData(prev => ({
+          ...INITIAL_SOCIAL_ANAMNESE,
+          ...prev,
+          ...(existing || {}),
+          patientId: pat.id || '',
+          patientChartNumber: pat.chartNumber || '',
+          patientLinked: true,
+          cpf: formatCpf(digits),
+          cpfDigits: digits,
+          unitId: pat.unitId || prev.unitId || 'betim',
+          nomeCompleto: existing?.nomeCompleto || pat.name || prev.nomeCompleto || '',
+          dataNascimento: existing?.dataNascimento || pat.birthDate || prev.dataNascimento || '',
+          telefonePrincipal: existing?.telefonePrincipal || pat.phone || prev.telefonePrincipal || '',
+          telefoneSecundario: existing?.telefoneSecundario || pat.phoneSecondary || prev.telefoneSecundario || '',
+          endereco: existing?.endereco || pat.address || prev.endereco || '',
+          bairro: existing?.bairro || pat.neighborhood || prev.bairro || '',
+          cidade: existing?.cidade || pat.city || prev.cidade || 'Betim',
+          ubsReferencia: existing?.ubsReferencia || pat.ubs || prev.ubsReferencia || ''
+        }));
+      } else {
+        setMatchedPatientInfo(null);
+        setCpfStatus('not_found');
+        setCpfMessage('CPF válido, mas ainda não localizado na base automática. Pode continuar preenchendo: o Serviço Social fará o vínculo.');
+        setFormData(prev => ({
+          ...prev,
+          cpf: formatCpf(digits),
+          cpfDigits: digits,
+          patientId: '',
+          patientLinked: false
+        }));
+      }
+    } catch (err) {
+      console.warn('Erro ao buscar CPF:', err);
+      setMatchedPatientInfo(null);
+      setCpfStatus('error');
+      setCpfMessage('Não foi possível consultar agora. Você pode continuar preenchendo normalmente.');
+    }
+  };
+
+  const handleCpfInputChange = (value) => {
+    const digits = cleanCpfDigits(value);
+    const formatted = formatCpf(digits);
+    setFormData(prev => ({
+      ...prev,
+      cpf: formatted,
+      cpfDigits: digits,
+      ...(digits !== lastLookedUpCpfRef.current ? { patientId: '', patientLinked: false } : {})
+    }));
+
+    if (digits.length === 11) {
+      if (isValidCpf(digits)) {
+        if (digits !== lastLookedUpCpfRef.current) {
+          handleCpfLookup(digits);
+        }
+      } else {
+        setCpfStatus('invalid');
+        setCpfMessage('CPF inválido. Confira os números digitados.');
+        setMatchedPatientInfo(null);
+      }
+    } else {
+      lastLookedUpCpfRef.current = '';
+      setCpfStatus('idle');
+      setCpfMessage('');
+      setMatchedPatientInfo(null);
+    }
+  };
+
   const handleNext = (e) => {
     if (e) e.preventDefault();
-    if (step === 1 && !formData.nomeCompleto) {
-      alert('Por favor, informe seu nome completo.');
-      return;
+    if (step === 1) {
+      if (!isValidCpf(formData.cpf)) {
+        setCpfStatus('invalid');
+        setCpfMessage('Informe um CPF válido (11 dígitos) para continuar.');
+        return;
+      }
+      if (!formData.nomeCompleto) {
+        alert('Por favor, informe seu nome completo.');
+        return;
+      }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setStep(prev => Math.min(prev + 1, 5));
@@ -88,10 +209,18 @@ export default function SocialAnamnesePatientView({
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
+    if (!isValidCpf(formData.cpf)) {
+      setStep(1);
+      setCpfStatus('invalid');
+      setCpfMessage('Informe um CPF válido (11 dígitos) para enviar o formulário.');
+      return;
+    }
     setSubmitting(true);
     try {
       await saveSocialAnamnese({
         ...formData,
+        cpf: formatCpf(formData.cpf),
+        cpfDigits: cleanCpfDigits(formData.cpf),
         origemPreenchimento: 'paciente'
       });
       setSubmitted(true);
@@ -187,6 +316,84 @@ export default function SocialAnamnesePatientView({
           {/* ETAPA 1: IDENTIFICAÇÃO */}
           {step === 1 && (
             <div style={styles.stepBlock}>
+              <div style={{
+                ...styles.questionCard,
+                border: cpfStatus === 'found'
+                  ? '2px solid #16a34a'
+                  : cpfStatus === 'invalid'
+                    ? '2px solid #dc2626'
+                    : '2px solid #7c3aed',
+                backgroundColor: cpfStatus === 'found' ? '#f0fdf4' : (cpfStatus === 'invalid' ? '#fef2f2' : '#faf5ff')
+              }}>
+                <label style={styles.qLabel}>CPF do Paciente *</label>
+                <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.8rem', color: '#475569' }}>
+                  Informe seu CPF para vincular suas respostas diretamente ao seu cadastro na clínica (não precisa de login nem senha).
+                </p>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    maxLength={14}
+                    value={formData.cpf || ''}
+                    onChange={(e) => handleCpfInputChange(e.target.value)}
+                    style={{ ...styles.textInput, flex: 1, minWidth: '180px', fontWeight: 700, letterSpacing: '0.03em' }}
+                    placeholder="000.000.000-00"
+                  />
+                  <button
+                    type="button"
+                    disabled={cpfStatus === 'searching'}
+                    onClick={() => handleCpfLookup()}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.65rem 1.1rem',
+                      borderRadius: '8px',
+                      border: 'none',
+                      backgroundColor: '#7c3aed',
+                      color: '#ffffff',
+                      fontWeight: 700,
+                      fontSize: '0.85rem',
+                      cursor: cpfStatus === 'searching' ? 'wait' : 'pointer'
+                    }}
+                  >
+                    {cpfStatus === 'searching' ? <Loader size={15} className="spin" /> : <Search size={15} />}
+                    <span>Buscar</span>
+                  </button>
+                </div>
+
+                {cpfMessage && (
+                  <div style={{
+                    marginTop: '0.6rem',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    color: cpfStatus === 'found' ? '#166534' : cpfStatus === 'invalid' ? '#b91c1c' : '#92400e',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem'
+                  }}>
+                    {cpfStatus === 'found' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
+                    <span>{cpfMessage}</span>
+                  </div>
+                )}
+
+                {matchedPatientInfo && (
+                  <div style={{
+                    marginTop: '0.45rem',
+                    padding: '0.5rem 0.75rem',
+                    borderRadius: '8px',
+                    backgroundColor: '#dcfce7',
+                    fontSize: '0.8rem',
+                    color: '#14532d'
+                  }}>
+                    <strong>{matchedPatientInfo.name}</strong>
+                    {matchedPatientInfo.chartNumber ? ` • Prontuário: ${matchedPatientInfo.chartNumber}` : ''}
+                    {matchedPatientInfo.unitId ? ` • Unidade: ${matchedPatientInfo.unitId.toUpperCase()}` : ''}
+                  </div>
+                )}
+              </div>
+
               <div style={styles.questionCard}>
                 <label style={styles.qLabel}>Nome completo *</label>
                 <input

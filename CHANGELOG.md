@@ -1,3 +1,15 @@
+## [v5.0.133] - 21 de Dezembro, 2026
+### Nex-Ai CLINIC (.MULTI > Social / Cloud Functions) — Link Público `/social` sem Login, Vínculo Obrigatório por CPF, Banco Real Firestore & KPIs Analíticos
+- **Portal Público Curto sem Login/Senha (`App.jsx`, `SocialAnamnesePatientView.jsx`, `SocialAnamnesePublicPortal.jsx`):**
+  - Nova rota pública curta **`https://nexa-index.web.app/social`** (também aceita `/anamnese`) abrindo diretamente o formulário completo **Anamnese Social – Paciente Renal** com todas as 5 etapas e 29 perguntas/opções oficiais.
+  - **CPF Obrigatório com Validação e Vínculo Automático:** ao digitar os 11 dígitos do CPF (`cleanCpfDigits`, `formatCpf`, `isValidCpf`), o sistema consulta com segurança a Cloud Function `lookupPatientByCpfForSocial` (sem expor a base de pacientes), vincula o paciente automaticamente, pré-preenche dados cadastrais ou carrega anamnese anterior para atualização e impede envio sem CPF válido.
+- **Banco de Dados Real no Firestore (`firestore.rules`, `multiService.js`, `functions/index.js`):**
+  - Liberadas regras de `multi_social_anamnesis` para gravação direta pelo link público (e autenticação para `multi_psychology_records`, `multi_nutrition_records` e `multi_physiotherapy_records`).
+  - Removido o fallback de seed fictício em produção: a aba **Social** exibe exclusivamente os dados reais salvos no Firestore, usando ID determinístico `soc-pat-${patientId}` para evitar duplicidade por paciente.
+- **KPIs Clicáveis, Cards Analíticos & QR Code (`MultiSocialTab.jsx`, `socialAnamnesisQuestions.js`):**
+  - Novo botão **`Link`** abrindo modal com QR Code da URL `/social`, **`Copiar`**, **`WhatsApp`** e **`Abrir`**.
+  - 6 KPIs clicáveis (`Respondidos` + vinculados, `Prioritários`, `Alimentos`, `Transporte`, `Risco`, `Contato`) + 4 cards analíticos com barras proporcionais (`Renda`, `Moradia`, `Transporte` e `Apoio`) e colunas com `CPF` + badge `Vinculado`/`Pendente`.
+
 ## [v5.0.132] - 21 de Dezembro, 2026
 ### Nex-Ai CLINIC (.PURCHASING / .CONFIG) — Aprovação Direta pelo Gestor (Diretor Opcional em Config) & Visão Global de Contagens
 - **Alçada de Aprovação Simplificada (`PurchasingPanel.jsx`, `PurchaseDetailsModal.jsx`, `BuyerWorkspaceTab.jsx`, `PurchasingSettingsTab.jsx`, `ConfigPanel.jsx`):**

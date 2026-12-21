@@ -236,5 +236,11 @@ service cloud.firestore {
 
     // Comissões de Enfermagem (.COMMISSIONS)
     match /nursing_commissions/{id} { allow read, write: if isAuthenticated(); }
+
+    // Multidisciplinar (.MULTI) - Anamnese Social & Registros
+    match /multi_social_anamnesis/{id} { allow read, write: if true; }
+    match /multi_psychology_records/{id} { allow read, write: if isAuthenticated(); }
+    match /multi_nutrition_records/{id} { allow read, write: if isAuthenticated(); }
+    match /multi_physiotherapy_records/{id} { allow read, write: if isAuthenticated(); }
   }
 }

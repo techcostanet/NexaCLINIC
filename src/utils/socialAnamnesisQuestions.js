@@ -155,6 +155,10 @@ export const OPCOES_STATUS_ACOMPANHAMENTO = [
 export const INITIAL_SOCIAL_ANAMNESE = {
   // Identificação e Motor de Paciente
   patientId: '',
+  patientChartNumber: '',
+  patientLinked: false,
+  cpf: '',
+  cpfDigits: '',
   unitId: '',
   nomeCompleto: '',
   dataNascimento: '',
@@ -240,3 +244,133 @@ export function calcularAlertasVulnerabilidade(a = {}) {
 
   return alertas;
 }
+
+// ============================================================
+// Helpers de CPF (máscara, limpeza e validação oficial)
+// ============================================================
+
+export function cleanCpfDigits(value = '') {
+  return String(value || '').replace(/\D/g, '').slice(0, 11);
+}
+
+export function formatCpf(value = '') {
+  const digits = cleanCpfDigits(value);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+  if (digits.length <= 9) return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`;
+}
+
+export function isValidCpf(value = '') {
+  const digits = cleanCpfDigits(value);
+  if (digits.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(digits)) return false;
+
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(digits[i]) * (10 - i);
+  let rev = 11 - (sum % 11);
+  if (rev === 10 || rev === 11) rev = 0;
+  if (rev !== Number(digits[9])) return false;
+
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += Number(digits[i]) * (11 - i);
+  rev = 11 - (sum % 11);
+  if (rev === 10 || rev === 11) rev = 0;
+  return rev === Number(digits[10]);
+}
+
+// ============================================================
+// Resumo e Distribuições para KPIs & Cards Analíticos (.MULTI > Social)
+// ============================================================
+
+function sortDistMap(mapObj, limit = 5) {
+  return Object.entries(mapObj)
+    .filter(([label]) => Boolean(label))
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit);
+}
+
+export function calcularResumoSocial(anamneses = []) {
+  const list = Array.isArray(anamneses) ? anamneses : [];
+  const total = list.length;
+
+  let vinculados = 0;
+  let viaLink = 0;
+  let prioritarios = 0;
+  let alimentar = 0;
+  let transporte = 0;
+  let risco = 0;
+  let contato = 0;
+  let saneamento = 0;
+  let semRenda = 0;
+  let semApoio = 0;
+  let comBeneficio = 0;
+
+  const rendaMap = {};
+  const beneficiosMap = {};
+  const moradiaMap = {};
+  const transporteMap = {};
+  const apoioMap = {};
+  const cidadesMap = {};
+
+  list.forEach((a) => {
+    const als = calcularAlertasVulnerabilidade(a);
+    const hasLink = Boolean(a.patientLinked || a.patientId);
+    if (hasLink) vinculados++;
+    if (a.origemPreenchimento === 'paciente') viaLink++;
+
+    if (a.statusAcompanhamento === 'Prioritário' || als.some(x => x.gravidade === 'critica' || x.gravidade === 'alta')) {
+      prioritarios++;
+    }
+    if (a.dificuldadeAlimentos === 'Sim' || a.dificuldadeAlimentos === 'Às vezes') alimentar++;
+    if (a.dificuldadeTransporte === 'Sim' || a.dificuldadeTransporte === 'Às vezes') transporte++;
+    if (a.dificuldadeTratamento === 'Sim' || a.dificuldadeTratamento === 'Prefiro conversar pessoalmente com o Serviço Social') risco++;
+    if (a.gostariaConversar === 'Sim') contato++;
+    if (a.aguaEncanada === 'Não' || a.esgotamentoSanitario === 'Não possui') saneamento++;
+    if (a.rendaFamiliar === 'A família não possui renda' || a.rendaFamiliar === 'Até R$ 405,25') semRenda++;
+    if (a.pessoaApoio === 'Não possui' || a.possuiCuidador === 'Não') semApoio++;
+    if (a.recebeBeneficio && a.recebeBeneficio !== 'Não recebe benefício') comBeneficio++;
+
+    const rKey = a.rendaFamiliar || 'Não informado';
+    rendaMap[rKey] = (rendaMap[rKey] || 0) + 1;
+
+    const bKey = a.recebeBeneficio || 'Não informado';
+    beneficiosMap[bKey] = (beneficiosMap[bKey] || 0) + 1;
+
+    const mKey = a.situacaoMoradia || 'Não informado';
+    moradiaMap[mKey] = (moradiaMap[mKey] || 0) + 1;
+
+    const tKey = a.transporteTratamento || 'Não informado';
+    transporteMap[tKey] = (transporteMap[tKey] || 0) + 1;
+
+    const apKey = a.pessoaApoio || 'Não informado';
+    apoioMap[apKey] = (apoioMap[apKey] || 0) + 1;
+
+    const cKey = a.cidade || 'Não informado';
+    cidadesMap[cKey] = (cidadesMap[cKey] || 0) + 1;
+  });
+
+  return {
+    total,
+    vinculados,
+    semVinculo: Math.max(0, total - vinculados),
+    viaLink,
+    prioritarios,
+    alimentar,
+    transporte,
+    risco,
+    contato,
+    saneamento,
+    semRenda,
+    semApoio,
+    comBeneficio,
+    rendaDist: sortDistMap(rendaMap, 5),
+    beneficiosDist: sortDistMap(beneficiosMap, 4),
+    moradiaDist: sortDistMap(moradiaMap, 5),
+    transporteDist: sortDistMap(transporteMap, 5),
+    apoioDist: sortDistMap(apoioMap, 5),
+    cidadesDist: sortDistMap(cidadesMap, 5)
+  };
+}
+

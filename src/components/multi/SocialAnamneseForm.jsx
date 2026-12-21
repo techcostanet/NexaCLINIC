@@ -10,7 +10,8 @@ import {
   FAIXAS_RENDA_FAMILIAR, SITUACOES_MORADIA, CONDICOES_ESGOTAMENTO,
   BENEFICIOS_SOCIAIS, MEIOS_TRANSPORTE, OPCOES_SIM_NAO, OPCOES_SIM_NAO_PARCIAL,
   OPCOES_NAO_SIM_AS_VEZES, OPCOES_DIFICULDADE_TRATAMENTO, OPCOES_GOSTARIA_CONVERSAR,
-  OPCOES_STATUS_ACOMPANHAMENTO, INITIAL_SOCIAL_ANAMNESE, calcularAlertasVulnerabilidade
+  OPCOES_STATUS_ACOMPANHAMENTO, INITIAL_SOCIAL_ANAMNESE, calcularAlertasVulnerabilidade,
+  cleanCpfDigits, formatCpf
 } from '../../utils/socialAnamnesisQuestions';
 import { saveSocialAnamnese } from '../../services/firebase/multiService';
 import { dbService } from '../../firebase';
@@ -63,9 +64,14 @@ export default function SocialAnamneseForm({
   }, [anamnese, initialPatient, unitId, currentUser]);
 
   const applyPatientToForm = (p) => {
+    const cpfDigits = cleanCpfDigits(p.cpf || '');
     setFormData(prev => ({
       ...prev,
       patientId: p.id || '',
+      patientChartNumber: p.chartNumber || '',
+      patientLinked: Boolean(p.id),
+      cpf: cpfDigits ? formatCpf(cpfDigits) : prev.cpf || '',
+      cpfDigits: cpfDigits || prev.cpfDigits || '',
       unitId: p.unitId || unitId || 'betim',
       nomeCompleto: p.name || p.nome || '',
       dataNascimento: p.birthDate || p.dataNascimento || p.data_nascimento || '',
@@ -123,8 +129,10 @@ export default function SocialAnamneseForm({
 
   const getPatientShareLink = () => {
     const base = window.location.origin;
-    const patParam = formData.patientId || formData.id || 'novo';
-    return `${base}/?anamnese_social=${patParam}`;
+    if (formData.patientId) {
+      return `${base}/?anamnese_social=${formData.patientId}`;
+    }
+    return `${base}/social`;
   };
 
   const handleCopyLink = () => {
@@ -330,6 +338,22 @@ export default function SocialAnamneseForm({
                   onChange={(e) => handleChange('nomeCompleto', e.target.value)}
                   style={styles.input}
                   placeholder="Nome do paciente"
+                />
+              </div>
+
+              <div>
+                <label style={styles.fieldLabel}>CPF *</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={14}
+                  value={formData.cpf || ''}
+                  onChange={(e) => {
+                    const digits = cleanCpfDigits(e.target.value);
+                    setFormData(prev => ({ ...prev, cpf: formatCpf(digits), cpfDigits: digits }));
+                  }}
+                  style={styles.input}
+                  placeholder="000.000.000-00"
                 />
               </div>
 

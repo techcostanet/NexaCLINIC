@@ -53,7 +53,12 @@ export default function App() {
     (pathname.startsWith('/treinamento/') ? pathname.split('/')[2] : null);
   const certificateId = urlParams.get('certificado') || urlParams.get('cert') || 
     (pathname.startsWith('/certificado/') ? pathname.split('/')[2] : null);
-  const socialAnamneseParam = urlParams.get('anamnese_social') || urlParams.get('social_form');
+  const isSocialPath = pathname === '/social' || pathname.startsWith('/social/') ||
+    pathname === '/anamnese' || pathname.startsWith('/anamnese') ||
+    hash.includes('social') || hash.includes('anamnese');
+  const socialAnamneseParam = urlParams.get('anamnese_social') || urlParams.get('social_form') ||
+    (urlParams.has('social') ? 'novo' : null) ||
+    (isSocialPath ? 'novo' : null);
   const isMealPortal = pathname === '/portal' || pathname.startsWith('/portal/') ||
     pathname === '/marmita' || pathname === '/marmitas' || pathname.startsWith('/marmita') || 
     hash.includes('portal') || hash.includes('marmita') || hash.includes('refeicao') ||

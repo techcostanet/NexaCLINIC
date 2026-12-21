@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.133',
+      date: '21/12/2026',
+      title: 'Nex-Ai CLINIC (.MULTI > Social) — Link Público /social, Vínculo por CPF & KPIs Analíticos',
+      description: 'Formulário oficial Anamnese Social – Paciente Renal conectado ao banco de dados real no Firestore com link público curto sem login/senha (/social), exigência de CPF para vínculo automático e novos KPIs/cards analíticos.',
+      changes: [
+        { type: 'Link Público (/social)', text: 'Rota curta https://nexa-index.web.app/social acessível sem login/senha, com QR Code e envio rápido por WhatsApp na aba Social.' },
+        { type: 'Vínculo por CPF', text: 'Validação obrigatória de CPF (11 dígitos) consultando a Cloud Function lookupPatientByCpfForSocial para pré-preencher e conectar automaticamente ao paciente correto.' },
+        { type: 'KPIs & Cards Analíticos', text: '6 KPIs clicáveis (Respondidos, Prioritários, Alimentos, Transporte, Risco, Contato) + 4 cards de distribuição (Renda, Moradia, Transporte e Apoio) usando dados reais do Firestore.' }
+      ]
+    },
+    {
       version: 'v5.0.132',
       date: '21/12/2026',
       title: 'Nex-Ai CLINIC (.PURCHASING / .CONFIG) — Aprovação Direta pelo Gestor & Todas as Contagens Visíveis',

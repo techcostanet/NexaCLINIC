@@ -6,6 +6,7 @@
 import { app } from './config';
 import { USE_MOCK, mockFirestore } from './mockDb';
 import { getPatients as getClinicPatients } from './patientService';
+import { cleanCpfDigits, formatCpf } from '../../utils/socialAnamnesisQuestions';
 import * as XLSX from 'xlsx';
 import initialPhysiotherapyData from '../../data/initialPhysiotherapyData.json';
 
@@ -170,6 +171,57 @@ function setLocalSocialAnamneses(data) {
 // SERVIÇO SOCIAL: ANAMNESES E ATENDIMENTOS
 // -------------------------------------------------------------
 
+export async function lookupPatientByCpfPublic(cpf) {
+  const digits = cleanCpfDigits(cpf);
+  if (digits.length !== 11) {
+    return { found: false, patient: null, existingAnamnese: null };
+  }
+
+  if (USE_MOCK) {
+    try {
+      const mod = await import('../../data/allEnrichedPatients.json');
+      const list = mod.default || mod || [];
+      const found = list.find(p => cleanCpfDigits(p.cpf) === digits);
+      if (!found) return { found: false, patient: null, existingAnamnese: null };
+      const localList = getLocalSocialAnamneses();
+      const existing = localList.find(a => a.patientId === found.id || cleanCpfDigits(a.cpf) === digits) || null;
+      return {
+        found: true,
+        patient: {
+          id: found.id,
+          name: found.name || '',
+          cpf: formatCpf(digits),
+          chartNumber: found.chartNumber || '',
+          unitId: found.unitId || 'betim',
+          birthDate: found.birthDate || '',
+          phone: found.phone || '',
+          phoneSecondary: found.phoneSecondary || '',
+          address: found.address || '',
+          neighborhood: found.neighborhood || '',
+          city: found.city || '',
+          ubs: found.ubs || '',
+          room: found.room || '',
+          shift: found.shift || ''
+        },
+        existingAnamnese: existing
+      };
+    } catch {
+      return { found: false, patient: null, existingAnamnese: null };
+    }
+  }
+
+  const res = await fetch('https://us-central1-nexa-index.cloudfunctions.net/lookupPatientByCpfForSocial', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: { cpf: digits } })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json?.error) {
+    throw new Error(json?.error?.message || `HTTP ${res.status}`);
+  }
+  return json?.result || { found: false, patient: null, existingAnamnese: null };
+}
+
 export async function getSocialAnamneses(unitId = null) {
   if (USE_MOCK) {
     const all = getLocalSocialAnamneses();
@@ -187,16 +239,20 @@ export async function getSocialAnamneses(unitId = null) {
       q = query(q, where('unitId', '==', unitId));
     }
     const snap = await getDocs(q);
-    if (snap.empty) {
-      // Seed inicial se vazio
-      const local = getLocalSocialAnamneses();
-      return unitId && unitId !== 'all' ? local.filter(i => !i.unitId || i.unitId === unitId) : local;
-    }
-    return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    const docs = snap.docs
+      .map(doc => ({ id: doc.id, ...doc.data() }))
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    setLocalSocialAnamneses(docs);
+    return docs;
   } catch (err) {
     console.warn('Firestore offline, utilizando cache local de anamneses sociais:', err);
-    const local = getLocalSocialAnamneses();
-    return unitId && unitId !== 'all' ? local.filter(i => !i.unitId || i.unitId === unitId) : local;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_SOCIAL);
+      const local = raw ? JSON.parse(raw) : [];
+      return unitId && unitId !== 'all' ? local.filter(i => !i.unitId || i.unitId === unitId) : local;
+    } catch {
+      return [];
+    }
   }
 }
 
@@ -214,21 +270,36 @@ export async function getSocialAnamneseByPatientId(patientId) {
 
 export async function saveSocialAnamnese(anamneseData, currentUser = null) {
   const now = new Date().toISOString();
-  const id = anamneseData.id || `soc-anam-${Date.now()}`;
-  
+  const cpfDigits = cleanCpfDigits(anamneseData.cpf || anamneseData.cpfDigits || '');
+  const cpfFormatted = cpfDigits ? formatCpf(cpfDigits) : '';
+  const linkedPatientId = String(anamneseData.patientId || '').trim();
+  const id = anamneseData.id || (linkedPatientId ? `soc-pat-${linkedPatientId}` : `soc-anam-${Date.now()}`);
+
   const record = {
     ...anamneseData,
     id,
+    cpf: cpfFormatted,
+    cpfDigits,
+    patientId: linkedPatientId,
+    patientLinked: Boolean(anamneseData.patientLinked || linkedPatientId),
+    unitId: anamneseData.unitId || 'betim',
     updatedAt: now,
-    updatedBy: currentUser?.name || currentUser?.email || 'Sistema'
+    updatedBy: currentUser?.name || currentUser?.email || (anamneseData.origemPreenchimento === 'paciente' ? 'Portal Público (/social)' : 'Sistema')
   };
 
   if (!anamneseData.createdAt) {
     record.createdAt = now;
   }
 
-  // Atualiza LocalStorage sempre para resiliência instantânea
-  const localList = getLocalSocialAnamneses();
+  if (!USE_MOCK) {
+    const { getFirestore, doc, setDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await setDoc(doc(db, 'multi_social_anamnesis', id), record, { merge: true });
+  }
+
+  // Atualiza cache local para leitura rápida
+  const raw = localStorage.getItem(STORAGE_KEY_SOCIAL);
+  const localList = raw ? JSON.parse(raw) : [];
   const existingIdx = localList.findIndex(x => x.id === id);
   if (existingIdx >= 0) {
     localList[existingIdx] = record;
@@ -236,16 +307,6 @@ export async function saveSocialAnamnese(anamneseData, currentUser = null) {
     localList.unshift(record);
   }
   setLocalSocialAnamneses(localList);
-
-  if (!USE_MOCK) {
-    try {
-      const { getFirestore, doc, setDoc } = await import('firebase/firestore');
-      const db = getFirestore(app);
-      await setDoc(doc(db, 'multi_social_anamnesis', id), record, { merge: true });
-    } catch (err) {
-      console.warn('Erro ao salvar no Firestore (mantido localmente):', err);
-    }
-  }
 
   return record;
 }
@@ -341,6 +402,8 @@ export function exportSocialAnamnesesToExcel(list, filename = 'Anamnese_Social_P
   const rows = list.map((a, idx) => ({
     'Nº': idx + 1,
     'Paciente': a.nomeCompleto || 'NÃO INFORMADO',
+    'CPF': a.cpf || '',
+    'Vínculo': (a.patientLinked || a.patientId) ? 'Vinculado' : 'Pendente',
     'Nascimento': a.dataNascimento ? new Date(a.dataNascimento).toLocaleDateString('pt-BR') : '',
     'Telefone Principal': a.telefonePrincipal || '',
     'Telefone Secundário': a.telefoneSecundario || '',

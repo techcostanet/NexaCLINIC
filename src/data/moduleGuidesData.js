@@ -3642,8 +3642,12 @@ export const MODULE_GUIDES = {
         desc: 'Formulário oficial do Serviço Social para pacientes renais contendo 31 perguntas abrangendo identificação, diálise, moradia, saneamento, renda, BPC/INSS, transporte municipal e segurança alimentar.'
       },
       {
-        title: 'Link Público para Paciente (WhatsApp)',
-        desc: 'Geração instantânea de link exclusivo para envio ao paciente por WhatsApp ou preenchimento em totem/tablet na clínica com interface acolhedora por etapas e confirmação oficial.'
+        title: 'Link Público Curto (/social) com CPF Obrigatório',
+        desc: 'Rota pública curta (https://nexa-index.web.app/social) acessível sem login e sem senha, com QR Code e envio por WhatsApp. Exige CPF válido (11 dígitos) para buscar e vincular automaticamente o paciente cadastrado, gravando diretamente no banco real multi_social_anamnesis.'
+      },
+      {
+        title: 'KPIs & Cards Analíticos da Aba Social',
+        desc: '6 KPIs clicáveis (Respondidos com vinculados, Prioritários, Alimentos, Transporte, Risco e Contato) e 4 cards analíticos em tempo real com barras proporcionais (Renda, Moradia, Transporte e Apoio).'
       },
       {
         title: 'Versão Editável do Serviço Social',

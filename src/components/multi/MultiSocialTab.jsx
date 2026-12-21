@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import QRCode from 'qrcode';
 import { 
   HeartHandshake, Plus, Search, Download, Share2, 
-  Edit3, Trash2, AlertTriangle, AlertCircle, Phone, Bus, Copy, X
+  Edit3, Trash2, AlertTriangle, AlertCircle, Phone, Bus, Copy, X,
+  QrCode, ExternalLink, Send, Home, DollarSign, Users, ShieldAlert, CheckCircle2, Link2
 } from 'lucide-react';
 import { 
   getSocialAnamneses, deleteSocialAnamnese, exportSocialAnamnesesToExcel 
 } from '../../services/firebase/multiService';
-import { calcularAlertasVulnerabilidade } from '../../utils/socialAnamnesisQuestions';
+import { calcularAlertasVulnerabilidade, calcularResumoSocial } from '../../utils/socialAnamnesisQuestions';
 import SocialAnamneseForm from './SocialAnamneseForm';
 import SocialAnamnesePatientView from './SocialAnamnesePatientView';
 
@@ -23,7 +25,19 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
   const [showPatientKiosk, setShowPatientKiosk] = useState(false);
   const [kioskData, setKioskData] = useState(null);
   const [shareModalItem, setShareModalItem] = useState(null);
+  const [showPublicLinkModal, setShowPublicLinkModal] = useState(false);
+  const [publicQrDataUrl, setPublicQrDataUrl] = useState('');
   const [copiedText, setCopiedText] = useState(false);
+  const [copiedPublicUrl, setCopiedPublicUrl] = useState(false);
+
+  const publicSocialUrl = `${window.location.origin}/social`;
+
+  useEffect(() => {
+    if (!showPublicLinkModal) return;
+    QRCode.toDataURL(publicSocialUrl, { width: 220, margin: 1, color: { dark: '#5b21b6', light: '#ffffff' } })
+      .then(url => setPublicQrDataUrl(url))
+      .catch(() => setPublicQrDataUrl(''));
+  }, [showPublicLinkModal, publicSocialUrl]);
 
   useEffect(() => {
     loadData();
@@ -51,32 +65,9 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
     }
   };
 
-  // KPIs
-  const kpis = useMemo(() => {
-    let total = anamneses.length;
-    let prioritarios = 0;
-    let alimentar = 0;
-    let transporte = 0;
-    let contato = 0;
-
-    anamneses.forEach(a => {
-      const als = calcularAlertasVulnerabilidade(a);
-      if (a.statusAcompanhamento === 'Prioritário' || als.some(x => x.gravidade === 'critica' || x.gravidade === 'alta')) {
-        prioritarios++;
-      }
-      if (a.dificuldadeAlimentos === 'Sim' || a.dificuldadeAlimentos === 'Às vezes') {
-        alimentar++;
-      }
-      if (a.dificuldadeTransporte === 'Sim' || a.dificuldadeTransporte === 'Às vezes') {
-        transporte++;
-      }
-      if (a.gostariaConversar === 'Sim') {
-        contato++;
-      }
-    });
-
-    return { total, prioritarios, alimentar, transporte, contato };
-  }, [anamneses]);
+  // Resumo Completo para KPIs & Cards Analíticos
+  const resumo = useMemo(() => calcularResumoSocial(anamneses), [anamneses]);
+  const kpis = resumo;
 
   // Filtros
   const filteredList = useMemo(() => {
@@ -84,11 +75,13 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
       // Busca
       if (searchTerm) {
         const s = searchTerm.toLowerCase();
+        const sDigits = searchTerm.replace(/\D/g, '');
         const nome = (a.nomeCompleto || '').toLowerCase();
+        const cpfStr = String(a.cpf || '').replace(/\D/g, '');
         const tel = (a.telefonePrincipal || '').toLowerCase();
         const cid = (a.cidade || '').toLowerCase();
         const bai = (a.bairro || '').toLowerCase();
-        if (!nome.includes(s) && !tel.includes(s) && !cid.includes(s) && !bai.includes(s)) {
+        if (!nome.includes(s) && !(sDigits && cpfStr.includes(sDigits)) && !tel.includes(s) && !cid.includes(s) && !bai.includes(s)) {
           return false;
         }
       }
@@ -101,6 +94,7 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
       // Vulnerabilidade
       if (filterVulnerabilidade !== 'all') {
         const als = calcularAlertasVulnerabilidade(a);
+        if (filterVulnerabilidade === 'prioritarios' && !(a.statusAcompanhamento === 'Prioritário' || als.some(x => x.gravidade === 'critica' || x.gravidade === 'alta'))) return false;
         if (filterVulnerabilidade === 'sem_renda' && !als.some(x => x.tipo === 'renda')) return false;
         if (filterVulnerabilidade === 'alimentar' && !als.some(x => x.tipo === 'alimento')) return false;
         if (filterVulnerabilidade === 'transporte' && !als.some(x => x.tipo === 'transporte')) return false;
@@ -145,19 +139,28 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
 
   return (
     <div style={styles.container}>
-      {/* 5 CARDS KPI NO TOPO */}
-      <div style={styles.kpiGrid}>
-        <div style={styles.kpiCard}>
+      {/* 6 CARDS KPI CLICÁVEIS NO TOPO */}
+      <div style={{ ...styles.kpiGrid, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+        <div
+          style={{ ...styles.kpiCard, cursor: 'pointer', borderColor: filterVulnerabilidade === 'all' ? '#7c3aed' : 'var(--border-color, #e2e8f0)' }}
+          onClick={() => setFilterVulnerabilidade('all')}
+          title="Ver todos"
+        >
           <div style={{ ...styles.kpiIcon, backgroundColor: '#ede9fe', color: '#7c3aed' }}>
             <HeartHandshake size={20} />
           </div>
           <div>
             <div style={styles.kpiVal}>{kpis.total}</div>
-            <div style={styles.kpiLabel}>Cadastrados</div>
+            <div style={styles.kpiLabel}>Respondidos</div>
+            <div style={{ fontSize: '0.68rem', color: '#16a34a', fontWeight: 700 }}>{resumo.vinculados} vinculados</div>
           </div>
         </div>
 
-        <div style={styles.kpiCard}>
+        <div
+          style={{ ...styles.kpiCard, cursor: 'pointer', borderColor: filterVulnerabilidade === 'prioritarios' ? '#dc2626' : 'var(--border-color, #e2e8f0)' }}
+          onClick={() => setFilterVulnerabilidade(prev => prev === 'prioritarios' ? 'all' : 'prioritarios')}
+          title="Filtrar Prioritários"
+        >
           <div style={{ ...styles.kpiIcon, backgroundColor: '#fee2e2', color: '#dc2626' }}>
             <AlertTriangle size={20} />
           </div>
@@ -167,7 +170,11 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
           </div>
         </div>
 
-        <div style={styles.kpiCard}>
+        <div
+          style={{ ...styles.kpiCard, cursor: 'pointer', borderColor: filterVulnerabilidade === 'alimentar' ? '#ea580c' : 'var(--border-color, #e2e8f0)' }}
+          onClick={() => setFilterVulnerabilidade(prev => prev === 'alimentar' ? 'all' : 'alimentar')}
+          title="Filtrar Insegurança Alimentar"
+        >
           <div style={{ ...styles.kpiIcon, backgroundColor: '#ffedd5', color: '#ea580c' }}>
             <AlertCircle size={20} />
           </div>
@@ -177,7 +184,11 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
           </div>
         </div>
 
-        <div style={styles.kpiCard}>
+        <div
+          style={{ ...styles.kpiCard, cursor: 'pointer', borderColor: filterVulnerabilidade === 'transporte' ? '#0284c7' : 'var(--border-color, #e2e8f0)' }}
+          onClick={() => setFilterVulnerabilidade(prev => prev === 'transporte' ? 'all' : 'transporte')}
+          title="Filtrar Dificuldade de Transporte"
+        >
           <div style={{ ...styles.kpiIcon, backgroundColor: '#e0f2fe', color: '#0284c7' }}>
             <Bus size={20} />
           </div>
@@ -187,7 +198,25 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
           </div>
         </div>
 
-        <div style={styles.kpiCard}>
+        <div
+          style={{ ...styles.kpiCard, cursor: 'pointer', borderColor: filterVulnerabilidade === 'risco' ? '#b91c1c' : 'var(--border-color, #e2e8f0)' }}
+          onClick={() => setFilterVulnerabilidade(prev => prev === 'risco' ? 'all' : 'risco')}
+          title="Filtrar Risco de Continuidade"
+        >
+          <div style={{ ...styles.kpiIcon, backgroundColor: '#fef2f2', color: '#b91c1c' }}>
+            <ShieldAlert size={20} />
+          </div>
+          <div>
+            <div style={styles.kpiVal}>{resumo.risco}</div>
+            <div style={styles.kpiLabel}>Risco</div>
+          </div>
+        </div>
+
+        <div
+          style={{ ...styles.kpiCard, cursor: 'pointer', borderColor: filterVulnerabilidade === 'contato' ? '#16a34a' : 'var(--border-color, #e2e8f0)' }}
+          onClick={() => setFilterVulnerabilidade(prev => prev === 'contato' ? 'all' : 'contato')}
+          title="Filtrar Solicita Contato"
+        >
           <div style={{ ...styles.kpiIcon, backgroundColor: '#dcfce7', color: '#16a34a' }}>
             <Phone size={20} />
           </div>
@@ -196,6 +225,91 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
             <div style={styles.kpiLabel}>Contato</div>
           </div>
         </div>
+      </div>
+
+      {/* 4 CARDS ANALÍTICOS DO SERVIÇO SOCIAL */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.85rem' }}>
+        {[
+          {
+            title: 'Renda',
+            icon: DollarSign,
+            color: '#7c3aed',
+            badge: `${resumo.comBeneficio} c/ benefício`,
+            items: resumo.rendaDist
+          },
+          {
+            title: 'Moradia',
+            icon: Home,
+            color: '#0891b2',
+            badge: resumo.saneamento > 0 ? `${resumo.saneamento} s/ saneamento` : 'Saneamento ok',
+            items: resumo.moradiaDist
+          },
+          {
+            title: 'Transporte',
+            icon: Bus,
+            color: '#0284c7',
+            badge: `${resumo.transporte} dificuldade(s)`,
+            items: resumo.transporteDist
+          },
+          {
+            title: 'Apoio',
+            icon: Users,
+            color: '#059669',
+            badge: `${resumo.semApoio} s/ apoio`,
+            items: resumo.apoioDist
+          }
+        ].map((card) => {
+          const Icon = card.icon;
+          const denom = Math.max(1, resumo.total);
+          return (
+            <div
+              key={card.title}
+              style={{
+                backgroundColor: 'var(--bg-card, #ffffff)',
+                border: '1px solid var(--border-color, #e2e8f0)',
+                borderTop: `3px solid ${card.color}`,
+                borderRadius: '12px',
+                padding: '0.85rem 1rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.5rem'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary, #0f172a)' }}>
+                  <Icon size={15} color={card.color} />
+                  <span>{card.title}</span>
+                </div>
+                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: card.color, backgroundColor: '#f8fafc', padding: '0.15rem 0.45rem', borderRadius: '999px', border: '1px solid #e2e8f0' }}>
+                  {card.badge}
+                </span>
+              </div>
+
+              {card.items.length === 0 ? (
+                <div style={{ fontSize: '0.76rem', color: '#94a3b8', padding: '0.35rem 0' }}>
+                  Aguardando respostas pelo link público.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  {card.items.map((it) => {
+                    const pct = Math.round((it.count / denom) * 100);
+                    return (
+                      <div key={it.label} style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.73rem', color: '#334155' }}>
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '75%' }} title={it.label}>{it.label}</span>
+                          <strong>{it.count} ({pct}%)</strong>
+                        </div>
+                        <div style={{ height: '5px', backgroundColor: '#f1f5f9', borderRadius: '999px', overflow: 'hidden' }}>
+                          <div style={{ height: '100%', width: `${pct}%`, backgroundColor: card.color, borderRadius: '999px' }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {/* BARRA DE AÇÕES E FILTROS (RÓTULOS CONCISOS DE 1 TERMO) */}
@@ -235,6 +349,21 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
             <option value="risco">Risco Continuidade</option>
             <option value="contato">Quer Conversar</option>
           </select>
+
+          <button
+            type="button"
+            onClick={() => setShowPublicLinkModal(true)}
+            style={{
+              ...styles.btnSecondary,
+              borderColor: '#7c3aed',
+              color: '#7c3aed',
+              backgroundColor: '#faf5ff'
+            }}
+            title="Copiar link público curto (/social) sem login e senha"
+          >
+            <QrCode size={15} />
+            Link
+          </button>
 
           <button
             type="button"
@@ -293,10 +422,20 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
                         <div style={{ fontWeight: '600', color: 'var(--text-primary)' }}>
                           {item.nomeCompleto}
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', gap: '0.5rem', marginTop: '0.15rem' }}>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center', marginTop: '0.15rem' }}>
+                          {item.cpf && <span style={{ fontWeight: 600, color: '#334155' }}>CPF: {item.cpf}</span>}
                           <span>{item.telefonePrincipal || 'Sem telefone'}</span>
+                          {(item.patientLinked || item.patientId) ? (
+                            <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.08rem 0.4rem', borderRadius: '999px', backgroundColor: '#dcfce7', color: '#166534', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                              <CheckCircle2 size={10} /> Vinculado
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.08rem 0.4rem', borderRadius: '999px', backgroundColor: '#fef3c7', color: '#92400e' }}>
+                              Pendente
+                            </span>
+                          )}
                           {item.origemPreenchimento === 'paciente' && (
-                            <span style={styles.badgeViaPaciente}>Via Paciente</span>
+                            <span style={styles.badgeViaPaciente}>Link</span>
                           )}
                         </div>
                       </td>
@@ -413,6 +552,104 @@ export default function MultiSocialTab({ unitId = 'betim', currentUser = null })
             setShowPatientKiosk(true);
           }}
         />
+      )}
+
+      {/* MODAL DO LINK PÚBLICO UNIVERSAL (/social) COM QR CODE */}
+      {showPublicLinkModal && (
+        <div style={styles.modalOverlay}>
+          <div style={styles.shareCard}>
+            <div style={styles.shareHeader}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <Link2 size={20} color="#7c3aed" />
+                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>Link Público — Anamnese Social</h3>
+              </div>
+              <button type="button" onClick={() => setShowPublicLinkModal(false)} style={styles.btnClose}>
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.9rem', alignItems: 'center', textAlign: 'center' }}>
+              <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                Acesso direto <strong>sem login e sem senha</strong>. Ao abrir, o paciente digita o <strong>CPF</strong> e suas respostas ficam vinculadas automaticamente ao cadastro.
+              </p>
+
+              {publicQrDataUrl && (
+                <div style={{ padding: '0.65rem', borderRadius: '12px', border: '1px solid #e2e8f0', backgroundColor: '#ffffff' }}>
+                  <img src={publicQrDataUrl} alt="QR Code Anamnese Social" style={{ width: '190px', height: '190px', display: 'block' }} />
+                </div>
+              )}
+
+              <div style={{ ...styles.linkDisplayBox, width: '100%' }}>
+                <strong style={{ fontSize: '0.9rem', color: '#5b21b6', wordBreak: 'break-all' }}>
+                  {publicSocialUrl}
+                </strong>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem', width: '100%', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(publicSocialUrl);
+                    setCopiedPublicUrl(true);
+                    setTimeout(() => setCopiedPublicUrl(false), 2500);
+                  }}
+                  style={{ ...styles.btnCopy, flex: 1 }}
+                >
+                  <Copy size={15} />
+                  <span>{copiedPublicUrl ? 'Copiado!' : 'Copiar'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const msg = `Olá! A equipe de Serviço Social da clínica preparou o formulário de Anamnese Social. Acesse pelo link abaixo (não precisa de login nem senha — basta informar seu CPF):\n\n${publicSocialUrl}`;
+                    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+                  }}
+                  style={{
+                    flex: 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.4rem',
+                    padding: '0.7rem 1rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    backgroundColor: '#16a34a',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Send size={15} />
+                  <span>WhatsApp</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => window.open(publicSocialUrl, '_blank')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '0.35rem',
+                    padding: '0.7rem 0.9rem',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    backgroundColor: '#ffffff',
+                    color: '#334155',
+                    fontWeight: 700,
+                    fontSize: '0.85rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <ExternalLink size={15} />
+                  <span>Abrir</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* MODAL DE COMPARTILHAMENTO DE LINK (WHATSAPP / QR CODE) */}
