@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { 
-  getSocialAnamneses, getPsychologyRecords, getNutritionRecords, getPhysiotherapyRecords 
+  getSocialAnamneses, getPsychologyRecords, getNutritionRecords, getNutritionAnamneses, getPhysiotherapyRecords 
 } from '../../services/firebase/multiService';
 import { calcularAlertasVulnerabilidade } from '../../utils/socialAnamnesisQuestions';
 
@@ -15,6 +15,7 @@ export default function MultiDashboardTab({ unitId = 'betim', onSelectTab }) {
   const [socialList, setSocialList] = useState([]);
   const [psyList, setPsyList] = useState([]);
   const [nutriList, setNutriList] = useState([]);
+  const [nutriAnamneses, setNutriAnamneses] = useState([]);
   const [fisioList, setFisioList] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -25,15 +26,17 @@ export default function MultiDashboardTab({ unitId = 'betim', onSelectTab }) {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [soc, psy, nut, fis] = await Promise.all([
+      const [soc, psy, nut, nutAnam, fis] = await Promise.all([
         getSocialAnamneses(unitId),
         getPsychologyRecords(unitId),
         getNutritionRecords(unitId),
+        getNutritionAnamneses(unitId),
         getPhysiotherapyRecords(unitId)
       ]);
       setSocialList(soc || []);
       setPsyList(psy || []);
       setNutriList(nut || []);
+      setNutriAnamneses(nutAnam || []);
       setFisioList(fis || []);
     } catch (e) {
       console.warn('Erro ao carregar dados do dashboard multi:', e);
@@ -101,7 +104,7 @@ export default function MultiDashboardTab({ unitId = 'betim', onSelectTab }) {
             <Apple size={22} />
           </div>
           <div>
-            <div style={styles.kpiVal}>{nutriList.length}</div>
+            <div style={styles.kpiVal}>{nutriAnamneses.length + nutriList.length}</div>
             <div style={styles.kpiLabel}>Nutrição</div>
             <div style={styles.kpiSub}>Avaliações renais</div>
           </div>

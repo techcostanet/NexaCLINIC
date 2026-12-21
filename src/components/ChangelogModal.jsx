@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.134',
+      date: '21/12/2026',
+      title: 'Nex-Ai CLINIC (.MULTI > Nutrição) — Link Público /nutricao, Vínculo por CPF & KPIs Analíticos',
+      description: 'Formulário oficial Relatório de Avaliação e Conduta Nutricional conectado ao banco real no Firestore com link público curto sem login/senha (/nutricao), exigência de CPF para vínculo automático, cálculo de IMC e novos KPIs/cards analíticos.',
+      changes: [
+        { type: 'Link Público (/nutricao)', text: 'Rota curta https://nexa-index.web.app/nutricao acessível sem login/senha, com QR Code e envio rápido por WhatsApp na sub-aba Nutrição > Anamnese.' },
+        { type: 'Vínculo por CPF', text: 'Validação obrigatória de CPF (11 dígitos) consultando a Cloud Function lookupPatientByCpfForNutrition para pré-preencher dados/peso seco e conectar ao prontuário correto.' },
+        { type: 'KPIs & Cards Analíticos', text: '6 KPIs clicáveis (Respondidos, Risco, Apetite, Deglutição, Náuseas, Lesões) + 4 cards analíticos (Apetite, IMC, Intestino e Consumo) e exportação Excel (.xlsx).' }
+      ]
+    },
+    {
       version: 'v5.0.133',
       date: '21/12/2026',
       title: 'Nex-Ai CLINIC (.MULTI > Social) — Link Público /social, Vínculo por CPF & KPIs Analíticos',

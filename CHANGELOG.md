@@ -1,3 +1,16 @@
+## [v5.0.134] - 21 de Dezembro, 2026
+### Nex-Ai CLINIC (.MULTI > Nutrição / Cloud Functions) — Avaliação Nutricional com Link Público `/nutricao`, CPF Obrigatório, Banco Real Firestore & KPIs Analíticos
+- **Formulário Oficial & Cálculo Automático (`nutritionAnamnesisQuestions.js`, `NutritionAnamnesePatientView.jsx`, `NutritionAnamnesePublicPortal.jsx`):**
+  - Implantadas 100% das perguntas e opções do formulário oficial **RELATÓRIO DE AVALIAÇÃO E CONDUTA NUTRICIONAL** (corrigidos títulos duplicados do Google Forms e convertido `Consumo frequente de` em múltipla seleção).
+  - Nova rota pública curta **`https://nexa-index.web.app/nutricao`** (também aceita `/nutri` e `/anamnese-nutricao`) sem login ou senha, com cálculo automático de IMC e classificação OMS.
+  - **CPF Obrigatório com Vínculo Automático:** ao informar 11 dígitos válidos, consulta a Cloud Function `lookupPatientByCpfForNutrition`, pré-preenche dados cadastrais/peso seco ou carrega avaliação anterior para atualização e impede envio sem CPF válido.
+- **Banco Real no Firestore & Backend (`firestore.rules`, `functions/index.js`, `multiService.js`):**
+  - Refatorado helper compartilhado `lookupPatientByCpfInCollection` mantendo retrocompatibilidade total com `lookupPatientByCpfForSocial` e adicionando `lookupPatientByCpfForNutrition`.
+  - Liberada coleção `multi_nutrition_anamnesis` no Firestore com ID determinístico `nut-pat-${patientId}` para evitar duplicidades e sem seed fictício em produção.
+- **KPIs Clicáveis, Cards Analíticos, QR Code & Excel (`MultiNutritionAnamneseTab.jsx`, `NutritionAnamneseForm.jsx`, `MultiNutritionTab.jsx`, `MultiDashboardTab.jsx`):**
+  - Nova sub-aba **`Anamnese`** em **`.MULTI > Nutrição`** com 6 KPIs clicáveis (`Respondidos`, `Risco`, `Apetite`, `Deglutição`, `Náuseas`, `Lesões`), 4 cards analíticos (`Apetite`, `IMC`, `Intestino`, `Consumo`), modal QR Code/WhatsApp, ficha editável interna com conduta/CRN e exportação `.xlsx`.
+  - Painel **`.MULTI`** atualizado para somar as avaliações nutricionais no card de Nutrição.
+
 ## [v5.0.133] - 21 de Dezembro, 2026
 ### Nex-Ai CLINIC (.MULTI > Social / Cloud Functions) — Link Público `/social` sem Login, Vínculo Obrigatório por CPF, Banco Real Firestore & KPIs Analíticos
 - **Portal Público Curto sem Login/Senha (`App.jsx`, `SocialAnamnesePatientView.jsx`, `SocialAnamnesePublicPortal.jsx`):**

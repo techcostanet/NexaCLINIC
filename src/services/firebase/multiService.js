@@ -7,12 +7,14 @@ import { app } from './config';
 import { USE_MOCK, mockFirestore } from './mockDb';
 import { getPatients as getClinicPatients } from './patientService';
 import { cleanCpfDigits, formatCpf } from '../../utils/socialAnamnesisQuestions';
+import { calcularAlertasNutricionais, normalizeConsumoFrequente } from '../../utils/nutritionAnamnesisQuestions';
 import * as XLSX from 'xlsx';
 import initialPhysiotherapyData from '../../data/initialPhysiotherapyData.json';
 
 const STORAGE_KEY_SOCIAL = 'nexai_multi_social_anamneses';
 const STORAGE_KEY_PSY = 'nexai_multi_psychology_records';
 const STORAGE_KEY_NUTRI = 'nexai_multi_nutrition_records';
+const STORAGE_KEY_NUTRI_ANAMNESE = 'nexai_multi_nutrition_anamnesis';
 const STORAGE_KEY_FISIO = 'nexai_multi_physiotherapy_records';
 
 // Base mock inicial realista para resiliência offline e demonstração clínica imediata
@@ -390,6 +392,228 @@ export async function saveNutritionRecord(data, currentUser = null) {
   else list.unshift(record);
   localStorage.setItem(STORAGE_KEY_NUTRI, JSON.stringify(list));
   return record;
+}
+
+// -------------------------------------------------------------
+// NUTRIÇÃO: AVALIAÇÃO E CONDUTA NUTRICIONAL (/nutricao)
+// -------------------------------------------------------------
+
+function getLocalNutritionAnamneses() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NUTRI_ANAMNESE);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {
+    console.warn('Erro ao ler anamneses nutricionais locais:', e);
+  }
+  return [];
+}
+
+function setLocalNutritionAnamneses(data) {
+  try {
+    localStorage.setItem(STORAGE_KEY_NUTRI_ANAMNESE, JSON.stringify(data));
+  } catch (e) {
+    console.warn('Erro ao salvar anamneses nutricionais locais:', e);
+  }
+}
+
+export async function lookupPatientByCpfNutritionPublic(cpf) {
+  const digits = cleanCpfDigits(cpf);
+  if (digits.length !== 11) {
+    return { found: false, patient: null, existingAnamnese: null };
+  }
+
+  if (USE_MOCK) {
+    try {
+      const mod = await import('../../data/allEnrichedPatients.json');
+      const list = mod.default || mod || [];
+      const found = list.find(p => cleanCpfDigits(p.cpf) === digits);
+      if (!found) return { found: false, patient: null, existingAnamnese: null };
+      const localList = getLocalNutritionAnamneses();
+      const existing = localList.find(a => a.patientId === found.id || cleanCpfDigits(a.cpf) === digits) || null;
+      return {
+        found: true,
+        patient: {
+          id: found.id,
+          name: found.name || '',
+          cpf: formatCpf(digits),
+          chartNumber: found.chartNumber || '',
+          unitId: found.unitId || 'betim',
+          birthDate: found.birthDate || '',
+          phone: found.phone || '',
+          phoneSecondary: found.phoneSecondary || '',
+          address: found.address || '',
+          neighborhood: found.neighborhood || '',
+          city: found.city || '',
+          ubs: found.ubs || '',
+          room: found.room || '',
+          shift: found.shift || '',
+          dryWeight: found.dryWeight || found.pesoSeco || '',
+          treatmentType: found.treatmentType || found.tipoTratamento || ''
+        },
+        existingAnamnese: existing
+      };
+    } catch {
+      return { found: false, patient: null, existingAnamnese: null };
+    }
+  }
+
+  const res = await fetch('https://us-central1-nexa-index.cloudfunctions.net/lookupPatientByCpfForNutrition', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: { cpf: digits } })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json?.error) {
+    throw new Error(json?.error?.message || `HTTP ${res.status}`);
+  }
+  return json?.result || { found: false, patient: null, existingAnamnese: null };
+}
+
+export async function getNutritionAnamneses(unitId = null) {
+  if (USE_MOCK) {
+    const all = getLocalNutritionAnamneses();
+    if (unitId && unitId !== 'all') {
+      return all.filter(item => !item.unitId || item.unitId === unitId);
+    }
+    return all;
+  }
+
+  try {
+    const { getFirestore, collection, getDocs, query, where } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    let q = collection(db, 'multi_nutrition_anamnesis');
+    if (unitId && unitId !== 'all') {
+      q = query(q, where('unitId', '==', unitId));
+    }
+    const snap = await getDocs(q);
+    const docs = snap.docs
+      .map(doc => ({ id: doc.id, ...doc.data() }))
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    setLocalNutritionAnamneses(docs);
+    return docs;
+  } catch (err) {
+    console.warn('Firestore offline, utilizando cache local de anamneses nutricionais:', err);
+    const local = getLocalNutritionAnamneses();
+    return unitId && unitId !== 'all' ? local.filter(i => !i.unitId || i.unitId === unitId) : local;
+  }
+}
+
+export async function getNutritionAnamneseByPatientId(patientId) {
+  if (!patientId) return null;
+  const list = await getNutritionAnamneses();
+  return list.find(item => item.patientId === patientId) || null;
+}
+
+export async function saveNutritionAnamnese(anamneseData, currentUser = null) {
+  const now = new Date().toISOString();
+  const cpfDigits = cleanCpfDigits(anamneseData.cpf || anamneseData.cpfDigits || '');
+  const cpfFormatted = cpfDigits ? formatCpf(cpfDigits) : '';
+  const linkedPatientId = String(anamneseData.patientId || '').trim();
+  const id = anamneseData.id || (linkedPatientId ? `nut-pat-${linkedPatientId}` : `nut-anam-${Date.now()}`);
+
+  const record = {
+    ...anamneseData,
+    id,
+    cpf: cpfFormatted,
+    cpfDigits,
+    consumoFrequente: normalizeConsumoFrequente(anamneseData.consumoFrequente),
+    patientId: linkedPatientId,
+    patientLinked: Boolean(anamneseData.patientLinked || linkedPatientId),
+    unitId: anamneseData.unitId || 'betim',
+    updatedAt: now,
+    updatedBy: currentUser?.name || currentUser?.email || (anamneseData.origemPreenchimento === 'paciente' ? 'Portal Público (/nutricao)' : 'Sistema')
+  };
+
+  if (!anamneseData.createdAt) {
+    record.createdAt = now;
+  }
+
+  if (!USE_MOCK) {
+    const { getFirestore, doc, setDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await setDoc(doc(db, 'multi_nutrition_anamnesis', id), record, { merge: true });
+  }
+
+  const localList = getLocalNutritionAnamneses();
+  const existingIdx = localList.findIndex(x => x.id === id);
+  if (existingIdx >= 0) {
+    localList[existingIdx] = record;
+  } else {
+    localList.unshift(record);
+  }
+  setLocalNutritionAnamneses(localList);
+
+  return record;
+}
+
+export async function deleteNutritionAnamnese(id, currentUser = null) {
+  if (!id) return false;
+  const localList = getLocalNutritionAnamneses().filter(x => x.id !== id);
+  setLocalNutritionAnamneses(localList);
+
+  if (!USE_MOCK) {
+    try {
+      const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      await deleteDoc(doc(db, 'multi_nutrition_anamnesis', id));
+    } catch (err) {
+      console.warn('Erro ao remover anamnese nutricional no Firestore:', err);
+    }
+  }
+  return true;
+}
+
+export function exportNutritionAnamnesesToExcel(list, filename = 'Avaliacao_Nutricional_Pacientes.xlsx') {
+  if (!list || list.length === 0) return;
+
+  const rows = list.map((a, idx) => {
+    const alertas = calcularAlertasNutricionais(a).map(al => al.rotulo).join('; ');
+    const consumoArr = normalizeConsumoFrequente(a.consumoFrequente);
+    const consumoStr = consumoArr.join(', ') + (a.consumoFrequenteOutro ? ` (${a.consumoFrequenteOutro})` : '');
+    const intStr = (a.funcionamentoIntestinal || '') + (a.funcionamentoIntestinalOutro ? ` (${a.funcionamentoIntestinalOutro})` : '');
+
+    return {
+      'Nº': idx + 1,
+      'Paciente': a.nomeCompleto || 'NÃO INFORMADO',
+      'CPF': a.cpf || '',
+      'Vínculo': (a.patientLinked || a.patientId) ? 'Vinculado' : 'Pendente',
+      'Nascimento': a.dataNascimento || '',
+      'Telefone Principal': a.telefonePrincipal || '',
+      'Telefone Secundário': a.telefoneSecundario || '',
+      'Tratamento': a.tipoTratamento || '',
+      'Turno': a.escalaTurno || '',
+      'Sala': a.salaTratamento || '',
+      'Peso Seco': a.pesoSeco || '',
+      'Peso Pré HD': a.pesoPreHd || '',
+      'Peso Pós HD': a.pesoPosHd || '',
+      'Altura': a.altura || '',
+      'IMC': a.imc || '',
+      'Classificação IMC': a.classificacaoImc || '',
+      'Apetite': a.apetite || '',
+      'Mastigação': a.mastigacao || '',
+      'Deglutição': a.degluticao || '',
+      'Intestino': intStr,
+      'Náuseas': a.nauseasVomitos || '',
+      'Lesões': a.feridasLesoesPele || '',
+      'Preparo Alimentação': a.responsavelPreparo || '',
+      'Refeições Dia': a.numeroRefeicoesDia || '',
+      'Bebidas Habituais': a.bebidasHabituais || '',
+      'Líquidos mL Dia': a.consumoLiquidosMlDia || '',
+      'Hábitos Relevantes': a.habitosAlimentaresRelevantes || '',
+      'Consumo Frequente': consumoStr,
+      'Alertas': alertas,
+      'Conduta': a.condutaNutricional || '',
+      'Responsável': `${a.responsavelTecnico || ''} ${a.crnResponsavel || ''}`.trim(),
+      'Status': a.statusAcompanhamento || 'Triagem',
+      'Origem': a.origemPreenchimento === 'paciente' ? 'Link Paciente' : 'Nutrição',
+      'Data Registro': a.createdAt ? new Date(a.createdAt).toLocaleString('pt-BR') : ''
+    };
+  });
+
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Avaliação Nutricional');
+  XLSX.writeFile(workbook, filename);
 }
 
 // -------------------------------------------------------------

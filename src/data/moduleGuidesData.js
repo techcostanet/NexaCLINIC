@@ -3650,6 +3650,10 @@ export const MODULE_GUIDES = {
         desc: '6 KPIs clicáveis (Respondidos com vinculados, Prioritários, Alimentos, Transporte, Risco e Contato) e 4 cards analíticos em tempo real com barras proporcionais (Renda, Moradia, Transporte e Apoio).'
       },
       {
+        title: 'Avaliação Nutricional Completa com Link Público (/nutricao) e CPF Obrigatório',
+        desc: 'Sub-aba "Anamnese" em Nutrição com todas as perguntas oficiais do Relatório de Avaliação e Conduta Nutricional (identificação, tratamento, antropometria com cálculo automático de IMC e classificação, apetite, mastigação, deglutição, intestino, náuseas, lesões de pele, hábitos alimentares e consumo frequente). Possui rota pública curta sem login/senha (https://nexa-index.web.app/nutricao), QR Code, envio por WhatsApp, vínculo obrigatório por CPF na Cloud Function lookupPatientByCpfForNutrition, banco real multi_nutrition_anamnesis, 6 KPIs clicáveis (Respondidos, Risco, Apetite, Deglutição, Náuseas, Lesões), 4 cards analíticos (Apetite, IMC, Intestino, Consumo) e exportação em Excel (.xlsx).'
+      },
+      {
         title: 'Versão Editável do Serviço Social',
         desc: 'Visão clínica completa que permite à assistente social preencher diretamente ou editar/complementar qualquer resposta dada pelo paciente a qualquer momento.'
       },
@@ -3849,6 +3853,16 @@ export const MODULE_GUIDES = {
         ]
       },
       {
+        title: 'Como Enviar o Link Público de Avaliação Nutricional (/nutricao) e Analisar KPIs',
+        steps: [
+          'No módulo ".MULTI", acesse a aba "Nutrição" e selecione a sub-aba "Anamnese".',
+          'Clique no botão "Link" para abrir o QR Code e o endereço público curto (https://nexa-index.web.app/nutricao) sem login e sem senha.',
+          'Clique em "Copiar" ou "WhatsApp" para enviar ao paciente (ele precisará informar o CPF válido de 11 dígitos para vincular automaticamente ao prontuário).',
+          'Acompanhe os 6 KPIs clicáveis (Respondidos, Risco, Apetite, Deglutição, Náuseas e Lesões) e os 4 cards analíticos (Apetite, IMC, Intestino e Consumo).',
+          'Clique em "Editar" para complementar a conduta nutricional, CRN e status, ou em "Exportar" para baixar a planilha Excel (.xlsx).'
+        ]
+      },
+      {
         title: 'Como Exportar Relatórios em Excel (.xlsx)',
         steps: [
           'No cabeçalho do módulo ".MULTI", clique no botão "Relatórios" ou no botão "Exportar" na aba Social ou Fisioterapia.',
@@ -3897,6 +3911,10 @@ export const MODULE_GUIDES = {
       {
         pergunta: 'Como funciona o cálculo de Previsão Preditiva com IA para compras de alimentos?',
         resposta: 'O algoritmo analisa a média diária de consumo real e a taxa de descarte histórico de cada alimento nos últimos 60 dias. Aplicando o horizonte de dias selecionado (ex: 7 ou 14 dias) e a margem de segurança definida, a IA calcula a quantidade exata recomendada para compra, estima o investimento total e projeta a economia financeira gerada ao reduzir excessos de produção e descartes.'
+      },
+      {
+        pergunta: 'Como funciona o link público de Avaliação Nutricional (/nutricao)?',
+        resposta: 'Qualquer paciente pode acessar https://nexa-index.web.app/nutricao pelo celular sem login ou senha. No primeiro passo é obrigatório informar o CPF (11 dígitos), que consulta com segurança o cadastro da clínica para pré-preencher dados e vincular automaticamente ao prontuário correto. Ao enviar, a avaliação entra na hora na aba Nutrição -> Anamnese com cálculo automático de IMC, alertas nutricionais e atualização dos KPIs e cards.'
       },
       {
         pergunta: 'Como funciona o motor de busca de pacientes na Nutrição?',

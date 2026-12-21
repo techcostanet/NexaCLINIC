@@ -1386,11 +1386,11 @@ exports.generateMonthlyMaintenancePreventivesNow = functions.https.onCall(async 
 });
 
 /**
- * Busca pública e segura de paciente exclusivamente pelo CPF (11 dígitos)
- * para pré-preenchimento e vínculo no formulário público de Anamnese Social (/social).
+ * Helper compartilhado: busca pública e segura de paciente exclusivamente pelo CPF (11 dígitos)
+ * para pré-preenchimento e vínculo nos formulários públicos do .MULTI (/social e /nutricao).
  * Não expõe a lista completa de pacientes.
  */
-exports.lookupPatientByCpfForSocial = functions.https.onCall(async (data) => {
+async function lookupPatientByCpfInCollection(data, collectionName) {
   try {
     const rawCpf = String(data?.cpf || '');
     const digits = rawCpf.replace(/\D/g, '').slice(0, 11);
@@ -1412,7 +1412,13 @@ exports.lookupPatientByCpfForSocial = functions.https.onCall(async (data) => {
 
     // 2. Fallback: caso algum CPF esteja gravado com máscara diferente
     if (!matchedDoc) {
-      const allSnap = await db.collection('patients').select('name', 'nome', 'cpf', 'chartNumber', 'unitId', 'birthDate', 'dataNascimento', 'data_nascimento', 'phone', 'telefone', 'telefonePrincipal', 'phoneSecondary', 'telefoneSecundario', 'address', 'endereco', 'neighborhood', 'bairro', 'city', 'cidade', 'ubs', 'ubsReferencia', 'room', 'sala', 'shift', 'turno', 'treatmentStatus').get();
+      const allSnap = await db.collection('patients').select(
+        'name', 'nome', 'cpf', 'chartNumber', 'unitId', 'birthDate', 'dataNascimento', 'data_nascimento',
+        'phone', 'telefone', 'telefonePrincipal', 'phoneSecondary', 'telefoneSecundario',
+        'address', 'endereco', 'neighborhood', 'bairro', 'city', 'cidade',
+        'ubs', 'ubsReferencia', 'room', 'sala', 'shift', 'turno',
+        'dryWeight', 'pesoSeco', 'treatmentType', 'tipoTratamento', 'treatmentStatus'
+      ).get();
       matchedDoc = allSnap.docs.find((d) => {
         const pCpf = String(d.data()?.cpf || '').replace(/\D/g, '');
         return pCpf === digits;
@@ -1438,14 +1444,16 @@ exports.lookupPatientByCpfForSocial = functions.https.onCall(async (data) => {
       city: p.city || p.cidade || '',
       ubs: p.ubs || p.ubsReferencia || '',
       room: p.room || p.sala || '',
-      shift: p.shift || p.turno || ''
+      shift: p.shift || p.turno || '',
+      dryWeight: p.dryWeight || p.pesoSeco || '',
+      treatmentType: p.treatmentType || p.tipoTratamento || ''
     };
 
-    // Verifica se já existe anamnese preenchida para este paciente/CPF
+    // Verifica se já existe anamnese preenchida para este paciente/CPF na coleção alvo
     let existingAnamnese = null;
     const [exByPat, exByCpf] = await Promise.all([
-      db.collection('multi_social_anamnesis').where('patientId', '==', matchedDoc.id).limit(1).get(),
-      db.collection('multi_social_anamnesis').where('cpfDigits', '==', digits).limit(1).get()
+      db.collection(collectionName).where('patientId', '==', matchedDoc.id).limit(1).get(),
+      db.collection(collectionName).where('cpfDigits', '==', digits).limit(1).get()
     ]);
 
     const existingDoc = !exByPat.empty ? exByPat.docs[0] : (!exByCpf.empty ? exByCpf.docs[0] : null);
@@ -1459,10 +1467,18 @@ exports.lookupPatientByCpfForSocial = functions.https.onCall(async (data) => {
       existingAnamnese
     };
   } catch (err) {
-    console.error('[lookupPatientByCpfForSocial] Erro:', err);
+    console.error(`[lookupPatientByCpf:${collectionName}] Erro:`, err);
     if (err instanceof functions.https.HttpsError) throw err;
     throw new functions.https.HttpsError('internal', err.message || 'Erro ao localizar paciente por CPF.');
   }
+}
+
+exports.lookupPatientByCpfForSocial = functions.https.onCall(async (data) => {
+  return lookupPatientByCpfInCollection(data, 'multi_social_anamnesis');
+});
+
+exports.lookupPatientByCpfForNutrition = functions.https.onCall(async (data) => {
+  return lookupPatientByCpfInCollection(data, 'multi_nutrition_anamnesis');
 });
 
 

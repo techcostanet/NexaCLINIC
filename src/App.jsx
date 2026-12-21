@@ -23,6 +23,7 @@ import ReusePanel from './components/reuse/ReusePanel';
 import MultiPanel from './components/multi/MultiPanel';
 import CommissionsPanel from './components/commissions/CommissionsPanel';
 import SocialAnamnesePublicPortal from './components/multi/SocialAnamnesePublicPortal';
+import NutritionAnamnesePublicPortal from './components/multi/NutritionAnamnesePublicPortal';
 import SupplierQuotePortal from './components/purchasing/SupplierQuotePortal';
 import MachineTicketPortal from './components/maintenance/MachineTicketPortal';
 import TvCallPanel from './components/tv/TvCallPanel';
@@ -53,12 +54,23 @@ export default function App() {
     (pathname.startsWith('/treinamento/') ? pathname.split('/')[2] : null);
   const certificateId = urlParams.get('certificado') || urlParams.get('cert') || 
     (pathname.startsWith('/certificado/') ? pathname.split('/')[2] : null);
-  const isSocialPath = pathname === '/social' || pathname.startsWith('/social/') ||
+  const isNutritionPath = pathname === '/nutricao' || pathname.startsWith('/nutricao/') ||
+    pathname === '/nutri' || pathname.startsWith('/nutri/') ||
+    pathname === '/anamnese-nutricao' || pathname.startsWith('/anamnese-nutricao') ||
+    hash.includes('nutricao');
+  const nutritionAnamneseParam = urlParams.get('anamnese_nutricao') || urlParams.get('nutricao_form') ||
+    (urlParams.has('nutricao') ? 'novo' : null) ||
+    (isNutritionPath ? 'novo' : null);
+  const isSocialPath = !isNutritionPath && (
+    pathname === '/social' || pathname.startsWith('/social/') ||
     pathname === '/anamnese' || pathname.startsWith('/anamnese') ||
-    hash.includes('social') || hash.includes('anamnese');
-  const socialAnamneseParam = urlParams.get('anamnese_social') || urlParams.get('social_form') ||
+    hash.includes('social') || hash.includes('anamnese')
+  );
+  const socialAnamneseParam = !nutritionAnamneseParam ? (
+    urlParams.get('anamnese_social') || urlParams.get('social_form') ||
     (urlParams.has('social') ? 'novo' : null) ||
-    (isSocialPath ? 'novo' : null);
+    (isSocialPath ? 'novo' : null)
+  ) : null;
   const isMealPortal = pathname === '/portal' || pathname.startsWith('/portal/') ||
     pathname === '/marmita' || pathname === '/marmitas' || pathname.startsWith('/marmita') || 
     hash.includes('portal') || hash.includes('marmita') || hash.includes('refeicao') ||
@@ -198,6 +210,20 @@ export default function App() {
       <ErrorBoundary>
         <CertificateVerifyPortal 
           certificateId={certificateId} 
+          onExitPortal={() => {
+            window.location.href = window.location.origin;
+          }} 
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  // Se o link acessado for do formulário de Avaliação Nutricional (/nutricao)
+  if (nutritionAnamneseParam) {
+    return (
+      <ErrorBoundary>
+        <NutritionAnamnesePublicPortal 
+          patientId={nutritionAnamneseParam} 
           onExitPortal={() => {
             window.location.href = window.location.origin;
           }} 

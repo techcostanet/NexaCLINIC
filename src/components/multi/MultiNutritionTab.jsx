@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Apple, Plus, Search, Save, X, Activity, User, Check, RefreshCw, Edit2,
-  LayoutDashboard, Trash2, PackagePlus, TrendingUp, Sparkles, Package, Users, Utensils, Boxes
+  LayoutDashboard, Trash2, PackagePlus, TrendingUp, Sparkles, Package, Users, Utensils, Boxes, ClipboardList
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import { getNutritionRecords, saveNutritionRecord } from '../../services/firebase/multiService';
+import MultiNutritionAnamneseTab from './MultiNutritionAnamneseTab';
 import FoodDashboard from './food/FoodDashboard';
 import FoodMealsTab from './food/FoodMealsTab';
 import FoodWasteTab from './food/FoodWasteTab';
@@ -30,6 +31,7 @@ export default function MultiNutritionTab({ unitId = 'betim', currentUser = null
 
   const subAbas = [
     { id: 'marmitas', rotulo: 'Marmitas', icone: Utensils },
+    { id: 'anamnese', rotulo: 'Anamnese', icone: ClipboardList },
     { id: 'pacientes', rotulo: 'Pacientes', icone: Users },
     { id: 'sobras', rotulo: 'Sobras', icone: Trash2 },
     { id: 'estoque', rotulo: 'Estoque', icone: Boxes },
@@ -317,6 +319,9 @@ export default function MultiNutritionTab({ unitId = 'betim', currentUser = null
 
       {/* 1. CONTROLE DE MARMITAS DE FUNCIONÁRIOS */}
       {subTab === 'marmitas' && <FoodMealsTab />}
+
+      {/* 1B. ANAMNESE NUTRICIONAL (LINK PÚBLICO /nutricao + CPF) */}
+      {subTab === 'anamnese' && <MultiNutritionAnamneseTab unitId={unitId} currentUser={currentUser} />}
 
       {/* 2. ESTOQUE DA NUTRIÇÃO (INTEGRADO AO .STOCK) */}
       {subTab === 'estoque' && <NutritionStockTab unitId={unitId} currentUser={currentUser} />}
