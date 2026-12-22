@@ -1,14 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { X, FileText, Download, Printer, CheckCircle2, HeartHandshake, Activity } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { X, Download, Printer, HeartHandshake } from 'lucide-react';
 import { 
   getSocialAnamneses, exportSocialAnamnesesToExcel,
-  getPhysiotherapyRecords, exportPhysiotherapyToExcel
+  getPhysiotherapyRecords, exportPhysiotherapyToExcel,
+  getNutritionAnamneses, exportNutritionAnamnesesToExcel,
+  getPsychologyAnamneses, exportPsychologyAnamnesesToExcel
 } from '../../services/firebase/multiService';
+import { calcularAlertasNutricionais } from '../../utils/nutritionAnamnesisQuestions';
+import { calcularAlertasPsicologicos } from '../../utils/psychologyAnamnesisQuestions';
 
 export default function MultiReportsModal({ isOpen, onClose, unitId = 'betim' }) {
   const [selectedReport, setSelectedReport] = useState('1');
   const [anamneses, setAnamneses] = useState([]);
   const [fisioRecords, setFisioRecords] = useState([]);
+  const [nutriAnamneses, setNutriAnamneses] = useState([]);
+  const [psyAnamneses, setPsyAnamneses] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -20,12 +26,16 @@ export default function MultiReportsModal({ isOpen, onClose, unitId = 'betim' })
   const loadData = async () => {
     setLoading(true);
     try {
-      const [dataSocial, dataFisio] = await Promise.all([
+      const [dataSocial, dataFisio, dataNutri, dataPsy] = await Promise.all([
         getSocialAnamneses(unitId),
-        getPhysiotherapyRecords(unitId)
+        getPhysiotherapyRecords(unitId),
+        getNutritionAnamneses(unitId),
+        getPsychologyAnamneses(unitId)
       ]);
       setAnamneses(dataSocial || []);
       setFisioRecords(dataFisio || []);
+      setNutriAnamneses(dataNutri || []);
+      setPsyAnamneses(dataPsy || []);
     } catch (e) {
       console.warn('Erro ao carregar dados:', e);
     } finally {
@@ -33,26 +43,83 @@ export default function MultiReportsModal({ isOpen, onClose, unitId = 'betim' })
     }
   };
 
+  const reportDatasets = useMemo(() => {
+    const socialRenda = anamneses.filter(a => a.dificuldadeAlimentos === 'Sim' || a.dificuldadeAlimentos === 'Às vezes' || a.rendaFamiliar?.includes('não possui'));
+    const socialTransp = anamneses.filter(a => a.dificuldadeTransporte === 'Sim' || a.dificuldadeTransporte === 'Às vezes');
+    const nutriRisco = nutriAnamneses.filter(a => {
+      const als = calcularAlertasNutricionais(a);
+      return a.statusAcompanhamento === 'Risco Nutricional' || als.some(x => x.gravidade === 'critica' || x.gravidade === 'alta');
+    });
+    const psyPrioritarios = psyAnamneses.filter(a => {
+      const als = calcularAlertasPsicologicos(a);
+      return a.gostariaConversarPsicologa === 'Sim' || a.statusAcompanhamento === 'Prioritário' || als.some(x => x.gravidade === 'critica' || x.gravidade === 'alta');
+    });
+
+    return {
+      '1': { list: anamneses, label: `${anamneses.length} anamneses sociais` },
+      '2': { list: socialRenda, label: `${socialRenda.length} casos de vulnerabilidade alimentar/renda` },
+      '3': { list: socialTransp, label: `${socialTransp.length} casos com dificuldade de transporte` },
+      '4': { list: fisioRecords, label: `${fisioRecords.length} registros de fisioterapia` },
+      '5': { list: nutriAnamneses, label: `${nutriAnamneses.length} avaliações nutricionais` },
+      '6': { list: nutriRisco, label: `${nutriRisco.length} pacientes em risco nutricional` },
+      '7': { list: psyAnamneses, label: `${psyAnamneses.length} avaliações psicológicas` },
+      '8': { list: psyPrioritarios, label: `${psyPrioritarios.length} prioritários ou solicitações` }
+    };
+  }, [anamneses, fisioRecords, nutriAnamneses, psyAnamneses]);
+
   if (!isOpen) return null;
 
   const handleExportExcel = () => {
+    const today = new Date().toISOString().substring(0, 10);
     if (selectedReport === '4') {
-      exportPhysiotherapyToExcel(fisioRecords, `Relatorio_Fisioterapia_${unitId}.xlsx`);
+      if (fisioRecords.length === 0) {
+        alert('Nenhum registro encontrado para exportar neste relatório.');
+        return;
+      }
+      exportPhysiotherapyToExcel(fisioRecords, `Relatorio_Fisioterapia_${unitId}_${today}.xlsx`);
+      return;
+    }
+    if (selectedReport === '5' || selectedReport === '6') {
+      const list = reportDatasets[selectedReport]?.list || [];
+      if (list.length === 0) {
+        alert('Nenhum registro encontrado para exportar neste relatório.');
+        return;
+      }
+      exportNutritionAnamnesesToExcel(list, `Relatorio_Nutricao_${selectedReport}_${unitId}_${today}.xlsx`);
+      return;
+    }
+    if (selectedReport === '7' || selectedReport === '8') {
+      const list = reportDatasets[selectedReport]?.list || [];
+      if (list.length === 0) {
+        alert('Nenhum registro encontrado para exportar neste relatório.');
+        return;
+      }
+      exportPsychologyAnamnesesToExcel(list, `Relatorio_Psicologia_${selectedReport}_${unitId}_${today}.xlsx`);
       return;
     }
 
-    let filtered = anamneses;
-    if (selectedReport === '2') {
-      filtered = anamneses.filter(a => a.dificuldadeAlimentos === 'Sim' || a.dificuldadeAlimentos === 'Às vezes' || a.rendaFamiliar?.includes('não possui'));
-    } else if (selectedReport === '3') {
-      filtered = anamneses.filter(a => a.dificuldadeTransporte === 'Sim' || a.dificuldadeTransporte === 'Às vezes');
+    const filtered = reportDatasets[selectedReport]?.list || [];
+    if (filtered.length === 0) {
+      alert('Nenhum registro encontrado para exportar neste relatório.');
+      return;
     }
-    exportSocialAnamnesesToExcel(filtered, `Relatorio_Multi_${selectedReport}_${unitId}.xlsx`);
+    exportSocialAnamnesesToExcel(filtered, `Relatorio_Social_${selectedReport}_${unitId}_${today}.xlsx`);
   };
 
   const handlePrint = () => {
     window.print();
   };
+
+  const reportOptions = [
+    { id: '1', title: '1. Censo Geral de Anamneses Sociais', desc: 'Listagem completa com moradia, renda, transporte e vínculo clínico' },
+    { id: '2', title: '2. Vulnerabilidade Alimentar e Renda', desc: 'Pacientes com dificuldade para comprar alimentos e extrema pobreza' },
+    { id: '3', title: '3. Transporte Sanitário e Acesso à Clínica', desc: 'Dificuldades de deslocamento, transporte da prefeitura e faltas' },
+    { id: '4', title: '4. Controle Clínico de Fisioterapia', desc: 'Aderência, sessões, dor, fraqueza, mobilidade e demandas por mês' },
+    { id: '5', title: '5. Avaliação Nutricional Completa', desc: 'Antropometria, IMC, apetite, mastigação, deglutição, intestino e consumo' },
+    { id: '6', title: '6. Nutrição — Risco Nutricional e Alertas', desc: 'Pacientes com baixo peso, disfagia, náuseas, lesões ou excesso hídrico' },
+    { id: '7', title: '7. Avaliação Psicológica Completa', desc: 'Estado emocional, sono, ansiedade, vivência na HD, apoio e histórico' },
+    { id: '8', title: '8. Psicologia — Prioritários e Solicitações', desc: 'Pacientes que solicitaram conversa com a psicóloga ou com alertas prioritários' }
+  ];
 
   return (
     <div style={styles.overlay}>
@@ -65,7 +132,7 @@ export default function MultiReportsModal({ isOpen, onClose, unitId = 'betim' })
             </div>
             <div>
               <h3 style={styles.title}>Relatórios Multiprofissionais</h3>
-              <p style={styles.subtitle}>Cuidado Multiprofissional Integrado</p>
+              <p style={styles.subtitle}>Social, Fisioterapia, Nutrição e Psicologia</p>
             </div>
           </div>
           <button type="button" onClick={onClose} style={styles.btnClose}>
@@ -75,67 +142,40 @@ export default function MultiReportsModal({ isOpen, onClose, unitId = 'betim' })
 
         {/* CONTEÚDO */}
         <div style={styles.body}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            <label style={styles.label}>Relatório:</label>
-            <div style={styles.reportOption} onClick={() => setSelectedReport('1')}>
-              <input type="radio" checked={selectedReport === '1'} onChange={() => setSelectedReport('1')} />
-              <div>
-                <div style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                  1. Censo Geral de Anamneses Sociais
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            <label style={styles.label}>Relatório</label>
+            {reportOptions.map(opt => {
+              const active = selectedReport === opt.id;
+              return (
+                <div
+                  key={opt.id}
+                  style={{
+                    ...styles.reportOption,
+                    borderColor: active ? '#7c3aed' : 'var(--border-color, #e2e8f0)',
+                    backgroundColor: active ? '#f5f3ff' : 'var(--bg-card, #ffffff)'
+                  }}
+                  onClick={() => setSelectedReport(opt.id)}
+                >
+                  <input type="radio" checked={active} onChange={() => setSelectedReport(opt.id)} style={{ accentColor: '#7c3aed' }} />
+                  <div>
+                    <div style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                      {opt.title}
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                      {opt.desc}
+                    </div>
+                  </div>
                 </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                  Listagem completa com moradia, renda, transporte e vínculo clínico
-                </div>
-              </div>
-            </div>
-
-            <div style={styles.reportOption} onClick={() => setSelectedReport('2')}>
-              <input type="radio" checked={selectedReport === '2'} onChange={() => setSelectedReport('2')} />
-              <div>
-                <div style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                  2. Vulnerabilidade Alimentar e Renda
-                </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                  Pacientes com dificuldade para comprar alimentos e extrema pobreza
-                </div>
-              </div>
-            </div>
-
-            <div style={styles.reportOption} onClick={() => setSelectedReport('3')}>
-              <input type="radio" checked={selectedReport === '3'} onChange={() => setSelectedReport('3')} />
-              <div>
-                <div style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                  3. Transporte Sanitário e Acesso à Clínica
-                </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                  Dificuldades de deslocamento, transporte da prefeitura e faltas
-                </div>
-              </div>
-            </div>
-
-            <div style={styles.reportOption} onClick={() => setSelectedReport('4')}>
-              <input type="radio" checked={selectedReport === '4'} onChange={() => setSelectedReport('4')} />
-              <div>
-                <div style={{ fontWeight: '700', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                  4. Controle Clínico de Fisioterapia
-                </div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                  Aderência, sessões, dor, fraqueza, mobilidade e demandas por mês
-                </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
 
           <div style={styles.previewBox}>
-            <div style={{ fontSize: '0.8rem', fontWeight: '700', color: '#475569' }}>
-              Registros no Período Atual:
+            <div style={{ fontSize: '0.78rem', fontWeight: '700', color: '#475569' }}>
+              Registros
             </div>
-            <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#7c3aed', marginTop: '0.25rem' }}>
-              {loading 
-                ? '...' 
-                : selectedReport === '4'
-                  ? `${fisioRecords.length} sessões de fisioterapia registradas`
-                  : `${anamneses.length} pacientes cadastrados`}
+            <div style={{ fontSize: '1.15rem', fontWeight: '800', color: '#7c3aed', marginTop: '0.2rem' }}>
+              {loading ? '...' : (reportDatasets[selectedReport]?.label || '0 registros')}
             </div>
           </div>
         </div>
@@ -178,7 +218,10 @@ const styles = {
     backgroundColor: 'var(--bg-card, #ffffff)',
     borderRadius: '16px',
     width: '100%',
-    maxWidth: '560px',
+    maxWidth: '600px',
+    maxHeight: '90vh',
+    display: 'flex',
+    flexDirection: 'column',
     border: '1px solid var(--border-color, #e2e8f0)',
     overflow: 'hidden',
     boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.15)'
@@ -187,7 +230,7 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: '1.25rem 1.5rem',
+    padding: '1.1rem 1.4rem',
     borderBottom: '1px solid var(--border-color, #e2e8f0)',
     backgroundColor: 'var(--bg-surface, #f8fafc)'
   },
@@ -200,23 +243,24 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center'
   },
-  title: { margin: 0, fontSize: '1.15rem', fontWeight: '700', color: 'var(--text-primary)' },
+  title: { margin: 0, fontSize: '1.1rem', fontWeight: '700', color: 'var(--text-primary)' },
   subtitle: { margin: '0.15rem 0 0 0', fontSize: '0.78rem', color: 'var(--text-secondary)' },
   btnClose: { background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' },
-  body: { padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' },
+  body: { padding: '1.25rem 1.4rem', display: 'flex', flexDirection: 'column', gap: '1rem', overflowY: 'auto', flex: 1 },
   label: { fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)' },
   reportOption: {
     display: 'flex',
     alignItems: 'center',
     gap: '0.75rem',
-    padding: '0.85rem 1rem',
+    padding: '0.75rem 0.9rem',
     borderRadius: '10px',
     border: '1.5px solid var(--border-color, #e2e8f0)',
     backgroundColor: 'var(--bg-card, #ffffff)',
-    cursor: 'pointer'
+    cursor: 'pointer',
+    transition: 'all 0.15s ease'
   },
   previewBox: {
-    padding: '1rem',
+    padding: '0.85rem',
     borderRadius: '10px',
     backgroundColor: 'var(--bg-surface, #f8fafc)',
     border: '1px solid var(--border-color, #e2e8f0)',
@@ -226,7 +270,7 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: '1rem 1.5rem',
+    padding: '0.95rem 1.4rem',
     borderTop: '1px solid var(--border-color, #e2e8f0)',
     backgroundColor: 'var(--bg-surface, #f8fafc)'
   },

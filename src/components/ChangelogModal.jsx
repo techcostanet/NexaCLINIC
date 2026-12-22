@@ -6,6 +6,18 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.136',
+      date: '22/12/2026',
+      title: 'Nex-Ai CLINIC (.MULTI > Psicologia) — Link Público /psicologia, CPF Obrigatório, KPIs & Relatórios',
+      description: 'Formulário oficial Relatório de Avaliação e Conduta da Psicologia conectado ao Firestore com link público curto (/psicologia), vínculo obrigatório por CPF, 6 KPIs clicáveis, 4 cards analíticos e consolidação de Nutrição e Psicologia nos Relatórios do .MULTI.',
+      changes: [
+        { type: 'Link Público (/psicologia)', text: 'Rota curta https://nexa-index.web.app/psicologia acessível sem login/senha, com QR Code e envio por WhatsApp na aba Psicologia > Anamnese.' },
+        { type: 'Vínculo por CPF', text: 'Validação obrigatória de CPF (11 dígitos) consultando a Cloud Function lookupPatientByCpfForPsychology para pré-preencher e conectar ao prontuário.' },
+        { type: 'KPIs & Cards Analíticos', text: '6 KPIs clicáveis (Respondidos, Prioritários, Solicitações, Ansiedade, Sono, Apoio) + 4 cards analíticos (Emocional, Sono, Apoio e Assuntos) + exportação Excel (.xlsx).' },
+        { type: 'Relatórios .MULTI', text: 'Modal Relatórios Multiprofissionais expandido para 8 relatórios incluindo Nutrição (Completa e Risco) e Psicologia (Completa e Prioritários/Solicitações).' }
+      ]
+    },
+    {
       version: 'v5.0.135',
       date: '22/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE) — Auditoria Clicável por Centro de Custo & Reclassificação Direta',

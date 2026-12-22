@@ -24,6 +24,7 @@ import MultiPanel from './components/multi/MultiPanel';
 import CommissionsPanel from './components/commissions/CommissionsPanel';
 import SocialAnamnesePublicPortal from './components/multi/SocialAnamnesePublicPortal';
 import NutritionAnamnesePublicPortal from './components/multi/NutritionAnamnesePublicPortal';
+import PsychologyAnamnesePublicPortal from './components/multi/PsychologyAnamnesePublicPortal';
 import SupplierQuotePortal from './components/purchasing/SupplierQuotePortal';
 import MachineTicketPortal from './components/maintenance/MachineTicketPortal';
 import TvCallPanel from './components/tv/TvCallPanel';
@@ -61,12 +62,23 @@ export default function App() {
   const nutritionAnamneseParam = urlParams.get('anamnese_nutricao') || urlParams.get('nutricao_form') ||
     (urlParams.has('nutricao') ? 'novo' : null) ||
     (isNutritionPath ? 'novo' : null);
-  const isSocialPath = !isNutritionPath && (
+  const isPsychologyPath = !isNutritionPath && (
+    pathname === '/psicologia' || pathname.startsWith('/psicologia/') ||
+    pathname === '/psico' || pathname.startsWith('/psico/') ||
+    pathname === '/anamnese-psicologia' || pathname.startsWith('/anamnese-psicologia') ||
+    hash.includes('psicologia')
+  );
+  const psychologyAnamneseParam = !nutritionAnamneseParam ? (
+    urlParams.get('anamnese_psicologia') || urlParams.get('psicologia_form') ||
+    (urlParams.has('psicologia') ? 'novo' : null) ||
+    (isPsychologyPath ? 'novo' : null)
+  ) : null;
+  const isSocialPath = !isNutritionPath && !isPsychologyPath && (
     pathname === '/social' || pathname.startsWith('/social/') ||
     pathname === '/anamnese' || pathname.startsWith('/anamnese') ||
     hash.includes('social') || hash.includes('anamnese')
   );
-  const socialAnamneseParam = !nutritionAnamneseParam ? (
+  const socialAnamneseParam = (!nutritionAnamneseParam && !psychologyAnamneseParam) ? (
     urlParams.get('anamnese_social') || urlParams.get('social_form') ||
     (urlParams.has('social') ? 'novo' : null) ||
     (isSocialPath ? 'novo' : null)
@@ -224,6 +236,20 @@ export default function App() {
       <ErrorBoundary>
         <NutritionAnamnesePublicPortal 
           patientId={nutritionAnamneseParam} 
+          onExitPortal={() => {
+            window.location.href = window.location.origin;
+          }} 
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  // Se o link acessado for do formulário de Avaliação Psicológica (/psicologia)
+  if (psychologyAnamneseParam) {
+    return (
+      <ErrorBoundary>
+        <PsychologyAnamnesePublicPortal 
+          patientId={psychologyAnamneseParam} 
           onExitPortal={() => {
             window.location.href = window.location.origin;
           }} 

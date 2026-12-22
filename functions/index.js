@@ -1481,5 +1481,9 @@ exports.lookupPatientByCpfForNutrition = functions.https.onCall(async (data) => 
   return lookupPatientByCpfInCollection(data, 'multi_nutrition_anamnesis');
 });
 
+exports.lookupPatientByCpfForPsychology = functions.https.onCall(async (data) => {
+  return lookupPatientByCpfInCollection(data, 'multi_psychology_anamnesis');
+});
+
 
 

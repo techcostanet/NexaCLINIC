@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Brain, Plus, Search, Filter, Calendar, User, Save, X, 
-  Printer, CheckCircle2, AlertCircle, Clock, FileText 
+  Printer, CheckCircle2, AlertCircle, Clock, FileText, ClipboardList 
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import { getPsychologyRecords, savePsychologyRecord } from '../../services/firebase/multiService';
+import MultiPsychologyAnamneseTab from './MultiPsychologyAnamneseTab';
 
 export default function MultiPsychologyTab({ unitId = 'betim', currentUser = null }) {
+  const [subTab, setSubTab] = useState('anamnese'); // 'anamnese' | 'evolucoes'
   const [records, setRecords] = useState([]);
   const [clinicPatients, setClinicPatients] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -88,8 +90,45 @@ export default function MultiPsychologyTab({ unitId = 'betim', currentUser = nul
     }
   };
 
+  const subAbas = [
+    { id: 'anamnese', rotulo: 'Anamnese', icone: ClipboardList },
+    { id: 'evolucoes', rotulo: 'Evoluções', icone: Brain }
+  ];
+
   return (
     <div style={styles.container}>
+      {/* SUB-ABAS DA PSICOLOGIA (1 PALAVRA) */}
+      <div style={styles.subTabsContainer}>
+        {subAbas.map((tab) => {
+          const Icon = tab.icone;
+          const isActive = subTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSubTab(tab.id)}
+              style={{
+                ...styles.subTabButton,
+                backgroundColor: isActive ? 'var(--bg-card, #ffffff)' : 'transparent',
+                color: isActive ? '#7c3aed' : 'var(--text-secondary, #64748b)',
+                borderBottom: isActive ? '2px solid #7c3aed' : '2px solid transparent',
+                fontWeight: isActive ? 700 : 500,
+                boxShadow: isActive ? '0 1px 3px rgba(0,0,0,0.04)' : 'none'
+              }}
+            >
+              <Icon size={15} />
+              <span>{tab.rotulo}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {subTab === 'anamnese' && (
+        <MultiPsychologyAnamneseTab unitId={unitId} currentUser={currentUser} />
+      )}
+
+      {subTab === 'evolucoes' && (
+        <>
       {/* BARRA DE AÇÕES */}
       <div style={styles.actionsBar}>
         <div style={styles.searchBox}>
@@ -327,12 +366,32 @@ export default function MultiPsychologyTab({ unitId = 'betim', currentUser = nul
           </div>
         </div>
       )}
+        </>
+      )}
     </div>
   );
 }
 
 const styles = {
   container: { display: 'flex', flexDirection: 'column', gap: '1.25rem' },
+  subTabsContainer: {
+    display: 'flex',
+    gap: '0.5rem',
+    borderBottom: '1px solid var(--border-color, #e2e8f0)',
+    paddingBottom: '0.15rem',
+    flexWrap: 'wrap'
+  },
+  subTabButton: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.45rem',
+    padding: '0.55rem 0.95rem',
+    borderRadius: '8px 8px 0 0',
+    border: 'none',
+    cursor: 'pointer',
+    fontSize: '0.86rem',
+    transition: 'all 0.15s ease'
+  },
   actionsBar: {
     display: 'flex',
     justifyContent: 'space-between',

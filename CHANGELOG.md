@@ -1,3 +1,14 @@
+## [v5.0.136] - 22 de Dezembro, 2026
+### Nex-Ai CLINIC (.MULTI > Psicologia / Cloud Functions / Relatórios) — Avaliação Psicológica com Link Público `/psicologia`, CPF Obrigatório, KPIs & Relatórios Consolidados
+- **Formulário Oficial & Link Público `/psicologia` (`psychologyAnamnesisQuestions.js`, `PsychologyAnamnesePatientView.jsx`, `PsychologyAnamnesePublicPortal.jsx`, `App.jsx`):**
+  - Implantadas 100% das 22 perguntas e opções do formulário oficial **RELATÓRIO DE AVALIAÇÃO E CONDUTA DA PSICOLOGIA** em 4 etapas guiadas (*Identificação, Emocional, Vivência e Histórico*).
+  - Nova rota pública curta **`https://nexa-index.web.app/psicologia`** (também aceita `/psico` e `/anamnese-psicologia`) sem login ou senha, com validação obrigatória de CPF (11 dígitos) consultando a Cloud Function `lookupPatientByCpfForPsychology` para pré-preenchimento e vínculo automático.
+- **Banco Real no Firestore & Backend (`firestore.rules`, `functions/index.js`, `multiService.js`):**
+  - Liberada coleção `multi_psychology_anamnesis` no Firestore com ID determinístico `psy-pat-${patientId}` e exportação nativa para Excel (`.xlsx`).
+- **KPIs Clicáveis, Cards Analíticos & Relatórios Consolidados (`MultiPsychologyAnamneseTab.jsx`, `PsychologyAnamneseForm.jsx`, `MultiPsychologyTab.jsx`, `MultiDashboardTab.jsx`, `MultiReportsModal.jsx`):**
+  - Nova sub-aba **`Anamnese`** em **`.MULTI > Psicologia`** (junto à sub-aba `Evoluções`) com 6 KPIs clicáveis (`Respondidos`, `Prioritários`, `Solicitações`, `Ansiedade`, `Sono`, `Apoio`), 4 cards analíticos (`Emocional`, `Sono`, `Apoio`, `Assuntos`), modal QR Code/WhatsApp e ficha editável interna com conduta e CRP.
+  - Modal **`.MULTI > Relatórios`** ampliado de 4 para **8 relatórios**, incorporando exportação direta de **Avaliação Nutricional**, **Risco Nutricional**, **Avaliação Psicológica** e **Psicologia — Prioritários e Solicitações**.
+
 ## [v5.0.135] - 22 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE) — Auditoria Clicável de Despesas por Centro de Custo & Base Betim Sincronizada
 - **Detalhamento Clicável por Centro de Custo (`FinancePanel.jsx`, `moduleGuidesData.js`):**

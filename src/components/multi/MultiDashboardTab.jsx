@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { 
-  getSocialAnamneses, getPsychologyRecords, getNutritionRecords, getNutritionAnamneses, getPhysiotherapyRecords 
+  getSocialAnamneses, getPsychologyRecords, getPsychologyAnamneses, getNutritionRecords, getNutritionAnamneses, getPhysiotherapyRecords 
 } from '../../services/firebase/multiService';
 import { calcularAlertasVulnerabilidade } from '../../utils/socialAnamnesisQuestions';
 
@@ -14,6 +14,7 @@ const COLORS = ['#7c3aed', '#0284c7', '#16a34a', '#ea580c', '#e11d48', '#8b5cf6'
 export default function MultiDashboardTab({ unitId = 'betim', onSelectTab }) {
   const [socialList, setSocialList] = useState([]);
   const [psyList, setPsyList] = useState([]);
+  const [psyAnamneses, setPsyAnamneses] = useState([]);
   const [nutriList, setNutriList] = useState([]);
   const [nutriAnamneses, setNutriAnamneses] = useState([]);
   const [fisioList, setFisioList] = useState([]);
@@ -26,15 +27,17 @@ export default function MultiDashboardTab({ unitId = 'betim', onSelectTab }) {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [soc, psy, nut, nutAnam, fis] = await Promise.all([
+      const [soc, psy, psyAnam, nut, nutAnam, fis] = await Promise.all([
         getSocialAnamneses(unitId),
         getPsychologyRecords(unitId),
+        getPsychologyAnamneses(unitId),
         getNutritionRecords(unitId),
         getNutritionAnamneses(unitId),
         getPhysiotherapyRecords(unitId)
       ]);
       setSocialList(soc || []);
       setPsyList(psy || []);
+      setPsyAnamneses(psyAnam || []);
       setNutriList(nut || []);
       setNutriAnamneses(nutAnam || []);
       setFisioList(fis || []);
@@ -93,9 +96,9 @@ export default function MultiDashboardTab({ unitId = 'betim', onSelectTab }) {
             <Brain size={22} />
           </div>
           <div>
-            <div style={styles.kpiVal}>{psyList.length}</div>
+            <div style={styles.kpiVal}>{psyAnamneses.length + psyList.length}</div>
             <div style={styles.kpiLabel}>Psicologia</div>
-            <div style={styles.kpiSub}>Evoluções clínicas</div>
+            <div style={styles.kpiSub}>Avaliações e evoluções</div>
           </div>
         </div>
 

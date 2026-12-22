@@ -3612,6 +3612,16 @@ export const MODULE_GUIDES = {
         ]
       },
       {
+        title: 'Como Enviar o Link Público de Avaliação Psicológica (/psicologia) e Analisar KPIs',
+        steps: [
+          'No módulo ".MULTI", acesse a aba "Psicologia" e mantenha selecionada a sub-aba "Anamnese".',
+          'Clique no botão "Link" para gerar o QR Code e copiar o endereço público curto (https://nexa-index.web.app/psicologia) sem login e sem senha.',
+          'Envie ao paciente via WhatsApp ou abra no tablet da recepção/salão; o paciente informa o CPF válido (11 dígitos) para pré-preenchimento e vínculo automático ao prontuário.',
+          'Monitore os 6 KPIs clicáveis (Respondidos, Prioritários, Solicitações, Ansiedade, Sono e Apoio) e os 4 cards analíticos (Emocional, Sono, Apoio e Assuntos).',
+          'Clique em "Editar" para registrar a conduta psicológica, CRP e status de acompanhamento, ou em "Exportar" para baixar a planilha Excel (.xlsx).'
+        ]
+      },
+      {
         title: 'Como Exportar Relatórios em Excel (.xlsx)',
         steps: [
           'Acesse a aba "Trocas" ou clique no botão "Relatórios" no cabeçalho do módulo.',
@@ -3689,6 +3699,10 @@ export const MODULE_GUIDES = {
       {
         title: 'Vínculo Inteligente com Cadastro de Pacientes',
         desc: 'Integração direta com o motor de busca global de pacientes do sistema, associando prontuário, turno e salão automaticamente a cada ficha fisioterapêutica.'
+      },
+      {
+        title: 'Avaliação Psicológica Completa com Link Público (/psicologia) e CPF Obrigatório',
+        desc: 'Sub-aba "Anamnese" em Psicologia com todas as 22 perguntas oficiais do Relatório de Avaliação e Conduta da Psicologia (identificação, tipo/turno de tratamento, sentimento nas últimas 2 semanas, estado emocional, sono, autoestima, ansiedade, significado da hemodiálise, dificuldades, rede e carência de apoio, histórico psicológico/psiquiátrico, medicações, hábitos, solicitação e assunto de conversa). Conta com link público curto (/psicologia), QR Code, envio via WhatsApp, vínculo obrigatório por CPF na Cloud Function lookupPatientByCpfForPsychology, 6 KPIs clicáveis (Respondidos, Prioritários, Solicitações, Ansiedade, Sono, Apoio), 4 cards analíticos e exportação em Excel (.xlsx).'
       },
       {
         title: 'Evoluções de Psicologia',
@@ -3880,6 +3894,16 @@ export const MODULE_GUIDES = {
         ]
       },
       {
+        title: 'Como Enviar o Link Público de Avaliação Psicológica (/psicologia) e Analisar KPIs',
+        steps: [
+          'No módulo ".MULTI", acesse a aba "Psicologia" e mantenha selecionada a sub-aba "Anamnese".',
+          'Clique no botão "Link" para gerar o QR Code e copiar o endereço público curto (https://nexa-index.web.app/psicologia) sem login e sem senha.',
+          'Envie ao paciente via WhatsApp ou abra no tablet da recepção/salão; o paciente informa o CPF válido (11 dígitos) para pré-preenchimento e vínculo automático ao prontuário.',
+          'Monitore os 6 KPIs clicáveis (Respondidos, Prioritários, Solicitações, Ansiedade, Sono e Apoio) e os 4 cards analíticos (Emocional, Sono, Apoio e Assuntos).',
+          'Clique em "Editar" para registrar a conduta psicológica, CRP e status de acompanhamento, ou em "Exportar" para baixar a planilha Excel (.xlsx).'
+        ]
+      },
+      {
         title: 'Como Exportar Relatórios em Excel (.xlsx)',
         steps: [
           'No cabeçalho do módulo ".MULTI", clique no botão "Relatórios" ou no botão "Exportar" na aba Social ou Fisioterapia.',
@@ -3932,6 +3956,10 @@ export const MODULE_GUIDES = {
       {
         pergunta: 'Como funciona o link público de Avaliação Nutricional (/nutricao)?',
         resposta: 'Qualquer paciente pode acessar https://nexa-index.web.app/nutricao pelo celular sem login ou senha. No primeiro passo é obrigatório informar o CPF (11 dígitos), que consulta com segurança o cadastro da clínica para pré-preencher dados e vincular automaticamente ao prontuário correto. Ao enviar, a avaliação entra na hora na aba Nutrição -> Anamnese com cálculo automático de IMC, alertas nutricionais e atualização dos KPIs e cards.'
+      },
+      {
+        pergunta: 'Como funciona o link público de Avaliação Psicológica (/psicologia)?',
+        resposta: 'Assim como nos módulos Social (/social) e Nutrição (/nutricao), o paciente acessa https://nexa-index.web.app/psicologia pelo celular sem login ou senha, valida o CPF de 11 dígitos (consultando com segurança o cadastro da clínica) e responde às etapas confidenciais. Ao finalizar, o registro entra em tempo real na aba Psicologia -> Anamnese com alertas automáticos e atualização dos KPIs.'
       },
       {
         pergunta: 'Como funciona o motor de busca de pacientes na Nutrição?',

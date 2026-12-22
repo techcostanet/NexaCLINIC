@@ -8,11 +8,13 @@ import { USE_MOCK, mockFirestore } from './mockDb';
 import { getPatients as getClinicPatients } from './patientService';
 import { cleanCpfDigits, formatCpf } from '../../utils/socialAnamnesisQuestions';
 import { calcularAlertasNutricionais, normalizeConsumoFrequente } from '../../utils/nutritionAnamnesisQuestions';
+import { calcularAlertasPsicologicos, normalizeMultiChoiceArray } from '../../utils/psychologyAnamnesisQuestions';
 import * as XLSX from 'xlsx';
 import initialPhysiotherapyData from '../../data/initialPhysiotherapyData.json';
 
 const STORAGE_KEY_SOCIAL = 'nexai_multi_social_anamneses';
 const STORAGE_KEY_PSY = 'nexai_multi_psychology_records';
+const STORAGE_KEY_PSY_ANAMNESE = 'nexai_multi_psychology_anamnesis';
 const STORAGE_KEY_NUTRI = 'nexai_multi_nutrition_records';
 const STORAGE_KEY_NUTRI_ANAMNESE = 'nexai_multi_nutrition_anamnesis';
 const STORAGE_KEY_FISIO = 'nexai_multi_physiotherapy_records';
@@ -759,6 +761,220 @@ export function exportPhysiotherapyToExcel(list, filename = 'Quadro_Indicadores_
   const worksheet = XLSX.utils.json_to_sheet(rows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Fisioterapia');
+  XLSX.writeFile(workbook, filename);
+}
+
+// -------------------------------------------------------------
+// PSICOLOGIA: AVALIAÇÃO E CONDUTA PSICOLÓGICA (/psicologia)
+// -------------------------------------------------------------
+
+function getLocalPsychologyAnamneses() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_PSY_ANAMNESE);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {
+    console.warn('Erro ao ler anamneses psicológicas locais:', e);
+  }
+  return [];
+}
+
+function setLocalPsychologyAnamneses(data) {
+  try {
+    localStorage.setItem(STORAGE_KEY_PSY_ANAMNESE, JSON.stringify(data));
+  } catch (e) {
+    console.warn('Erro ao salvar anamneses psicológicas locais:', e);
+  }
+}
+
+export async function lookupPatientByCpfPsychologyPublic(cpf) {
+  const digits = cleanCpfDigits(cpf);
+  if (digits.length !== 11) {
+    return { found: false, patient: null, existingAnamnese: null };
+  }
+
+  if (USE_MOCK) {
+    try {
+      const mod = await import('../../data/allEnrichedPatients.json');
+      const list = mod.default || mod || [];
+      const found = list.find(p => cleanCpfDigits(p.cpf) === digits);
+      if (!found) return { found: false, patient: null, existingAnamnese: null };
+      const localList = getLocalPsychologyAnamneses();
+      const existing = localList.find(a => a.patientId === found.id || cleanCpfDigits(a.cpf) === digits) || null;
+      return {
+        found: true,
+        patient: {
+          id: found.id,
+          name: found.name || '',
+          cpf: formatCpf(digits),
+          chartNumber: found.chartNumber || '',
+          unitId: found.unitId || 'betim',
+          birthDate: found.birthDate || '',
+          phone: found.phone || '',
+          phoneSecondary: found.phoneSecondary || '',
+          room: found.room || '',
+          shift: found.shift || '',
+          treatmentType: found.treatmentType || found.tipoTratamento || ''
+        },
+        existingAnamnese: existing
+      };
+    } catch {
+      return { found: false, patient: null, existingAnamnese: null };
+    }
+  }
+
+  const res = await fetch('https://us-central1-nexa-index.cloudfunctions.net/lookupPatientByCpfForPsychology', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: { cpf: digits } })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json?.error) {
+    throw new Error(json?.error?.message || `HTTP ${res.status}`);
+  }
+  return json?.result || { found: false, patient: null, existingAnamnese: null };
+}
+
+export async function getPsychologyAnamneses(unitId = null) {
+  if (USE_MOCK) {
+    const all = getLocalPsychologyAnamneses();
+    if (unitId && unitId !== 'all') {
+      return all.filter(item => !item.unitId || item.unitId === unitId);
+    }
+    return all;
+  }
+
+  try {
+    const { getFirestore, collection, getDocs, query, where } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    let q = collection(db, 'multi_psychology_anamnesis');
+    if (unitId && unitId !== 'all') {
+      q = query(q, where('unitId', '==', unitId));
+    }
+    const snap = await getDocs(q);
+    const docs = snap.docs
+      .map(doc => ({ id: doc.id, ...doc.data() }))
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    setLocalPsychologyAnamneses(docs);
+    return docs;
+  } catch (err) {
+    console.warn('Firestore offline, utilizando cache local de anamneses psicológicas:', err);
+    const local = getLocalPsychologyAnamneses();
+    return unitId && unitId !== 'all' ? local.filter(i => !i.unitId || i.unitId === unitId) : local;
+  }
+}
+
+export async function getPsychologyAnamneseByPatientId(patientId) {
+  if (!patientId) return null;
+  const list = await getPsychologyAnamneses();
+  return list.find(item => item.patientId === patientId) || null;
+}
+
+export async function savePsychologyAnamnese(anamneseData, currentUser = null) {
+  const now = new Date().toISOString();
+  const cpfDigits = cleanCpfDigits(anamneseData.cpf || anamneseData.cpfDigits || '');
+  const cpfFormatted = cpfDigits ? formatCpf(cpfDigits) : '';
+  const linkedPatientId = String(anamneseData.patientId || '').trim();
+  const id = anamneseData.id || (linkedPatientId ? `psy-pat-${linkedPatientId}` : `psy-anam-${Date.now()}`);
+
+  const record = {
+    ...anamneseData,
+    id,
+    cpf: cpfFormatted,
+    cpfDigits,
+    significadoHemodialise: normalizeMultiChoiceArray(anamneseData.significadoHemodialise),
+    dificuldadesTratamento: normalizeMultiChoiceArray(anamneseData.dificuldadesTratamento),
+    patientId: linkedPatientId,
+    patientLinked: Boolean(anamneseData.patientLinked || linkedPatientId),
+    unitId: anamneseData.unitId || 'betim',
+    updatedAt: now,
+    updatedBy: currentUser?.name || currentUser?.email || (anamneseData.origemPreenchimento === 'paciente' ? 'Portal Público (/psicologia)' : 'Sistema')
+  };
+
+  if (!anamneseData.createdAt) {
+    record.createdAt = now;
+  }
+
+  if (!USE_MOCK) {
+    const { getFirestore, doc, setDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await setDoc(doc(db, 'multi_psychology_anamnesis', id), record, { merge: true });
+  }
+
+  const localList = getLocalPsychologyAnamneses();
+  const existingIdx = localList.findIndex(x => x.id === id);
+  if (existingIdx >= 0) {
+    localList[existingIdx] = record;
+  } else {
+    localList.unshift(record);
+  }
+  setLocalPsychologyAnamneses(localList);
+
+  return record;
+}
+
+export async function deletePsychologyAnamnese(id, currentUser = null) {
+  if (!id) return false;
+  const localList = getLocalPsychologyAnamneses().filter(x => x.id !== id);
+  setLocalPsychologyAnamneses(localList);
+
+  if (!USE_MOCK) {
+    try {
+      const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      await deleteDoc(doc(db, 'multi_psychology_anamnesis', id));
+    } catch (err) {
+      console.warn('Erro ao remover anamnese psicológica no Firestore:', err);
+    }
+  }
+  return true;
+}
+
+export function exportPsychologyAnamnesesToExcel(list, filename = 'Avaliacao_Psicologica_Pacientes.xlsx') {
+  if (!list || list.length === 0) return;
+
+  const rows = list.map((a, idx) => {
+    const alertas = calcularAlertasPsicologicos(a).map(al => al.rotulo).join('; ');
+    const sigStr = normalizeMultiChoiceArray(a.significadoHemodialise).join(', ');
+    const difStr = normalizeMultiChoiceArray(a.dificuldadesTratamento).join(', ');
+
+    return {
+      'Nº': idx + 1,
+      'Paciente': a.nomeCompleto || 'NÃO INFORMADO',
+      'CPF': a.cpf || '',
+      'Vínculo': (a.patientLinked || a.patientId) ? 'Vinculado' : 'Pendente',
+      'Nascimento': a.dataNascimento || '',
+      'Telefone': a.telefonePrincipal || '',
+      'Tratamento': a.tipoTratamento || '',
+      'Turno': a.escalaTurno || '',
+      'Últimas 2 Semanas': a.comoTemSeSentido || '',
+      'Estado Emocional': a.estadoEmocionalAtual || '',
+      'Sono': a.sono || '',
+      'Afetou Autoestima': a.afetouAutoestima || '',
+      'Ansiedade': a.ansiedadeFrequencia || '',
+      'Significado HD': sigStr,
+      'Mais Difícil': difStr,
+      'Apoio Dia a Dia': a.apoioDiaADia || '',
+      'Falta Apoio': a.faltaApoio || '',
+      'Psicólogo Anterior': a.acompanhamentoPsicologoAnterior || '',
+      'Psiquiatra Anterior': a.acompanhamentoPsiquiatraAnterior || '',
+      'Medicações Humor/Sono': a.usaMedicacoesHumorSonoAnsiedade || '',
+      'Álcool': a.usoBebidaAlcoolica || '',
+      'Tabagismo': a.fuma || '',
+      'Substância Ilícita': a.usoSubstanciaIlicita || '',
+      'Solicitou Psicóloga': a.gostariaConversarPsicologa || '',
+      'Assunto': a.assuntoConversaPsicologa || '',
+      'Alertas': alertas,
+      'Conduta': a.condutaPsicologica || '',
+      'Responsável': `${a.responsavelTecnico || ''} ${a.crpResponsavel || ''}`.trim(),
+      'Status': a.statusAcompanhamento || 'Triagem',
+      'Origem': a.origemPreenchimento === 'paciente' ? 'Link Paciente' : 'Psicologia',
+      'Data Registro': a.createdAt ? new Date(a.createdAt).toLocaleString('pt-BR') : ''
+    };
+  });
+
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Avaliação Psicológica');
   XLSX.writeFile(workbook, filename);
 }
 
