@@ -22,6 +22,12 @@ import { STANDARD_ROLES, STANDARD_SECTORS, normalizeSingleWord, normalizeSectorN
 import { getEmployeeTrainingHistory } from '../services/firebase/hrService';
 import CertificateView from './training/CertificateView';
 import ModuleHeader from './common/ModuleHeader';
+import {
+  SICOOB_DOC_TYPES,
+  SICOOB_ADDRESS_TYPES,
+  SICOOB_STREET_TYPES,
+  SICOOB_UFS
+} from '../utils/sicoobSalaryAccountOptions';
 
 export const formatDateBR = (dateVal) => {
   if (!dateVal) return '-';
@@ -1716,7 +1722,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                         fontSize: '0.82rem',
                         cursor: 'pointer'
                       }}
-                      title={`Exportar dados bancários em Excel (${bankDataSummary.updated}/${bankDataSummary.total} preenchidos)`}
+                      title={`Exportar planilha Sicoob Conta Salário Massiva + Dados Bancários em Excel (${bankDataSummary.updated}/${bankDataSummary.total} bancários preenchidos)`}
                     >
                       <FileSpreadsheet size={16} /> Bancários ({bankDataSummary.updated}/{bankDataSummary.total})
                     </button>
@@ -2304,8 +2310,32 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                         </select>
                       </div>
                       <div className="form-group">
+                        <label>Documento</label>
+                        <select className="form-control" value={empForm.docType || '1-CARTEIRA DE IDENTIDADE'} onChange={e => setEmpForm({ ...empForm, docType: e.target.value })}>
+                          {SICOOB_DOC_TYPES.map(dt => (
+                            <option key={dt} value={dt}>{dt}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="form-group">
                         <label>RG</label>
                         <input type="text" className="form-control" value={empForm.rg} onChange={e => setEmpForm({ ...empForm, rg: e.target.value })} />
+                      </div>
+                      <div className="form-group">
+                        <label>Órgão</label>
+                        <input type="text" className="form-control" placeholder="Ex: SSP" value={empForm.rgIssuer || ''} onChange={e => setEmpForm({ ...empForm, rgIssuer: e.target.value })} />
+                      </div>
+                      <div className="form-group">
+                        <label>UF</label>
+                        <select className="form-control" value={empForm.rgUf || 'MG'} onChange={e => setEmpForm({ ...empForm, rgUf: e.target.value })}>
+                          {SICOOB_UFS.map(uf => (
+                            <option key={uf} value={uf}>{uf}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="form-group">
+                        <label>Emissão</label>
+                        <input type="date" className="form-control" value={empForm.rgIssueDate || ''} onChange={e => setEmpForm({ ...empForm, rgIssueDate: e.target.value })} />
                       </div>
                       <div className="form-group">
                         <label>Mãe</label>
@@ -2326,17 +2356,53 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                       <label>E-mail</label>
                       <input type="email" className="form-control" placeholder="nome@provedor.com" value={empForm.email} onChange={e => setEmpForm({ ...empForm, email: e.target.value })} />
                     </div>
+                    <div className="form-group">
+                      <label>CEP</label>
+                      <input type="text" className="form-control" placeholder="00000000" value={empForm.cep} onChange={e => setEmpForm({ ...empForm, cep: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label>Tipo</label>
+                      <select className="form-control" value={empForm.addressType || '0-RESIDENCIAL'} onChange={e => setEmpForm({ ...empForm, addressType: e.target.value })}>
+                        {SICOOB_ADDRESS_TYPES.map(t => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Logradouro</label>
+                      <select className="form-control" value={empForm.streetType || '33-RUA'} onChange={e => setEmpForm({ ...empForm, streetType: e.target.value })}>
+                        {SICOOB_STREET_TYPES.map(st => (
+                          <option key={st} value={st}>{st}</option>
+                        ))}
+                      </select>
+                    </div>
                     <div className="form-group" style={{ gridColumn: 'span 2' }}>
                       <label>Endereço</label>
-                      <input type="text" className="form-control" placeholder="Rua, número, bairro..." value={empForm.address} onChange={e => setEmpForm({ ...empForm, address: e.target.value })} />
+                      <input type="text" className="form-control" placeholder="Nome da rua, avenida..." value={empForm.address} onChange={e => setEmpForm({ ...empForm, address: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label>Número</label>
+                      <input type="text" className="form-control" placeholder="Ex: 123" value={empForm.addressNumber || ''} onChange={e => setEmpForm({ ...empForm, addressNumber: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label>Complemento</label>
+                      <input type="text" className="form-control" placeholder="Apto, bloco, casa..." value={empForm.addressComplement || ''} onChange={e => setEmpForm({ ...empForm, addressComplement: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label>Bairro</label>
+                      <input type="text" className="form-control" placeholder="Ex: Centro" value={empForm.neighborhood || ''} onChange={e => setEmpForm({ ...empForm, neighborhood: e.target.value })} />
                     </div>
                     <div className="form-group">
                       <label>Cidade</label>
                       <input type="text" className="form-control" value={empForm.city} onChange={e => setEmpForm({ ...empForm, city: e.target.value })} />
                     </div>
                     <div className="form-group">
-                      <label>CEP</label>
-                      <input type="text" className="form-control" placeholder="00000-000" value={empForm.cep} onChange={e => setEmpForm({ ...empForm, cep: e.target.value })} />
+                      <label>UF</label>
+                      <select className="form-control" value={empForm.state || 'MG'} onChange={e => setEmpForm({ ...empForm, state: e.target.value })}>
+                        {SICOOB_UFS.map(uf => (
+                          <option key={uf} value={uf}>{uf}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
                 )}
@@ -2404,8 +2470,18 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                       <label>Status</label>
                       <select className="form-control" value={empForm.status || 'Ativo'} onChange={e => setEmpForm({ ...empForm, status: e.target.value })}>
                         <option value="Ativo">🟢 Ativo (Trabalhando)</option>
+                        <option value="Afastado">🟡 Afastado</option>
+                        <option value="Aguardando Ativação">🔵 Aguardando Ativação</option>
                         <option value="Inativo">🔴 Inativo / Demitido</option>
                       </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Departamento</label>
+                      <input type="text" className="form-control" placeholder="Ex: Enfermagem" value={empForm.department || ''} onChange={e => setEmpForm({ ...empForm, department: e.target.value })} />
+                    </div>
+                    <div className="form-group">
+                      <label>Empresa</label>
+                      <input type="text" className="form-control" placeholder="Ex: DIALIZE BETIM SOLUCOES MEDICAS LTDA" value={empForm.company || ''} onChange={e => setEmpForm({ ...empForm, company: e.target.value })} />
                     </div>
                     {empForm.status === 'Inativo' && (
                       <div className="form-group">
@@ -2489,7 +2565,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                             fontSize: '0.8rem',
                             cursor: 'pointer'
                           }}
-                          title="Exportar planilha XLSX com dados bancários de todos os colaboradores"
+                          title="Exportar planilha Sicoob Conta Salário Massiva + Dados Bancários (.xlsx)"
                         >
                           <FileSpreadsheet size={15} /> Exportar
                         </button>

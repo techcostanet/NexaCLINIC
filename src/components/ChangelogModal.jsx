@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.137',
+      date: '22/12/2026',
+      title: 'Nex-Ai CLINIC (.HR) — Exportação Sicoob Conta Salário Massiva & Novos Campos',
+      description: 'Exportação bancária expandida para o modelo Sicoob Abertura de Conta Salário Massiva (17 colunas sem Tipo Cartão) com novos campos estruturados na ficha e base de funcionários atualizada (sem demitidos).',
+      changes: [
+        { type: 'Exportação Sicoob (.xlsx)', text: 'Planilha com 3 abas: Abertura Conta Salário (17 colunas oficiais sem Tipo Cartão), Dados Bancários (sem coluna PIN) e Dados (tabelas de domínio).' },
+        { type: 'Ficha do Colaborador', text: 'Novos campos Documento, Órgão, UF, Emissão, Tipo, Logradouro, Número, Complemento, Bairro, Departamento e Empresa, além dos status Afastado e Aguardando Ativação.' },
+        { type: 'Base Sincronizada', text: '132 colaboradores atualizados (122 endereços estruturados automaticamente), 1 reativado e 2 novos cadastrados no Firestore, ignorando os 231 registros Demitido.' }
+      ]
+    },
+    {
       version: 'v5.0.136',
       date: '22/12/2026',
       title: 'Nex-Ai CLINIC (.MULTI > Psicologia) — Link Público /psicologia, CPF Obrigatório, KPIs & Relatórios',

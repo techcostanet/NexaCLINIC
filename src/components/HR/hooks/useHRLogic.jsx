@@ -13,6 +13,17 @@ import { getTrainings, getTrainingSubmissions } from '../../../services/firebase
 import { getAllEmployeeBankUpdates } from '../../../services/firebase/mealService';
 import * as XLSX from 'xlsx';
 import { computeEmployeesExamOverview } from '../../common/OccupationalExamsTab';
+import {
+  SICOOB_DOC_TYPES,
+  SICOOB_ADDRESS_TYPES,
+  SICOOB_STREET_TYPES,
+  SICOOB_UFS,
+  parseBrazilianAddress,
+  splitPhoneDddAndMobile,
+  formatDateToBr,
+  formatCpfDigits,
+  formatCepDigits
+} from '../../../utils/sicoobSalaryAccountOptions';
 
 export const DEFAULT_DASHBOARD_LAYOUT = [
   { id: 'total_employees', title: 'Colaboradores', size: 'small' },
@@ -90,17 +101,28 @@ export function useHRLogic(currentUser) {
     gender: 'Feminino',
     birthDate: '',
     cpf: '',
+    docType: '1-CARTEIRA DE IDENTIDADE',
     rg: '',
+    rgIssuer: '',
+    rgUf: 'MG',
+    rgIssueDate: '',
     motherName: '',
     photo: '',
     phone: '',
     email: '',
+    addressType: '0-RESIDENCIAL',
+    streetType: '33-RUA',
     city: 'Betim',
     state: 'MG',
     address: '',
+    addressNumber: '',
+    addressComplement: '',
+    neighborhood: '',
     cep: '',
     role: '',
     sectorId: '',
+    department: '',
+    company: '',
     admissionDate: '',
     contractType: 'CLT',
     salary: '0',
@@ -346,17 +368,28 @@ export function useHRLogic(currentUser) {
       gender: 'Feminino',
       birthDate: '',
       cpf: '',
+      docType: '1-CARTEIRA DE IDENTIDADE',
       rg: '',
+      rgIssuer: '',
+      rgUf: 'MG',
+      rgIssueDate: '',
       motherName: '',
       photo: '',
       phone: '',
       email: '',
+      addressType: '0-RESIDENCIAL',
+      streetType: '33-RUA',
       city: 'Betim',
       state: 'MG',
       address: '',
+      addressNumber: '',
+      addressComplement: '',
+      neighborhood: '',
       cep: '',
       role: 'Enfermeiro(a)',
       sectorId: sectors[0]?.id || '',
+      department: '',
+      company: '',
       admissionDate: new Date().toISOString().substring(0, 10),
       contractType: 'CLT',
       salary: '3200',
@@ -382,23 +415,36 @@ export function useHRLogic(currentUser) {
   const handleOpenEmpEdit = (emp) => {
     setEditingEmp(emp);
     setEmpActiveTab('pessoais');
+    const parsedAddr = parseBrazilianAddress(emp.address || emp.rawAddress || '');
+    const needsParsedStreet = Boolean(emp.address && !emp.addressNumber && !emp.neighborhood && parsedAddr.street);
     setEmpForm({
       name: emp.name || '',
       registration: emp.registration || emp.code || emp.matricula || '',
       gender: emp.gender || 'Feminino',
       birthDate: emp.birthDate || '',
       cpf: emp.cpf || '',
+      docType: emp.docType || (emp.cnhNumber && !emp.rg ? '5-CARTEIRA NACIONAL DE HABILITAÇÃO CNH' : '1-CARTEIRA DE IDENTIDADE'),
       rg: emp.rg || '',
+      rgIssuer: emp.rgIssuer || '',
+      rgUf: emp.rgUf || emp.state || 'MG',
+      rgIssueDate: emp.rgIssueDate || '',
       motherName: emp.motherName || '',
       photo: emp.photo || '',
       phone: emp.phone || '',
       email: emp.email || '',
+      addressType: emp.addressType || '0-RESIDENCIAL',
+      streetType: emp.streetType || parsedAddr.streetType || '33-RUA',
       city: emp.city || 'Betim',
       state: emp.state || 'MG',
-      address: emp.address || '',
+      address: needsParsedStreet ? parsedAddr.street : (emp.address || ''),
+      addressNumber: emp.addressNumber || parsedAddr.number || '',
+      addressComplement: emp.addressComplement || parsedAddr.complement || '',
+      neighborhood: emp.neighborhood || parsedAddr.neighborhood || '',
       cep: emp.cep || '',
       role: emp.role || '',
       sectorId: emp.sectorId || (sectors[0]?.id || ''),
+      department: emp.department || '',
+      company: emp.company || '',
       admissionDate: emp.admissionDate || '',
       contractType: emp.contractType || 'CLT',
       salary: emp.salary ? emp.salary.toString() : '0',
@@ -1059,14 +1105,109 @@ export function useHRLogic(currentUser) {
       return showAlert('Nenhum colaborador disponível para exportar.', 'warning');
     }
 
-    const rows = list.map(e => {
+    const workbook = XLSX.utils.book_new();
+
+    // Aba 1: Abertura Conta Salário (modelo Sicoob 17 colunas - SEM TIPO CARTÃO)
+    const sicoobHeaders = [
+      'CPF BENEFICIÁRIO',
+      'NOME BENEFICIARIO',
+      'TIPO DE DOCUMENTO',
+      'NÚMERO DO DOCUMENTO',
+      'ORGÃO EXPEDIDOR',
+      'UF EXPEDIÇÃO',
+      'DATA DE EMISSÃO',
+      'TIPO ENDEREÇO',
+      'CEP',
+      'TIPO LOGRADOURO',
+      'ENDEREÇO',
+      'BAIRRO',
+      'NÚMERO',
+      'COMPLEMENTO',
+      'DDD',
+      'TELEFONE CELULAR',
+      'EMAIL'
+    ];
+
+    const sicoobRows = list.map(e => {
+      const parsedAddr = parseBrazilianAddress(e.address || e.rawAddress || '');
+      const hasStructuredStreet = Boolean(e.addressNumber || e.neighborhood);
+      const { ddd, mobile } = splitPhoneDddAndMobile(e.phone);
+      const docType = e.docType || (e.cnhNumber && !e.rg ? '5-CARTEIRA NACIONAL DE HABILITAÇÃO CNH' : '1-CARTEIRA DE IDENTIDADE');
+      const docNumber = String(e.rg || e.cnhNumber || '').trim();
+      const streetValue = hasStructuredStreet ? (e.address || '') : (parsedAddr.street || e.address || '');
+
+      return [
+        formatCpfDigits(e.cpf),
+        (e.name || '').toUpperCase().trim(),
+        docType,
+        docNumber,
+        (e.rgIssuer || '').toUpperCase().trim(),
+        (e.rgUf || e.state || 'MG').toUpperCase().trim(),
+        formatDateToBr(e.rgIssueDate),
+        e.addressType || '0-RESIDENCIAL',
+        formatCepDigits(e.cep),
+        e.streetType || parsedAddr.streetType || '33-RUA',
+        streetValue,
+        e.neighborhood || parsedAddr.neighborhood || '',
+        e.addressNumber || parsedAddr.number || '',
+        e.addressComplement || parsedAddr.complement || '',
+        ddd,
+        mobile,
+        (e.email || '').trim()
+      ];
+    });
+
+    const aoaSicoob = [
+      ['Abertura de Conta Salário Massiva'],
+      sicoobHeaders,
+      ...sicoobRows
+    ];
+    const wsSicoob = XLSX.utils.aoa_to_sheet(aoaSicoob);
+    wsSicoob['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 16 } }];
+    wsSicoob['!cols'] = [
+      { wch: 18 }, // CPF BENEFICIÁRIO
+      { wch: 38 }, // NOME BENEFICIARIO
+      { wch: 34 }, // TIPO DE DOCUMENTO
+      { wch: 20 }, // NÚMERO DO DOCUMENTO
+      { wch: 16 }, // ORGÃO EXPEDIDOR
+      { wch: 14 }, // UF EXPEDIÇÃO
+      { wch: 16 }, // DATA DE EMISSÃO
+      { wch: 18 }, // TIPO ENDEREÇO
+      { wch: 12 }, // CEP
+      { wch: 20 }, // TIPO LOGRADOURO
+      { wch: 34 }, // ENDEREÇO
+      { wch: 24 }, // BAIRRO
+      { wch: 10 }, // NÚMERO
+      { wch: 18 }, // COMPLEMENTO
+      { wch: 8 },  // DDD
+      { wch: 16 }, // TELEFONE CELULAR
+      { wch: 32 }  // EMAIL
+    ];
+    // Força formato texto nas colunas sensíveis (CPF, Doc, CEP, Número, DDD, Telefone)
+    const textCols = [0, 3, 8, 12, 14, 15];
+    for (let r = 2; r < aoaSicoob.length; r++) {
+      textCols.forEach(c => {
+        const cellRef = XLSX.utils.encode_cell({ r, c });
+        if (wsSicoob[cellRef]) {
+          wsSicoob[cellRef].t = 's';
+          wsSicoob[cellRef].z = '@';
+        }
+      });
+    }
+    XLSX.utils.book_append_sheet(workbook, wsSicoob, 'Abertura Conta Salário');
+
+    // Aba 2: Dados Bancários & PIX consolidados
+    const bankRows = list.map(e => {
       const secName = sectors.find(s => s.id === e.sectorId)?.name || e.sectorId || '-';
       const hasBank = Boolean(e.bankAccountType && e.bankName && e.bankAgency && e.bankAccount && e.pixKey);
       const updatedDate = e.bankUpdatedAt ? new Date(e.bankUpdatedAt).toLocaleDateString('pt-BR') : '-';
       return {
         Colaborador: e.name || '',
-        CPF: e.cpf || '',
+        CPF: formatCpfDigits(e.cpf),
         Setor: secName,
+        Departamento: e.department || '',
+        Cargo: e.role || '',
+        Empresa: e.company || '',
         Tipo: e.bankAccountType || (hasBank ? 'Corrente' : '-'),
         Banco: e.bankName || '',
         'Agência': e.bankAgency || '',
@@ -1076,12 +1217,14 @@ export function useHRLogic(currentUser) {
         Atualizado: updatedDate
       };
     });
-
-    const worksheet = XLSX.utils.json_to_sheet(rows);
-    worksheet['!cols'] = [
+    const wsBank = XLSX.utils.json_to_sheet(bankRows);
+    wsBank['!cols'] = [
       { wch: 36 }, // Colaborador
       { wch: 16 }, // CPF
       { wch: 24 }, // Setor
+      { wch: 20 }, // Departamento
+      { wch: 26 }, // Cargo
+      { wch: 34 }, // Empresa
       { wch: 14 }, // Tipo
       { wch: 24 }, // Banco
       { wch: 14 }, // Agência
@@ -1090,16 +1233,40 @@ export function useHRLogic(currentUser) {
       { wch: 14 }, // Status
       { wch: 14 }  // Atualizado
     ];
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Bancários');
+    XLSX.utils.book_append_sheet(workbook, wsBank, 'Dados Bancários');
+
+    // Aba 3: Dados (tabelas de domínio Sicoob sem TIPO CARTÃO)
+    const maxLen = Math.max(
+      SICOOB_STREET_TYPES.length,
+      SICOOB_DOC_TYPES.length,
+      SICOOB_ADDRESS_TYPES.length,
+      SICOOB_UFS.length
+    );
+    const dadosAoa = [['TIPO LOGRADOURO', 'TIPO DE DOCUMENTO', 'TIPO ENDEREÇO', 'UF']];
+    for (let i = 0; i < maxLen; i++) {
+      dadosAoa.push([
+        SICOOB_STREET_TYPES[i] || '',
+        SICOOB_DOC_TYPES[i] || '',
+        SICOOB_ADDRESS_TYPES[i] || '',
+        SICOOB_UFS[i] || ''
+      ]);
+    }
+    const wsDados = XLSX.utils.aoa_to_sheet(dadosAoa);
+    wsDados['!cols'] = [
+      { wch: 22 },
+      { wch: 48 },
+      { wch: 24 },
+      { wch: 8 }
+    ];
+    XLSX.utils.book_append_sheet(workbook, wsDados, 'Dados');
 
     const dateStamp = new Date().toISOString().substring(0, 10);
     const filename = singleEmployee
-      ? `dados_bancarios_${(singleEmployee.name || 'colaborador').toLowerCase().replace(/\s+/g, '_')}_${dateStamp}.xlsx`
-      : `dados_bancarios_colaboradores_${dateStamp}.xlsx`;
+      ? `abertura_conta_salario_${(singleEmployee.name || 'colaborador').toLowerCase().replace(/\s+/g, '_')}_${dateStamp}.xlsx`
+      : `abertura_conta_salario_bancarios_${dateStamp}.xlsx`;
 
     XLSX.writeFile(workbook, filename);
-    logAuditAction('Exportação Bancária', `Planilha XLSX exportada (${list.length} registro(s)).`);
+    logAuditAction('Exportação Bancária', `Planilha Sicoob Conta Salário Massiva + Dados Bancários exportada (${list.length} registro(s)).`);
   };
 
   const handleExportBirthdays = () => {

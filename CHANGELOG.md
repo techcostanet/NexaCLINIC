@@ -1,3 +1,15 @@
+## [v5.0.137] - 22 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR) — Exportação Sicoob Conta Salário Massiva, Campos Estruturados & Base Sincronizada
+- **Exportação Excel Sicoob (`useHRLogic.jsx`, `sicoobSalaryAccountOptions.js`):**
+  - Atualizado o botão **`Bancários`** / **`Exportar`** na aba **`Funcionários`** para gerar planilha `.xlsx` com 3 abas:
+    1. **`Abertura Conta Salário`**: 17 colunas oficiais do modelo Sicoob (**sem** `TIPO CARTÃO`), título mesclado `A1:Q1`, separação automática de endereço legado/DDD/celular e formato texto `@` nos campos sensíveis.
+    2. **`Dados Bancários`**: consolidado bancário e PIX (`Colaborador`, `CPF`, `Setor`, `Departamento`, `Cargo`, `Empresa`, `Tipo`, `Banco`, `Agência`, `Conta`, `PIX`, `Status`, `Atualizado`).
+    3. **`Dados`**: tabelas oficiais de domínio Sicoob (`TIPO LOGRADOURO`, `TIPO DE DOCUMENTO`, `TIPO ENDEREÇO`, `UF`).
+- **Novos Campos na Ficha do Colaborador (`HRPanel.jsx`, `index.ts`, `moduleGuidesData.js`):**
+  - Adicionados com rótulos concisos de palavra única: `Documento`, `Órgão`, `UF` e `Emissão` (`Pessoais`); `CEP`, `Tipo`, `Logradouro`, `Número`, `Complemento`, `Bairro` e `UF` (`Contato`); `Departamento`, `Empresa` e opções de `Status` (`Afastado` e `Aguardando Ativação`) em `Profissionais`. Campo `PIN` removido da ficha e da planilha conforme solicitado.
+- **Sincronização da Base no Firestore (`employees`):**
+  - Importados dados atualizados de colaboradores ativos (ignorando todos os `231` registros `Demitido` e pulando `3` contas de sistema sem CPF): **`132` atualizados** (`122` endereços legados estruturados preservando `rawAddress`), **`1` reativado** (`MIRELLI BISPO DA SILVA`) e **`2` novos cadastrados** (`Cassia Duarte Barbosa Lelis` e `FLAVIO PASCOAL DIAS`).
+
 ## [v5.0.136] - 22 de Dezembro, 2026
 ### Nex-Ai CLINIC (.MULTI > Psicologia / Cloud Functions / Relatórios) — Avaliação Psicológica com Link Público `/psicologia`, CPF Obrigatório, KPIs & Relatórios Consolidados
 - **Formulário Oficial & Link Público `/psicologia` (`psychologyAnamnesisQuestions.js`, `PsychologyAnamnesePatientView.jsx`, `PsychologyAnamnesePublicPortal.jsx`, `App.jsx`):**

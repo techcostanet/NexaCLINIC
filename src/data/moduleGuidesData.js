@@ -356,7 +356,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Atualização Bancária pelo Portal, Controle de Pendentes & Exportação XLSX',
-        desc: 'Portal do Colaborador configurável no .CONFIG entre Modo Bancários (ativo por padrão enquanto Marmitas permanece oculto) e Modo Marmitas. Colaboradores conferem seu nome e preenchem obrigatoriamente Tipo (Corrente/Poupança via radio), Banco, Agência, Conta e PIX com CPF + 4 dígitos; o RH sincroniza tudo automaticamente na aba Bancários da ficha, consulta rapidamente quem falta pelo botão Pendentes (com cobrança via WhatsApp e cópia da lista) e exporta planilha Excel (.xlsx) consolidada.'
+        desc: 'Portal do Colaborador configurável no .CONFIG entre Modo Bancários (ativo por padrão enquanto Marmitas permanece oculto) e Modo Marmitas. Colaboradores conferem seu nome e preenchem obrigatoriamente Tipo (Corrente/Poupança via radio), Banco, Agência, Conta e PIX com CPF + 4 dígitos; o RH sincroniza tudo automaticamente na aba Bancários da ficha, consulta rapidamente quem falta pelo botão Pendentes (com cobrança via WhatsApp e cópia da lista) e exporta planilha Excel (.xlsx) no modelo Sicoob Abertura de Conta Salário Massiva (17 colunas sem Tipo Cartão, mais abas Dados Bancários e Dados) com campos estruturados de Documento (RG/Órgão/UF/Emissão), Endereço (CEP/Tipo/Logradouro/Número/Complemento/Bairro/UF), Departamento e Empresa.'
       },
       {
         title: 'Apresentações Visuais Interativas, PowerPoint (PPTX) & Vídeo YouTube',
