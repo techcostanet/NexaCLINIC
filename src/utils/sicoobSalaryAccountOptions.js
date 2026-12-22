@@ -281,3 +281,7 @@ export function formatCepDigits(cep) {
   return String(cep || '').trim();
 }
 
+export function formatSicoobOptionLabel(opt) {
+  return String(opt || '').replace(/^\d+\s*-\s*/, '').trim();
+}
+

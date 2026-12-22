@@ -6,6 +6,15 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.139',
+      date: '22/12/2026',
+      title: 'Nex-Ai CLINIC (.HR / Portal) — Opções Limpas sem Prefixos Numéricos',
+      description: 'Removidos os números iniciais da exibição das listas de Documento, Tipo e Logradouro no Portal do Colaborador e na ficha do RH, mantendo os códigos oficiais salvos para exportação Sicoob.',
+      changes: [
+        { type: 'UX Limpa', text: 'Dropdowns de Documento, Tipo e Logradouro exibem somente o texto (ex.: RESIDENCIAL, RUA, CARTEIRA DE IDENTIDADE), preservando internamente o código Sicoob na planilha exportada.' }
+      ]
+    },
+    {
       version: 'v5.0.138',
       date: '22/12/2026',
       title: 'Nex-Ai CLINIC (.HR / Portal) — Formulário Sicoob Obrigatório & Contador Zerado',

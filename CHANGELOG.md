@@ -1,3 +1,9 @@
+## [v5.0.139] - 22 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR / Portal da Empresa) — Opções Limpas em `Documento`, `Tipo` e `Logradouro`
+- **Visualização sem Códigos Numéricos (`sicoobSalaryAccountOptions.js`, `EmployeeMealPortal.jsx`, `HRPanel.jsx`):**
+  - Criado o helper `formatSicoobOptionLabel` para ocultar os prefixos numéricos (`0-`, `1-`, `33-`, etc.) nas listas suspensas de **`Documento`**, **`Tipo`** (Endereço) e **`Logradouro`** no Portal do Colaborador e na ficha do `.HR`, mantendo apenas o texto legível para o usuário.
+  - Os valores salvos (`value`) e a exportação Excel Sicoob continuam preservando integralmente os códigos oficiais.
+
 ## [v5.0.138] - 22 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR / Portal da Empresa) — Campos Obrigatórios Sicoob Conta Salário & Contador Zerado
 - **Portal da Empresa Completo e Obrigatório (`EmployeeMealPortal.jsx`, `mealService.js`):**

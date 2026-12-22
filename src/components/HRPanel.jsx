@@ -26,7 +26,8 @@ import {
   SICOOB_DOC_TYPES,
   SICOOB_ADDRESS_TYPES,
   SICOOB_STREET_TYPES,
-  SICOOB_UFS
+  SICOOB_UFS,
+  formatSicoobOptionLabel
 } from '../utils/sicoobSalaryAccountOptions';
 
 export const formatDateBR = (dateVal) => {
@@ -2314,7 +2315,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                         <label>Documento</label>
                         <select className="form-control" value={empForm.docType || '1-CARTEIRA DE IDENTIDADE'} onChange={e => setEmpForm({ ...empForm, docType: e.target.value })}>
                           {SICOOB_DOC_TYPES.map(dt => (
-                            <option key={dt} value={dt}>{dt}</option>
+                            <option key={dt} value={dt}>{formatSicoobOptionLabel(dt)}</option>
                           ))}
                         </select>
                       </div>
@@ -2365,7 +2366,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                       <label>Tipo</label>
                       <select className="form-control" value={empForm.addressType || '0-RESIDENCIAL'} onChange={e => setEmpForm({ ...empForm, addressType: e.target.value })}>
                         {SICOOB_ADDRESS_TYPES.map(t => (
-                          <option key={t} value={t}>{t}</option>
+                          <option key={t} value={t}>{formatSicoobOptionLabel(t)}</option>
                         ))}
                       </select>
                     </div>
@@ -2373,7 +2374,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                       <label>Logradouro</label>
                       <select className="form-control" value={empForm.streetType || '33-RUA'} onChange={e => setEmpForm({ ...empForm, streetType: e.target.value })}>
                         {SICOOB_STREET_TYPES.map(st => (
-                          <option key={st} value={st}>{st}</option>
+                          <option key={st} value={st}>{formatSicoobOptionLabel(st)}</option>
                         ))}
                       </select>
                     </div>

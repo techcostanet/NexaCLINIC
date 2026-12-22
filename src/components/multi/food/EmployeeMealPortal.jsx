@@ -70,7 +70,8 @@ import {
   SICOOB_UFS,
   parseBrazilianAddress,
   splitPhoneDddAndMobile,
-  formatCepDigits
+  formatCepDigits,
+  formatSicoobOptionLabel
 } from '../../../utils/sicoobSalaryAccountOptions';
 
 export default function EmployeeMealPortal({ onExitPortal }) {
@@ -1113,7 +1114,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                   >
                     {SICOOB_DOC_TYPES.map(dt => (
-                      <option key={dt} value={dt}>{dt}</option>
+                      <option key={dt} value={dt}>{formatSicoobOptionLabel(dt)}</option>
                     ))}
                   </select>
                 </div>
@@ -1194,7 +1195,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                       style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                     >
                       {SICOOB_ADDRESS_TYPES.map(t => (
-                        <option key={t} value={t}>{t}</option>
+                        <option key={t} value={t}>{formatSicoobOptionLabel(t)}</option>
                       ))}
                     </select>
                   </div>
@@ -1222,7 +1223,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                   >
                     {SICOOB_STREET_TYPES.map(st => (
-                      <option key={st} value={st}>{st}</option>
+                      <option key={st} value={st}>{formatSicoobOptionLabel(st)}</option>
                     ))}
                   </select>
                 </div>
