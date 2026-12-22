@@ -282,25 +282,59 @@ export function useHRLogic(currentUser) {
         if (!upd) return emp;
 
         const isNewer = !emp.bankUpdatedAt || (upd.updatedAt && upd.updatedAt > emp.bankUpdatedAt);
+        const needsSalarySync = Boolean(upd.salaryAccountConfirmed && !emp.salaryAccountConfirmed);
+        const applyUpd = isNewer || needsSalarySync;
         const merged = {
           ...emp,
+          docType: applyUpd ? (upd.docType || emp.docType || '1-CARTEIRA DE IDENTIDADE') : (emp.docType || upd.docType || '1-CARTEIRA DE IDENTIDADE'),
+          rg: applyUpd ? (upd.rg || emp.rg || '') : (emp.rg || upd.rg || ''),
+          rgIssuer: applyUpd ? (upd.rgIssuer || emp.rgIssuer || '') : (emp.rgIssuer || upd.rgIssuer || ''),
+          rgUf: applyUpd ? (upd.rgUf || emp.rgUf || emp.state || 'MG') : (emp.rgUf || upd.rgUf || emp.state || 'MG'),
+          rgIssueDate: applyUpd ? (upd.rgIssueDate || emp.rgIssueDate || '') : (emp.rgIssueDate || upd.rgIssueDate || ''),
+          addressType: applyUpd ? (upd.addressType || emp.addressType || '0-RESIDENCIAL') : (emp.addressType || upd.addressType || '0-RESIDENCIAL'),
+          cep: applyUpd ? (upd.cep || emp.cep || '') : (emp.cep || upd.cep || ''),
+          streetType: applyUpd ? (upd.streetType || emp.streetType || '33-RUA') : (emp.streetType || upd.streetType || '33-RUA'),
+          address: applyUpd ? (upd.address || emp.address || '') : (emp.address || upd.address || ''),
+          addressNumber: applyUpd ? (upd.addressNumber || emp.addressNumber || '') : (emp.addressNumber || upd.addressNumber || ''),
+          addressComplement: applyUpd ? (upd.addressComplement ?? emp.addressComplement ?? '') : (emp.addressComplement ?? upd.addressComplement ?? ''),
+          neighborhood: applyUpd ? (upd.neighborhood || emp.neighborhood || '') : (emp.neighborhood || upd.neighborhood || ''),
+          phone: applyUpd ? (upd.phone || emp.phone || '') : (emp.phone || upd.phone || ''),
+          email: applyUpd ? (upd.email || emp.email || '') : (emp.email || upd.email || ''),
           bankAccountType: isNewer ? (upd.bankAccountType || emp.bankAccountType || 'Corrente') : (emp.bankAccountType || upd.bankAccountType || 'Corrente'),
           bankName: isNewer ? (upd.bankName || emp.bankName || '') : (emp.bankName || upd.bankName || ''),
           bankAgency: isNewer ? (upd.bankAgency || emp.bankAgency || '') : (emp.bankAgency || upd.bankAgency || ''),
           bankAccount: isNewer ? (upd.bankAccount || emp.bankAccount || '') : (emp.bankAccount || upd.bankAccount || ''),
           pixKey: isNewer ? (upd.pixKey ?? emp.pixKey ?? '') : (emp.pixKey ?? upd.pixKey ?? ''),
-          bankUpdatedAt: isNewer ? (upd.updatedAt || emp.bankUpdatedAt || '') : (emp.bankUpdatedAt || upd.updatedAt || '')
+          bankUpdatedAt: isNewer ? (upd.updatedAt || emp.bankUpdatedAt || '') : (emp.bankUpdatedAt || upd.updatedAt || ''),
+          salaryAccountConfirmed: Boolean(upd.salaryAccountConfirmed || emp.salaryAccountConfirmed),
+          salaryAccountUpdatedAt: upd.salaryAccountUpdatedAt || emp.salaryAccountUpdatedAt || ''
         };
 
         // Sincroniza silenciosamente atualizações vindas do Portal do Colaborador para a ficha oficial
-        if (isNewer && upd.updatedAt) {
+        if (applyUpd && upd.updatedAt) {
           dbService.updateEmployee(emp.id, {
+            docType: merged.docType,
+            rg: merged.rg,
+            rgIssuer: merged.rgIssuer,
+            rgUf: merged.rgUf,
+            rgIssueDate: merged.rgIssueDate,
+            addressType: merged.addressType,
+            cep: merged.cep,
+            streetType: merged.streetType,
+            address: merged.address,
+            addressNumber: merged.addressNumber,
+            addressComplement: merged.addressComplement,
+            neighborhood: merged.neighborhood,
+            phone: merged.phone,
+            email: merged.email,
             bankAccountType: merged.bankAccountType,
             bankName: merged.bankName,
             bankAgency: merged.bankAgency,
             bankAccount: merged.bankAccount,
             pixKey: merged.pixKey,
-            bankUpdatedAt: merged.bankUpdatedAt
+            bankUpdatedAt: merged.bankUpdatedAt,
+            salaryAccountConfirmed: merged.salaryAccountConfirmed,
+            salaryAccountUpdatedAt: merged.salaryAccountUpdatedAt
           }).catch(() => { });
         }
         return merged;
@@ -403,6 +437,8 @@ export function useHRLogic(currentUser) {
       bankAccount: '',
       pixKey: '',
       bankUpdatedAt: '',
+      salaryAccountConfirmed: false,
+      salaryAccountUpdatedAt: '',
       dependents: [],
       warnings: [],
       vaccinations: [],
@@ -458,6 +494,8 @@ export function useHRLogic(currentUser) {
       bankAccount: emp.bankAccount || '',
       pixKey: emp.pixKey || '',
       bankUpdatedAt: emp.bankUpdatedAt || '',
+      salaryAccountConfirmed: Boolean(emp.salaryAccountConfirmed),
+      salaryAccountUpdatedAt: emp.salaryAccountUpdatedAt || '',
       dependents: emp.dependents || [],
       warnings: emp.warnings || [],
       vaccinations: emp.vaccinations || [],
@@ -1078,9 +1116,31 @@ export function useHRLogic(currentUser) {
     downloadCsv('relatorio_funcionarios_completo.csv', headers, rows);
   };
 
+  const getMissingSalaryFields = (e) => {
+    const missing = [];
+    if (!((e?.rg || e?.cnhNumber) && e?.rgIssuer && e?.rgUf && e?.rgIssueDate)) {
+      missing.push('Documento');
+    }
+    const cleanCep = String(e?.cep || '').replace(/\D/g, '');
+    if (!(cleanCep.length === 8 && e?.streetType && e?.address && e?.neighborhood && e?.addressNumber && e?.addressComplement)) {
+      missing.push('Endereço');
+    }
+    if (!(e?.phone && e?.email)) {
+      missing.push('Contato');
+    }
+    if (!(e?.bankAccountType && e?.bankName && e?.bankAgency && e?.bankAccount && e?.pixKey)) {
+      missing.push('Bancários');
+    }
+    return missing;
+  };
+
+  const isEmployeeCampaignConfirmed = (e) => {
+    return Boolean(e?.salaryAccountConfirmed) && getMissingSalaryFields(e).length === 0;
+  };
+
   const bankDataSummary = useMemo(() => {
     const active = currentEmployees.filter(e => e.status !== 'Inativo');
-    const updated = active.filter(e => Boolean(e.bankAccountType && e.bankName && e.bankAgency && e.bankAccount && e.pixKey)).length;
+    const updated = active.filter(e => isEmployeeCampaignConfirmed(e)).length;
     return {
       total: active.length,
       updated,
@@ -1090,7 +1150,7 @@ export function useHRLogic(currentUser) {
 
   const pendingBankEmployees = useMemo(() => {
     return [...currentEmployees]
-      .filter(e => e.status !== 'Inativo' && !(e.bankAccountType && e.bankName && e.bankAgency && e.bankAccount && e.pixKey))
+      .filter(e => e.status !== 'Inativo' && !isEmployeeCampaignConfirmed(e))
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
   }, [currentEmployees]);
 
@@ -1199,8 +1259,9 @@ export function useHRLogic(currentUser) {
     // Aba 2: Dados Bancários & PIX consolidados
     const bankRows = list.map(e => {
       const secName = sectors.find(s => s.id === e.sectorId)?.name || e.sectorId || '-';
+      const isConfirmed = isEmployeeCampaignConfirmed(e);
       const hasBank = Boolean(e.bankAccountType && e.bankName && e.bankAgency && e.bankAccount && e.pixKey);
-      const updatedDate = e.bankUpdatedAt ? new Date(e.bankUpdatedAt).toLocaleDateString('pt-BR') : '-';
+      const updatedDate = e.salaryAccountUpdatedAt ? new Date(e.salaryAccountUpdatedAt).toLocaleDateString('pt-BR') : '-';
       return {
         Colaborador: e.name || '',
         CPF: formatCpfDigits(e.cpf),
@@ -1213,7 +1274,7 @@ export function useHRLogic(currentUser) {
         'Agência': e.bankAgency || '',
         Conta: e.bankAccount || '',
         PIX: e.pixKey || '',
-        Status: hasBank ? 'Preenchido' : 'Pendente',
+        Status: isConfirmed ? 'Preenchido' : 'Pendente',
         Atualizado: updatedDate
       };
     });
@@ -2246,6 +2307,7 @@ export function useHRLogic(currentUser) {
     downloadCsv,
     handleExportFullCadaster,
     handleExportBankDataXlsx,
+    getMissingSalaryFields,
     bankDataSummary,
     pendingBankEmployees,
     handleExportBirthdays,

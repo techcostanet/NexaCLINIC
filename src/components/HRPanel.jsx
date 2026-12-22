@@ -175,6 +175,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
     downloadCsv,
     handleExportFullCadaster,
     handleExportBankDataXlsx,
+    getMissingSalaryFields,
     bankDataSummary,
     pendingBankEmployees,
     handleExportBirthdays,
@@ -2523,9 +2524,9 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                           Consolidado Bancário ({bankDataSummary.updated} de {bankDataSummary.total} preenchidos)
                         </span>
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                          {empForm.bankUpdatedAt
-                            ? `Atualizado pelo portal em ${formatDateBR(empForm.bankUpdatedAt)}`
-                            : 'Aguardando preenchimento pelo colaborador ou RH.'}
+                          {empForm.salaryAccountUpdatedAt
+                            ? `Confirmado pelo portal em ${formatDateBR(empForm.salaryAccountUpdatedAt)}`
+                            : 'Aguardando confirmação pelo colaborador no portal.'}
                         </span>
                       </div>
                       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -3411,7 +3412,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                   color: '#92400e'
                 }}>
                   <span>
-                    <strong>{bankDataSummary.pending}</strong> de <strong>{bankDataSummary.total}</strong> colaboradores ativos ainda precisam preencher todos os dados bancários e chave PIX.
+                    <strong>{bankDataSummary.pending}</strong> de <strong>{bankDataSummary.total}</strong> colaboradores ativos ainda precisam completar os dados de Conta Salário (Documento, Endereço, Contato e Bancários).
                   </span>
                 </div>
 
@@ -3446,6 +3447,7 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                       <tr>
                         <th>Colaborador</th>
                         <th>Setor</th>
+                        <th>Pendência</th>
                         <th>Telefone</th>
                         <th>Ações</th>
                       </tr>
@@ -3453,19 +3455,20 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                     <tbody>
                       {filteredPending.length === 0 ? (
                         <tr>
-                          <td colSpan="4" style={styles.noDataCell}>
+                          <td colSpan="5" style={styles.noDataCell}>
                             {bankDataSummary.pending === 0
-                              ? 'Todos os colaboradores ativos já atualizaram seus dados bancários!'
+                              ? 'Todos os colaboradores ativos já completaram todos os dados cadastrais e bancários!'
                               : 'Nenhum pendente encontrado para o filtro aplicado.'}
                           </td>
                         </tr>
                       ) : (
                         filteredPending.map(emp => {
                           const secName = normalizeSectorName(sectors.find(s => s.id === emp.sectorId)?.name || emp.sectorId || '-');
+                          const missingFields = getMissingSalaryFields ? getMissingSalaryFields(emp) : [];
                           const cleanPhone = String(emp.phone || '').replace(/\D/g, '');
                           const portalLink = `${window.location.origin}/marmitas`;
                           const waMsg = encodeURIComponent(
-                            `Olá ${emp.name.split(' ')[0]}, por favor acesse o Portal da Empresa (${portalLink}) usando seu CPF e os 4 primeiros dígitos do CPF para atualizar seus dados bancários e chave PIX.`
+                            `Olá ${emp.name.split(' ')[0]}, por favor acesse o Portal da Empresa (${portalLink}) usando seu CPF e os 4 primeiros dígitos do CPF para atualizar seus dados cadastrais (documento, endereço, contato) e dados bancários/PIX para abertura da conta salário.`
                           );
                           const waUrl = cleanPhone ? `https://wa.me/55${cleanPhone}?text=${waMsg}` : '';
 
@@ -3478,6 +3481,42 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                                 </div>
                               </td>
                               <td style={{ fontSize: '0.82rem' }}>{secName}</td>
+                              <td>
+                                <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
+                                  {missingFields.length > 0 ? (
+                                    missingFields.map(mf => (
+                                      <span
+                                        key={mf}
+                                        style={{
+                                          fontSize: '0.68rem',
+                                          fontWeight: '700',
+                                          padding: '0.12rem 0.45rem',
+                                          borderRadius: '999px',
+                                          backgroundColor: '#fef3c7',
+                                          color: '#92400e',
+                                          border: '1px solid #fde68a'
+                                        }}
+                                      >
+                                        {mf}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span
+                                      style={{
+                                        fontSize: '0.68rem',
+                                        fontWeight: '700',
+                                        padding: '0.12rem 0.45rem',
+                                        borderRadius: '999px',
+                                        backgroundColor: '#e0f2fe',
+                                        color: '#0369a1',
+                                        border: '1px solid #bae6fd'
+                                      }}
+                                    >
+                                      Aguardando Portal
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
                               <td style={{ fontSize: '0.82rem' }}>{emp.phone || '-'}</td>
                               <td>
                                 <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>

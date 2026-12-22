@@ -63,6 +63,15 @@ import {
 } from '../../../services/firebase/hrService';
 import EmployeeTrainingPortal from '../../training/EmployeeTrainingPortal';
 import CertificateView from '../../training/CertificateView';
+import {
+  SICOOB_DOC_TYPES,
+  SICOOB_ADDRESS_TYPES,
+  SICOOB_STREET_TYPES,
+  SICOOB_UFS,
+  parseBrazilianAddress,
+  splitPhoneDddAndMobile,
+  formatCepDigits
+} from '../../../utils/sicoobSalaryAccountOptions';
 
 export default function EmployeeMealPortal({ onExitPortal }) {
   const [session, setSession] = useState(() => {
@@ -78,8 +87,23 @@ export default function EmployeeMealPortal({ onExitPortal }) {
   const [tenantSettings, setTenantSettings] = useState({ name: '', logo: '' });
   const [portalMode, setPortalMode] = useState('bank_data'); // 'bank_data' | 'meals'
 
-  // Dados Bancários (Modo 'bank_data')
+  // Dados Bancários & Conta Salário Sicoob (Modo 'bank_data')
   const [bankForm, setBankForm] = useState({
+    docType: '1-CARTEIRA DE IDENTIDADE',
+    rg: '',
+    rgIssuer: '',
+    rgUf: 'MG',
+    rgIssueDate: '',
+    addressType: '0-RESIDENCIAL',
+    cep: '',
+    streetType: '33-RUA',
+    address: '',
+    addressNumber: '',
+    addressComplement: '',
+    neighborhood: '',
+    phoneDdd: '',
+    phoneMobile: '',
+    email: '',
     bankAccountType: '',
     bankName: '',
     bankAgency: '',
@@ -88,6 +112,8 @@ export default function EmployeeMealPortal({ onExitPortal }) {
   });
   const [bankUpdatedAt, setBankUpdatedAt] = useState('');
   const [bankSaving, setBankSaving] = useState(false);
+  const [cepLoading, setCepLoading] = useState(false);
+  const [isSalaryComplete, setIsSalaryComplete] = useState(false);
 
   // Login / Cadastro de Terceirizado state
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register_outsourced'
@@ -296,14 +322,39 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     try {
       if (portalMode === 'bank_data') {
         const upd = await getEmployeeBankUpdate(session.id);
-        setBankForm({
+        const rawAddr = upd?.address || session.address || session.rawAddress || '';
+        const parsedAddr = parseBrazilianAddress(rawAddr);
+        const hasStructured = Boolean(upd?.addressNumber || upd?.neighborhood || session.addressNumber || session.neighborhood);
+        const phoneSplit = splitPhoneDddAndMobile(upd?.phone || session.phone || '');
+        const resolvedRg = upd?.rg || session.rg || session.cnhNumber || '';
+        const resolvedDocType = upd?.docType || session.docType || (session.cnhNumber && !session.rg ? '5-CARTEIRA NACIONAL DE HABILITAÇÃO CNH' : '1-CARTEIRA DE IDENTIDADE');
+        const resolvedCep = formatCepDigits(upd?.cep || session.cep || '');
+
+        const nextForm = {
+          docType: resolvedDocType,
+          rg: resolvedRg,
+          rgIssuer: upd?.rgIssuer || session.rgIssuer || '',
+          rgUf: upd?.rgUf || session.rgUf || session.state || 'MG',
+          rgIssueDate: upd?.rgIssueDate || session.rgIssueDate || '',
+          addressType: upd?.addressType || session.addressType || '0-RESIDENCIAL',
+          cep: resolvedCep.replace(/\D/g, ''),
+          streetType: upd?.streetType || session.streetType || parsedAddr.streetType || '33-RUA',
+          address: hasStructured ? (upd?.address || session.address || '') : (parsedAddr.street || rawAddr),
+          addressNumber: upd?.addressNumber || session.addressNumber || parsedAddr.number || '',
+          addressComplement: upd?.addressComplement ?? session.addressComplement ?? parsedAddr.complement ?? '',
+          neighborhood: upd?.neighborhood || session.neighborhood || parsedAddr.neighborhood || '',
+          phoneDdd: upd?.phoneDdd || phoneSplit.ddd || '',
+          phoneMobile: upd?.phoneMobile || phoneSplit.mobile || '',
+          email: upd?.email || session.email || '',
           bankAccountType: upd?.bankAccountType || session.bankAccountType || '',
           bankName: upd?.bankName || session.bankName || '',
           bankAgency: upd?.bankAgency || session.bankAgency || '',
           bankAccount: upd?.bankAccount || session.bankAccount || '',
           pixKey: upd?.pixKey ?? session.pixKey ?? ''
-        });
-        setBankUpdatedAt(upd?.updatedAt || session.bankUpdatedAt || '');
+        };
+        setBankForm(nextForm);
+        setBankUpdatedAt(upd?.salaryAccountUpdatedAt || upd?.updatedAt || session.salaryAccountUpdatedAt || '');
+        setIsSalaryComplete(Boolean(upd?.salaryAccountConfirmed || session.salaryAccountConfirmed));
         return;
       }
 
@@ -337,6 +388,33 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     }
   }, [session?.id, portalMode]);
 
+  const handlePortalCepChange = async (rawVal) => {
+    const digits = String(rawVal || '').replace(/\D/g, '').slice(0, 8);
+    setBankForm(prev => ({ ...prev, cep: digits }));
+    if (digits.length === 8) {
+      setCepLoading(true);
+      try {
+        const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && !data.erro && data.logradouro) {
+            const parsed = parseBrazilianAddress(data.logradouro);
+            setBankForm(prev => ({
+              ...prev,
+              streetType: parsed.streetType || prev.streetType || '33-RUA',
+              address: parsed.street || data.logradouro || prev.address,
+              neighborhood: data.bairro || prev.neighborhood
+            }));
+          }
+        }
+      } catch (_) {
+        // Silencioso: usuário pode preencher manualmente caso ViaCEP esteja indisponível
+      } finally {
+        setCepLoading(false);
+      }
+    }
+  };
+
   const handleSaveBankData = async (e) => {
     e.preventDefault();
     if (!session?.id) return;
@@ -348,6 +426,21 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         employeeName: session.name,
         cpf: session.cpf,
         sector: session.sector,
+        docType: bankForm.docType,
+        rg: bankForm.rg,
+        rgIssuer: bankForm.rgIssuer,
+        rgUf: bankForm.rgUf,
+        rgIssueDate: bankForm.rgIssueDate,
+        addressType: bankForm.addressType,
+        cep: bankForm.cep,
+        streetType: bankForm.streetType,
+        address: bankForm.address,
+        addressNumber: bankForm.addressNumber,
+        addressComplement: bankForm.addressComplement,
+        neighborhood: bankForm.neighborhood,
+        phoneDdd: bankForm.phoneDdd,
+        phoneMobile: bankForm.phoneMobile,
+        email: bankForm.email,
         bankAccountType: bankForm.bankAccountType,
         bankName: bankForm.bankName,
         bankAgency: bankForm.bankAgency,
@@ -355,29 +448,47 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         pixKey: bankForm.pixKey
       });
 
+      const d = result.data;
       const updatedSession = {
         ...session,
-        bankAccountType: result.data.bankAccountType,
-        bankName: result.data.bankName,
-        bankAgency: result.data.bankAgency,
-        bankAccount: result.data.bankAccount,
-        pixKey: result.data.pixKey,
-        bankUpdatedAt: result.data.updatedAt
+        docType: d.docType,
+        rg: d.rg,
+        rgIssuer: d.rgIssuer,
+        rgUf: d.rgUf,
+        rgIssueDate: d.rgIssueDate,
+        addressType: d.addressType,
+        cep: d.cep,
+        streetType: d.streetType,
+        address: d.address,
+        addressNumber: d.addressNumber,
+        addressComplement: d.addressComplement,
+        neighborhood: d.neighborhood,
+        phone: d.phone,
+        email: d.email,
+        bankAccountType: d.bankAccountType,
+        bankName: d.bankName,
+        bankAgency: d.bankAgency,
+        bankAccount: d.bankAccount,
+        pixKey: d.pixKey,
+        bankUpdatedAt: d.updatedAt,
+        salaryAccountConfirmed: true,
+        salaryAccountUpdatedAt: d.salaryAccountUpdatedAt || d.updatedAt
       };
       setSession(updatedSession);
-      setBankUpdatedAt(result.data.updatedAt);
+      setBankUpdatedAt(d.salaryAccountUpdatedAt || d.updatedAt);
+      setIsSalaryComplete(true);
       try {
         localStorage.setItem('nexai_meal_session', JSON.stringify(updatedSession));
       } catch (_) {}
 
       setFeedbackMsg({
         type: 'success',
-        text: 'Dados bancários salvos com sucesso! O RH já recebeu sua atualização.'
+        text: 'Dados cadastrais e bancários salvos com sucesso! O RH já recebeu sua atualização.'
       });
     } catch (err) {
       setFeedbackMsg({
         type: 'error',
-        text: err.message || 'Erro ao salvar dados bancários. Verifique os campos e tente novamente.'
+        text: err.message || 'Erro ao salvar os dados. Verifique os campos e tente novamente.'
       });
     } finally {
       setBankSaving(false);
@@ -913,7 +1024,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
           </div>
         )}
 
-        {/* MODO DADOS BANCÁRIOS: ATUALIZAÇÃO CADASTRAL DE CONTA E PIX */}
+        {/* MODO DADOS BANCÁRIOS: ATUALIZAÇÃO CADASTRAL COMPLETA CONTA SALÁRIO + PIX */}
         {portalMode === 'bank_data' && (
           <section style={{
             backgroundColor: '#ffffff',
@@ -941,10 +1052,10 @@ export default function EmployeeMealPortal({ onExitPortal }) {
               </div>
               <div style={{ flex: 1 }}>
                 <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a' }}>
-                  Bancários
+                  Cadastro
                 </h3>
                 <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                  Confira seu nome e atualize seus dados bancários para pagamento.
+                  Confira e complete seus dados para abertura da conta salário e pagamento.
                 </p>
               </div>
             </div>
@@ -964,126 +1075,391 @@ export default function EmployeeMealPortal({ onExitPortal }) {
               <strong style={{ fontSize: '1rem', color: '#0f172a' }}>
                 {session.name}
               </strong>
-              {bankUpdatedAt && (
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#059669', marginTop: '2px' }}>
-                  ✓ Última atualização em {formatDateBR(bankUpdatedAt)}
+              <span style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 600 }}>
+                CPF: {session.cpf}
+              </span>
+              {isSalaryComplete ? (
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#059669', marginTop: '2px' }}>
+                  ✓ Cadastro completo{bankUpdatedAt ? ` • Atualizado em ${formatDateBR(bankUpdatedAt)}` : ''}
+                </span>
+              ) : (
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#b45309', marginTop: '2px' }}>
+                  ⚠ Confira seus dados, preencha todos os campos obrigatórios (*) e clique em Salvar para confirmar.
                 </span>
               )}
             </div>
 
             <form onSubmit={handleSaveBankData} style={styles.form}>
-              <div style={styles.formGroup}>
-                <label style={styles.label}>Tipo *</label>
-                <div style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr',
-                  gap: '10px'
-                }}>
-                  {['Corrente', 'Poupança'].map((accType) => {
-                    const isActive = bankForm.bankAccountType === accType;
-                    return (
-                      <label
-                        key={accType}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '10px',
-                          padding: '12px 14px',
-                          borderRadius: '10px',
-                          border: isActive ? '2px solid #0284c7' : '1px solid #cbd5e1',
-                          backgroundColor: isActive ? '#e0f2fe' : '#ffffff',
-                          color: isActive ? '#0369a1' : '#334155',
-                          fontWeight: 700,
-                          fontSize: '0.92rem',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <input
-                          type="radio"
-                          name="portalBankAccountType"
-                          value={accType}
-                          checked={isActive}
-                          onChange={() => setBankForm(prev => ({ ...prev, bankAccountType: accType }))}
-                          required
+              {/* 1. DOCUMENTO */}
+              <div style={{
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                padding: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+                backgroundColor: '#f8fafc'
+              }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 800, textTransform: 'uppercase', color: '#0369a1', letterSpacing: '0.03em' }}>
+                  Documento
+                </div>
+
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Documento *</label>
+                  <select
+                    value={bankForm.docType}
+                    onChange={e => setBankForm(prev => ({ ...prev, docType: e.target.value }))}
+                    required
+                    style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                  >
+                    {SICOOB_DOC_TYPES.map(dt => (
+                      <option key={dt} value={dt}>{dt}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Número *</label>
+                    <input
+                      type="text"
+                      value={bankForm.rg}
+                      onChange={e => setBankForm(prev => ({ ...prev, rg: e.target.value }))}
+                      placeholder="Ex: MG-12345678"
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Órgão *</label>
+                    <input
+                      type="text"
+                      value={bankForm.rgIssuer}
+                      onChange={e => setBankForm(prev => ({ ...prev, rgIssuer: e.target.value.toUpperCase() }))}
+                      placeholder="Ex: SSP"
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>UF *</label>
+                    <select
+                      value={bankForm.rgUf}
+                      onChange={e => setBankForm(prev => ({ ...prev, rgUf: e.target.value }))}
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    >
+                      {SICOOB_UFS.map(uf => (
+                        <option key={uf} value={uf}>{uf}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Emissão *</label>
+                    <input
+                      type="date"
+                      value={bankForm.rgIssueDate}
+                      onChange={e => setBankForm(prev => ({ ...prev, rgIssueDate: e.target.value }))}
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. ENDEREÇO */}
+              <div style={{
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                padding: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+                backgroundColor: '#f8fafc'
+              }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 800, textTransform: 'uppercase', color: '#0369a1', letterSpacing: '0.03em' }}>
+                  Endereço
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Tipo *</label>
+                    <select
+                      value={bankForm.addressType}
+                      onChange={e => setBankForm(prev => ({ ...prev, addressType: e.target.value }))}
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    >
+                      {SICOOB_ADDRESS_TYPES.map(t => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>CEP * {cepLoading ? '(...)' : ''}</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={bankForm.cep}
+                      onChange={e => handlePortalCepChange(e.target.value)}
+                      placeholder="32600000"
+                      maxLength={8}
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Logradouro *</label>
+                  <select
+                    value={bankForm.streetType}
+                    onChange={e => setBankForm(prev => ({ ...prev, streetType: e.target.value }))}
+                    required
+                    style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                  >
+                    {SICOOB_STREET_TYPES.map(st => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Endereço *</label>
+                  <input
+                    type="text"
+                    value={bankForm.address}
+                    onChange={e => setBankForm(prev => ({ ...prev, address: e.target.value }))}
+                    placeholder="Nome da rua, avenida..."
+                    required
+                    style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Número *</label>
+                    <input
+                      type="text"
+                      value={bankForm.addressNumber}
+                      onChange={e => setBankForm(prev => ({ ...prev, addressNumber: e.target.value }))}
+                      placeholder="Ex: 123"
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Complemento *</label>
+                    <input
+                      type="text"
+                      value={bankForm.addressComplement}
+                      onChange={e => setBankForm(prev => ({ ...prev, addressComplement: e.target.value }))}
+                      placeholder="Ex: Casa, Apto 101 ou Sem complemento"
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Bairro *</label>
+                  <input
+                    type="text"
+                    value={bankForm.neighborhood}
+                    onChange={e => setBankForm(prev => ({ ...prev, neighborhood: e.target.value }))}
+                    placeholder="Ex: Centro"
+                    required
+                    style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                  />
+                </div>
+              </div>
+
+              {/* 3. CONTATO */}
+              <div style={{
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                padding: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+                backgroundColor: '#f8fafc'
+              }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 800, textTransform: 'uppercase', color: '#0369a1', letterSpacing: '0.03em' }}>
+                  Contato
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: '12px' }}>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>DDD *</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={bankForm.phoneDdd}
+                      onChange={e => setBankForm(prev => ({ ...prev, phoneDdd: e.target.value.replace(/\D/g, '').slice(0, 2) }))}
+                      placeholder="31"
+                      maxLength={2}
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Celular *</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={bankForm.phoneMobile}
+                      onChange={e => setBankForm(prev => ({ ...prev, phoneMobile: e.target.value.replace(/\D/g, '').slice(0, 9) }))}
+                      placeholder="999999999"
+                      maxLength={9}
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Email *</label>
+                  <input
+                    type="email"
+                    value={bankForm.email}
+                    onChange={e => setBankForm(prev => ({ ...prev, email: e.target.value }))}
+                    placeholder="seuemail@provedor.com"
+                    required
+                    style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                  />
+                </div>
+              </div>
+
+              {/* 4. DADOS BANCÁRIOS */}
+              <div style={{
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                padding: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+                backgroundColor: '#f8fafc'
+              }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 800, textTransform: 'uppercase', color: '#0369a1', letterSpacing: '0.03em' }}>
+                  Bancários
+                </div>
+
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Tipo *</label>
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '10px'
+                  }}>
+                    {['Corrente', 'Poupança'].map((accType) => {
+                      const isActive = bankForm.bankAccountType === accType;
+                      return (
+                        <label
+                          key={accType}
                           style={{
-                            width: '18px',
-                            height: '18px',
-                            margin: 0,
-                            accentColor: '#0284c7',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '10px',
+                            padding: '12px 14px',
+                            borderRadius: '10px',
+                            border: isActive ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                            backgroundColor: isActive ? '#e0f2fe' : '#ffffff',
+                            color: isActive ? '#0369a1' : '#334155',
+                            fontWeight: 700,
+                            fontSize: '0.92rem',
                             cursor: 'pointer'
                           }}
-                        />
-                        <span>{accType}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div style={styles.formGroup}>
-                <label style={styles.label}>Banco *</label>
-                <input
-                  type="text"
-                  list="portal-brazilian-banks"
-                  value={bankForm.bankName}
-                  onChange={e => setBankForm(prev => ({ ...prev, bankName: e.target.value }))}
-                  placeholder="Ex: Itaú, Bradesco, Nubank, Caixa..."
-                  required
-                  style={{ ...styles.input, paddingLeft: '14px' }}
-                />
-                <datalist id="portal-brazilian-banks">
-                  <option value="Banco do Brasil" />
-                  <option value="Bradesco" />
-                  <option value="Caixa Econômica Federal" />
-                  <option value="Itaú" />
-                  <option value="Santander" />
-                  <option value="Nubank" />
-                  <option value="Inter" />
-                  <option value="C6 Bank" />
-                  <option value="Sicoob" />
-                  <option value="Sicredi" />
-                  <option value="BTG Pactual" />
-                  <option value="PagBank" />
-                  <option value="Mercado Pago" />
-                </datalist>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <div style={styles.formGroup}>
-                  <label style={styles.label}>Agência *</label>
-                  <input
-                    type="text"
-                    value={bankForm.bankAgency}
-                    onChange={e => setBankForm(prev => ({ ...prev, bankAgency: e.target.value }))}
-                    placeholder="Ex: 1234"
-                    required
-                    style={{ ...styles.input, paddingLeft: '14px' }}
-                  />
+                        >
+                          <input
+                            type="radio"
+                            name="portalBankAccountType"
+                            value={accType}
+                            checked={isActive}
+                            onChange={() => setBankForm(prev => ({ ...prev, bankAccountType: accType }))}
+                            required
+                            style={{
+                              width: '18px',
+                              height: '18px',
+                              margin: 0,
+                              accentColor: '#0284c7',
+                              cursor: 'pointer'
+                            }}
+                          />
+                          <span>{accType}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div style={styles.formGroup}>
-                  <label style={styles.label}>Conta *</label>
+                  <label style={styles.label}>Banco *</label>
                   <input
                     type="text"
-                    value={bankForm.bankAccount}
-                    onChange={e => setBankForm(prev => ({ ...prev, bankAccount: e.target.value }))}
-                    placeholder="Ex: 12345-6"
+                    list="portal-brazilian-banks"
+                    value={bankForm.bankName}
+                    onChange={e => setBankForm(prev => ({ ...prev, bankName: e.target.value }))}
+                    placeholder="Ex: Itaú, Bradesco, Nubank, Caixa..."
                     required
-                    style={{ ...styles.input, paddingLeft: '14px' }}
+                    style={{ ...styles.input, paddingLeft: '14px', backgroundColor: '#ffffff' }}
+                  />
+                  <datalist id="portal-brazilian-banks">
+                    <option value="Banco do Brasil" />
+                    <option value="Bradesco" />
+                    <option value="Caixa Econômica Federal" />
+                    <option value="Itaú" />
+                    <option value="Santander" />
+                    <option value="Nubank" />
+                    <option value="Inter" />
+                    <option value="C6 Bank" />
+                    <option value="Sicoob" />
+                    <option value="Sicredi" />
+                    <option value="BTG Pactual" />
+                    <option value="PagBank" />
+                    <option value="Mercado Pago" />
+                  </datalist>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Agência *</label>
+                    <input
+                      type="text"
+                      value={bankForm.bankAgency}
+                      onChange={e => setBankForm(prev => ({ ...prev, bankAgency: e.target.value }))}
+                      placeholder="Ex: 1234"
+                      required
+                      style={{ ...styles.input, paddingLeft: '14px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Conta *</label>
+                    <input
+                      type="text"
+                      value={bankForm.bankAccount}
+                      onChange={e => setBankForm(prev => ({ ...prev, bankAccount: e.target.value }))}
+                      placeholder="Ex: 12345-6"
+                      required
+                      style={{ ...styles.input, paddingLeft: '14px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                </div>
+
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>PIX *</label>
+                  <input
+                    type="text"
+                    value={bankForm.pixKey}
+                    onChange={e => setBankForm(prev => ({ ...prev, pixKey: e.target.value }))}
+                    placeholder="CPF, celular, e-mail ou chave aleatória"
+                    required
+                    style={{ ...styles.input, paddingLeft: '14px', backgroundColor: '#ffffff' }}
                   />
                 </div>
-              </div>
-
-              <div style={styles.formGroup}>
-                <label style={styles.label}>PIX *</label>
-                <input
-                  type="text"
-                  value={bankForm.pixKey}
-                  onChange={e => setBankForm(prev => ({ ...prev, pixKey: e.target.value }))}
-                  placeholder="CPF, celular, e-mail ou chave aleatória"
-                  required
-                  style={{ ...styles.input, paddingLeft: '14px' }}
-                />
               </div>
 
               <button

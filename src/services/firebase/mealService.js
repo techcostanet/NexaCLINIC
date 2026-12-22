@@ -239,12 +239,32 @@ export async function employeeMealLogin(rawCpf, password, options = {}) {
         role: matchedUser.role || (isOutsourced ? 'Terceirizado' : 'Colaborador'),
         unitId: matchedUser.unitId || 'all',
         isOutsourced,
+        docType: matchedUser.docType || '',
+        rg: matchedUser.rg || '',
+        rgIssuer: matchedUser.rgIssuer || '',
+        rgUf: matchedUser.rgUf || matchedUser.state || 'MG',
+        rgIssueDate: matchedUser.rgIssueDate || '',
+        addressType: matchedUser.addressType || '0-RESIDENCIAL',
+        cep: matchedUser.cep || '',
+        streetType: matchedUser.streetType || '',
+        address: matchedUser.address || '',
+        rawAddress: matchedUser.rawAddress || '',
+        addressNumber: matchedUser.addressNumber || '',
+        addressComplement: matchedUser.addressComplement || '',
+        neighborhood: matchedUser.neighborhood || '',
+        city: matchedUser.city || 'Betim',
+        state: matchedUser.state || 'MG',
+        phone: matchedUser.phone || '',
+        email: matchedUser.email || '',
+        cnhNumber: matchedUser.cnhNumber || '',
         bankAccountType: matchedUser.bankAccountType || '',
         bankName: matchedUser.bankName || '',
         bankAgency: matchedUser.bankAgency || '',
         bankAccount: matchedUser.bankAccount || '',
         pixKey: matchedUser.pixKey || '',
-        bankUpdatedAt: matchedUser.bankUpdatedAt || ''
+        bankUpdatedAt: matchedUser.bankUpdatedAt || '',
+        salaryAccountConfirmed: Boolean(matchedUser.salaryAccountConfirmed),
+        salaryAccountUpdatedAt: matchedUser.salaryAccountUpdatedAt || ''
       }
     };
   } catch (err) {
@@ -816,6 +836,21 @@ export async function saveEmployeeBankUpdate({
   employeeName,
   cpf,
   sector,
+  docType,
+  rg,
+  rgIssuer,
+  rgUf,
+  rgIssueDate,
+  addressType,
+  cep,
+  streetType,
+  address,
+  addressNumber,
+  addressComplement,
+  neighborhood,
+  phoneDdd,
+  phoneMobile,
+  email,
   bankAccountType,
   bankName,
   bankAgency,
@@ -826,6 +861,44 @@ export async function saveEmployeeBankUpdate({
     throw new Error('Colaborador não identificado.');
   }
 
+  // Documento
+  const cleanDocType = String(docType || '1-CARTEIRA DE IDENTIDADE').trim();
+  const cleanRg = String(rg || '').trim();
+  const cleanRgIssuer = String(rgIssuer || '').toUpperCase().trim();
+  const cleanRgUf = String(rgUf || '').toUpperCase().trim().slice(0, 2);
+  const cleanRgIssueDate = String(rgIssueDate || '').trim();
+
+  if (!cleanRg) throw new Error('Informe o número do documento.');
+  if (!cleanRgIssuer) throw new Error('Informe o órgão expedidor.');
+  if (cleanRgUf.length !== 2) throw new Error('Selecione a UF de expedição do documento.');
+  if (!cleanRgIssueDate) throw new Error('Informe a data de emissão do documento.');
+
+  // Endereço
+  const cleanAddressType = String(addressType || '0-RESIDENCIAL').trim();
+  const cleanCep = String(cep || '').replace(/\D/g, '').slice(0, 8);
+  const cleanStreetType = String(streetType || '').trim();
+  const cleanAddress = String(address || '').trim();
+  const cleanNeighborhood = String(neighborhood || '').trim();
+  const cleanAddressNumber = String(addressNumber || '').trim();
+  const cleanAddressComplement = String(addressComplement || '').trim();
+
+  if (cleanCep.length !== 8) throw new Error('Informe um CEP válido com 8 dígitos.');
+  if (!cleanStreetType) throw new Error('Selecione o tipo de logradouro.');
+  if (!cleanAddress) throw new Error('Informe o endereço.');
+  if (!cleanNeighborhood) throw new Error('Informe o bairro.');
+  if (!cleanAddressNumber) throw new Error('Informe o número do endereço.');
+  if (!cleanAddressComplement) throw new Error('Informe o complemento (ex: Casa, Apto ou Sem complemento).');
+
+  // Contato
+  const cleanDdd = String(phoneDdd || '').replace(/\D/g, '').slice(0, 2);
+  const cleanMobile = String(phoneMobile || '').replace(/\D/g, '').slice(0, 9);
+  const cleanEmail = String(email || '').trim().toLowerCase();
+
+  if (cleanDdd.length !== 2) throw new Error('Informe o DDD com 2 dígitos.');
+  if (cleanMobile.length < 8 || cleanMobile.length > 9) throw new Error('Informe o celular com 8 ou 9 dígitos.');
+  if (!cleanEmail || !cleanEmail.includes('@')) throw new Error('Informe um e-mail válido.');
+
+  // Bancários
   if (bankAccountType !== 'Corrente' && bankAccountType !== 'Poupança') {
     throw new Error('Selecione o tipo de conta (Corrente ou Poupança).');
   }
@@ -840,17 +913,37 @@ export async function saveEmployeeBankUpdate({
   if (!cleanAccount) throw new Error('Informe o número da conta.');
   if (!cleanPix) throw new Error('Informe a chave PIX.');
 
+  const formattedPhone = `(${cleanDdd}) ${cleanMobile}`;
   const nowIso = new Date().toISOString();
   const payload = {
     employeeId,
     employeeName: String(employeeName || '').trim(),
     cpf: String(cpf || '').trim(),
     sector: String(sector || '').trim(),
+    docType: cleanDocType,
+    rg: cleanRg,
+    rgIssuer: cleanRgIssuer,
+    rgUf: cleanRgUf,
+    rgIssueDate: cleanRgIssueDate,
+    addressType: cleanAddressType,
+    cep: cleanCep,
+    streetType: cleanStreetType,
+    address: cleanAddress,
+    addressNumber: cleanAddressNumber,
+    addressComplement: cleanAddressComplement,
+    neighborhood: cleanNeighborhood,
+    phoneDdd: cleanDdd,
+    phoneMobile: cleanMobile,
+    phone: formattedPhone,
+    email: cleanEmail,
     bankAccountType: normalizedType,
     bankName: cleanBank,
     bankAgency: cleanAgency,
     bankAccount: cleanAccount,
     pixKey: cleanPix,
+    salaryAccountComplete: true,
+    salaryAccountConfirmed: true,
+    salaryAccountUpdatedAt: nowIso,
     updatedAt: nowIso
   };
 

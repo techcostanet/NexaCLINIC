@@ -73,6 +73,8 @@ export interface Employee {
   bankAccount?: string;
   pixKey?: string;
   bankUpdatedAt?: string;
+  salaryAccountConfirmed?: boolean;
+  salaryAccountUpdatedAt?: string;
 }
 
 export interface StockItem {

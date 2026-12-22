@@ -1,3 +1,12 @@
+## [v5.0.138] - 22 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR / Portal da Empresa) — Campos Obrigatórios Sicoob Conta Salário & Contador Zerado
+- **Portal da Empresa Completo e Obrigatório (`EmployeeMealPortal.jsx`, `mealService.js`):**
+  - Modo `bank_data` (`/portal` e `/marmitas`) expandido com **todos os 20 campos obrigatórios** para abertura da Conta Salário Sicoob (sem `TIPO CARTÃO`), divididos em 4 blocos com pré-preenchimento automático: `Documento` (`Documento`, `Número`, `Órgão`, `UF`, `Emissão`), `Endereço` (`Tipo`, `CEP` com busca automática ViaCEP, `Logradouro`, `Endereço`, `Número`, `Complemento`, `Bairro`), `Contato` (`DDD`, `Celular`, `Email`) e `Bancários` (`Tipo`, `Banco`, `Agência`, `Conta`, `PIX`).
+  - Validação obrigatória também para `Complemento` (ex.: `Casa`, `Apto 101` ou `Sem complemento`).
+- **Sincronização Automática & Contador Zerado (`useHRLogic.jsx`, `HRPanel.jsx`, `index.ts`, `moduleGuidesData.js`):**
+  - Criada flag de confirmação de campanha (`salaryAccountConfirmed` / `salaryAccountUpdatedAt`) zerando o contador em `.HR > Funcionários` para **`0/135`** sem apagar os dados já existentes.
+  - Modal **`Pendentes`** atualizado com a coluna **`Pendência`** exibindo badges dos blocos faltantes (`Documento`, `Endereço`, `Contato`, `Bancários` ou `Aguardando Portal`) e mensagem de cobrança do WhatsApp atualizada.
+
 ## [v5.0.137] - 22 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR) — Exportação Sicoob Conta Salário Massiva, Campos Estruturados & Base Sincronizada
 - **Exportação Excel Sicoob (`useHRLogic.jsx`, `sicoobSalaryAccountOptions.js`):**

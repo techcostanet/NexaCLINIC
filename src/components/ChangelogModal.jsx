@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.138',
+      date: '22/12/2026',
+      title: 'Nex-Ai CLINIC (.HR / Portal) — Formulário Sicoob Obrigatório & Contador Zerado',
+      description: 'Portal do Colaborador atualizado com todos os campos obrigatórios para abertura da Conta Salário Sicoob (Documento, Endereço com ViaCEP, Contato e Bancários) e contador zerado no RH para nova campanha.',
+      changes: [
+        { type: 'Portal Completo (Obrigatório)', text: 'Todos os 20 campos obrigatórios (incluindo Complemento) divididos em Documento, Endereço (com busca ViaCEP), Contato e Bancários/PIX, já pré-preenchidos com o cadastro do RH.' },
+        { type: 'Contador Zerado (0/135)', text: 'Nova confirmação salaryAccountConfirmed reinicia o acompanhamento em .HR > Funcionários sem perder dados antigos.' },
+        { type: 'Modal Pendentes', text: 'Nova coluna Pendência destacando os blocos faltantes (Documento, Endereço, Contato, Bancários ou Aguardando Portal) com cobrança via WhatsApp.' }
+      ]
+    },
+    {
       version: 'v5.0.137',
       date: '22/12/2026',
       title: 'Nex-Ai CLINIC (.HR) — Exportação Sicoob Conta Salário Massiva & Novos Campos',
