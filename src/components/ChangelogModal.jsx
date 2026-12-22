@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.135',
+      date: '22/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE) — Auditoria Clicável por Centro de Custo & Reclassificação Direta',
+      description: 'Card Distribuição de Despesas aprimorado para abrir diretamente as contas a pagar de cada Centro de Custo com busca, troca rápida de centro e reclassificação instantânea para auditoria.',
+      changes: [
+        { type: 'Detalhamento por Centro', text: 'Cada linha do card Distribuição de Despesas abre o modal filtrado com as contas a pagar vinculadas àquele Centro de Custo (ou itens sem centro), exibindo Fornecedor, CNPJ, Nota, Categoria, Vencimento, Valor e Status.' },
+        { type: 'Reclassificação Imediata', text: 'Adicionado seletor direto de Centro de Custo na própria linha do detalhamento (atualizando Firestore e totais em tempo real), além dos botões Editar e Baixar.' },
+        { type: 'Base Betim (392 Fornecedores)', text: 'Sincronizada a lista oficial de 392 fornecedores de Betim (25 novos, 48 atualizados) e re-vinculados os títulos de Dezembro/2026 com seus CNPJs oficiais.' }
+      ]
+    },
+    {
       version: 'v5.0.134',
       date: '21/12/2026',
       title: 'Nex-Ai CLINIC (.MULTI > Nutrição) — Link Público /nutricao, Vínculo por CPF & KPIs Analíticos',

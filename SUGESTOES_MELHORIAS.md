@@ -821,6 +821,21 @@ O objetivo deste arquivo é manter a memória das ideias para consultas futuras,
 - **Arquivos Envolvidos:** `src/components/PurchasingPanel.jsx`, `src/components/purchasing/BuyerWorkspaceTab.jsx`, `src/services/firebase/storageService.ts`.
 - **Complexidade:** Média.
 
+---
+
+### [SM-054] Filtro de Competência no Card de Distribuição de Despesas
+- **Data:** 22/12/2026
+- **Módulo:** `.FINANCE` (Financeiro)
+- **Título:** Alternância entre Mês Selecionado e Total Acumulado no Card e Modal de Distribuição por Centro de Custo
+- **Status:** `Pendente / Aguardando Decisão Futura`
+- **Origem / Contexto:** Identificada na v5.0.135 ao implementar o detalhamento clicável por Centro de Custo dentro do card **Distribuição de Despesas** no Dashboard financeiro.
+- **Descrição Técnica:**
+  - Adicionar um seletor discreto no cabeçalho do card `cost_distribution` (e no modal de detalhamento) para alternar entre **`Mês Selecionado`** (respeitando `selectedDashboardMonth` / `selectedDashboardYear`) e **`Total Acumulado`** (`currentPayableList`).
+  - Recalcular `costCenterDistribution` conforme a opção escolhida mantendo a soma e o detalhamento de títulos consistentes com o filtro do topo do Dashboard.
+- **Benefício Operacional:** Permite auditar a classificação dos centros de custo mês a mês ou no consolidado histórico sem interferência de títulos de outras competências.
+- **Arquivos Envolvidos:** `src/components/FinancePanel.jsx`.
+- **Complexidade:** Baixa.
+
 
 
 

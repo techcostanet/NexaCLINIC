@@ -305,7 +305,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     { id: 'cash_flow_summary', name: '💵 Saldo em Caixa (Realizado)', size: 'small', visible: true },
     { id: 'overdue_alerts', name: '⚠️ Títulos em Atraso Geral', size: 'small', visible: true },
     { id: 'cash_flow_bar', name: '📊 Fluxo de Caixa (Entradas vs Saídas)', size: 'medium', visible: true },
-    { id: 'cost_distribution', name: '🍰 Distribuição de Despesas por Categoria', size: 'medium', visible: true },
+    { id: 'cost_distribution', name: '🍰 Distribuição de Despesas por Centro de Custo', size: 'medium', visible: true },
     { id: 'ebitda', name: '📈 EBITDA Realizado (Visão Executiva)', size: 'small', visible: false },
     { id: 'apac_glosa', name: '📋 Glosas e APACs', size: 'small', visible: true }
   ];
@@ -479,6 +479,8 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
   // Modal interativo de detalhe de Card do Dashboard
   const [selectedDashboardDetail, setSelectedDashboardDetail] = useState(null);
   const [detailFilter, setDetailFilter] = useState('');
+  const [selectedCostDistributionKey, setSelectedCostDistributionKey] = useState('ALL');
+  const [reclassifyingPayableId, setReclassifyingPayableId] = useState(null);
 
   // Sorting Helper Function
   const sortList = (list, sortConfig) => {
@@ -1430,11 +1432,60 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
   const ebitda = receivedAmount - paidAmount; // Operacional líquido realizado
   const ebitdaProjected = totalReceivables - totalPayables; // Projetado mensal
   
-  // Categorized expenses
-  const categories = {};
-  currentPayableList.forEach(p => {
-    categories[p.category] = (categories[p.category] || 0) + (parseFloat(p.amount) || 0);
-  });
+  // Reclassificar Centro de Custo de um título a pagar direto do detalhamento
+  const handleReclassifyPayableCostCenter = async (payableItem, newCostCenterId) => {
+    if (!payableItem?.id) return;
+    setReclassifyingPayableId(payableItem.id);
+    try {
+      const cc = costCenters.find(c => c.id === newCostCenterId);
+      const updated = {
+        ...payableItem,
+        costCenterId: cc ? cc.id : '',
+        costCenter: cc ? cc.name : '',
+        category: cc ? cc.name : (payableItem.category || 'Outros')
+      };
+      await dbService.saveAccountsPayable(updated);
+      setPayableList(prev => prev.map(p => (p.id === payableItem.id ? updated : p)));
+      setCopiedToast(cc ? `Classificado em ${cc.code} - ${cc.name}` : 'Centro de custo removido');
+      setTimeout(() => setCopiedToast(''), 3000);
+    } catch (err) {
+      console.error('Erro ao reclassificar centro de custo:', err);
+      alert('Erro ao atualizar centro de custo: ' + (err.message || 'Falha ao salvar'));
+    } finally {
+      setReclassifyingPayableId(null);
+    }
+  };
+
+  // Distribuição de despesas agrupada por Centro de Custo (com fallback de categoria quando não classificado)
+  const costCenterDistribution = useMemo(() => {
+    const map = {};
+    currentPayableList.forEach(p => {
+      const cc = costCenters.find(c => c.id === p.costCenterId);
+      const fallbackCat = p.category || 'Sem Classificação';
+      const key = cc ? `cc:${cc.id}` : `cat:${fallbackCat}`;
+      if (!map[key]) {
+        map[key] = {
+          key,
+          costCenterId: cc ? cc.id : null,
+          code: cc ? cc.code : null,
+          name: cc ? cc.name : fallbackCat,
+          label: cc ? `${cc.code} - ${cc.name}` : fallbackCat,
+          total: 0,
+          count: 0,
+          items: []
+        };
+      }
+      const amt = parseFloat(p.amount) || 0;
+      map[key].total += amt;
+      map[key].count += 1;
+      map[key].items.push(p);
+    });
+    const groups = Object.values(map).sort((a, b) => b.total - a.total);
+    groups.forEach(g => {
+      g.items.sort((a, b) => (parseFloat(b.amount) || 0) - (parseFloat(a.amount) || 0));
+    });
+    return { groups, byKey: map };
+  }, [currentPayableList, costCenters]);
 
   // Operational Dashboard Calculations (Today & Overdue)
   const todayStr = new Date().toISOString().substring(0, 10);
@@ -2024,6 +2075,9 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                     key={card.id}
                     onClick={() => {
                       if (!isCustomizingDashboard) {
+                        if (card.id === 'cost_distribution') {
+                          setSelectedCostDistributionKey('ALL');
+                        }
                         setSelectedDashboardDetail(card);
                         setDetailFilter('');
                       }
@@ -2209,23 +2263,82 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
 
                     {card.id === 'cost_distribution' && (
                       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-                        <h3 style={styles.sectionTitle}>Distribuição de Despesas</h3>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                          {Object.entries(categories).map(([cat, val]) => {
-                            const perc = ((val / (totalPayables || 1)) * 100).toFixed(1);
-                            return (
-                              <div key={cat} style={styles.costItem}>
-                                <div style={styles.costInfo}>
-                                  <span style={styles.costCatName}>{cat}</span>
-                                  <span style={styles.costPerc}>{perc}%</span>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', gap: '0.5rem' }}>
+                          <h3 style={{ ...styles.sectionTitle, margin: 0 }}>Distribuição de Despesas</h3>
+                          {!isCustomizingDashboard && (
+                            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: '600' }}>
+                              Clique no centro para auditar
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                          {costCenterDistribution.groups.length === 0 ? (
+                            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', padding: '0.75rem 0' }}>
+                              Nenhuma despesa cadastrada para esta unidade.
+                            </div>
+                          ) : (
+                            costCenterDistribution.groups.map((group) => {
+                              const perc = ((group.total / (totalPayables || 1)) * 100).toFixed(1);
+                              return (
+                                <div
+                                  key={group.key}
+                                  onClick={(e) => {
+                                    if (isCustomizingDashboard) return;
+                                    e.stopPropagation();
+                                    setSelectedCostDistributionKey(group.key);
+                                    setSelectedDashboardDetail(card);
+                                    setDetailFilter('');
+                                  }}
+                                  title={`Clique para conferir os ${group.count} lançamento(s) de ${group.label}`}
+                                  style={{
+                                    ...styles.costItem,
+                                    padding: '0.45rem 0.6rem',
+                                    borderRadius: '8px',
+                                    border: '1px solid #e2e8f0',
+                                    backgroundColor: '#f8fafc',
+                                    cursor: isCustomizingDashboard ? 'default' : 'pointer',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    if (!isCustomizingDashboard) {
+                                      e.currentTarget.style.backgroundColor = '#eff6ff';
+                                      e.currentTarget.style.borderColor = '#93c5fd';
+                                    }
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.backgroundColor = '#f8fafc';
+                                    e.currentTarget.style.borderColor = '#e2e8f0';
+                                  }}
+                                >
+                                  <div style={styles.costInfo}>
+                                    <span style={{ ...styles.costCatName, display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                      <span>{group.label}</span>
+                                      <span style={{ fontSize: '0.68rem', color: '#475569', fontWeight: '700', backgroundColor: '#e2e8f0', padding: '0.05rem 0.4rem', borderRadius: '999px' }}>
+                                        {group.count}
+                                      </span>
+                                      {!group.costCenterId && (
+                                        <span style={{ fontSize: '0.66rem', color: '#b45309', fontWeight: '700', backgroundColor: '#fef3c7', padding: '0.05rem 0.35rem', borderRadius: '4px' }}>
+                                          Sem centro
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span style={styles.costPerc}>{perc}%</span>
+                                  </div>
+                                  <div style={styles.costBarBg}>
+                                    <div style={{ ...styles.costBarFill, width: `${perc}%`, backgroundColor: group.costCenterId ? '#3b82f6' : '#f59e0b' }} />
+                                  </div>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={styles.costValue}>R$ {group.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
+                                    {!isCustomizingDashboard && (
+                                      <span style={{ fontSize: '0.7rem', color: '#2563eb', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                                        Ver contas <ChevronRight size={12} />
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
-                                <div style={styles.costBarBg}>
-                                  <div style={{ ...styles.costBarFill, width: `${perc}%`, backgroundColor: '#3b82f6' }} />
-                                </div>
-                                <span style={styles.costValue}>R$ {val.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                              </div>
-                            );
-                          })}
+                              );
+                            })
+                          )}
                         </div>
                       </div>
                     )}
@@ -2282,7 +2395,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                 backgroundColor: '#ffffff',
                 borderRadius: '12px',
                 width: '100%',
-                maxWidth: '900px',
+                maxWidth: selectedDashboardDetail.id === 'cost_distribution' ? '1080px' : '900px',
                 maxHeight: '90vh',
                 display: 'flex',
                 flexDirection: 'column',
@@ -2674,8 +2787,247 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                     </div>
                   )}
 
+                  {/* CARD: cost_distribution */}
+                  {selectedDashboardDetail.id === 'cost_distribution' && (() => {
+                    const activeGroup = selectedCostDistributionKey !== 'ALL'
+                      ? costCenterDistribution.byKey[selectedCostDistributionKey]
+                      : null;
+                    const baseItems = activeGroup ? activeGroup.items : currentPayableList;
+                    const term = detailFilter.trim().toLowerCase();
+                    const visibleItems = baseItems.filter(p => {
+                      if (!term) return true;
+                      const cc = costCenters.find(c => c.id === p.costCenterId);
+                      const haystack = [
+                        p.supplier,
+                        p.cnpj,
+                        p.invoiceNumber,
+                        p.description,
+                        p.category,
+                        cc ? `${cc.code} ${cc.name}` : '',
+                        p.dueDate
+                      ].filter(Boolean).join(' ').toLowerCase();
+                      return haystack.includes(term);
+                    });
+                    const visibleTotal = visibleItems.reduce((acc, p) => acc + (parseFloat(p.amount) || 0), 0);
+                    const percOfAll = ((visibleTotal / (totalPayables || 1)) * 100).toFixed(1);
+
+                    return (
+                      <div>
+                        {/* Banner Resumo do Centro Selecionado */}
+                        <div style={{
+                          padding: '0.85rem 1rem',
+                          backgroundColor: '#eff6ff',
+                          borderRadius: '8px',
+                          border: '1px solid #bfdbfe',
+                          marginBottom: '0.85rem',
+                          color: '#1e3a8a',
+                          fontSize: '0.875rem',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '0.75rem'
+                        }}>
+                          <div>
+                            <strong>{activeGroup ? activeGroup.label : 'Todos os Centros de Custo'}:</strong>{' '}
+                            {visibleItems.length} título(s) somando{' '}
+                            <strong>R$ {visibleTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>{' '}
+                            ({percOfAll}% do total)
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <label style={{ fontSize: '0.78rem', fontWeight: '700', color: '#1e40af' }}>Centro</label>
+                            <select
+                              value={selectedCostDistributionKey}
+                              onChange={e => setSelectedCostDistributionKey(e.target.value)}
+                              style={{
+                                padding: '0.35rem 0.6rem',
+                                borderRadius: '6px',
+                                border: '1px solid #93c5fd',
+                                backgroundColor: '#ffffff',
+                                fontSize: '0.8rem',
+                                fontWeight: '600',
+                                color: '#0f172a',
+                                maxWidth: '320px'
+                              }}
+                            >
+                              <option value="ALL">Todos ({currentPayableList.length})</option>
+                              {costCenterDistribution.groups.map(g => (
+                                <option key={g.key} value={g.key}>
+                                  {g.label} ({g.count}) — R$ {g.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        {/* Atalhos clicáveis por Centro */}
+                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCostDistributionKey('ALL')}
+                            style={{
+                              padding: '0.25rem 0.6rem',
+                              borderRadius: '999px',
+                              border: selectedCostDistributionKey === 'ALL' ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                              backgroundColor: selectedCostDistributionKey === 'ALL' ? '#2563eb' : '#f8fafc',
+                              color: selectedCostDistributionKey === 'ALL' ? '#ffffff' : '#334155',
+                              fontSize: '0.73rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Todos ({currentPayableList.length})
+                          </button>
+                          {costCenterDistribution.groups.map(g => {
+                            const isActive = selectedCostDistributionKey === g.key;
+                            return (
+                              <button
+                                key={g.key}
+                                type="button"
+                                onClick={() => setSelectedCostDistributionKey(g.key)}
+                                style={{
+                                  padding: '0.25rem 0.6rem',
+                                  borderRadius: '999px',
+                                  border: isActive ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                                  backgroundColor: isActive ? '#2563eb' : '#f8fafc',
+                                  color: isActive ? '#ffffff' : '#334155',
+                                  fontSize: '0.73rem',
+                                  fontWeight: '600',
+                                  cursor: 'pointer'
+                                }}
+                                title={`${g.label}: R$ ${g.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                              >
+                                {g.code ? `${g.code} · ` : ''}{g.name.length > 26 ? `${g.name.slice(0, 26)}…` : g.name} ({g.count})
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {visibleItems.length === 0 ? (
+                          <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)', backgroundColor: '#f8fafc', borderRadius: '8px' }}>
+                            Nenhum título de Contas a Pagar encontrado para este filtro.
+                          </div>
+                        ) : (
+                          <table style={styles.table}>
+                            <thead>
+                              <tr style={{ backgroundColor: '#f8fafc' }}>
+                                <th style={styles.th}>Fornecedor</th>
+                                <th style={styles.th}>Categoria</th>
+                                <th style={styles.th}>Centro</th>
+                                <th style={styles.th}>Vencimento</th>
+                                <th style={styles.th}>Valor</th>
+                                <th style={styles.th}>Status</th>
+                                <th style={styles.th}>Ações</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {visibleItems.map(p => {
+                                const amt = parseFloat(p.amount) || 0;
+                                const paid = parseFloat(p.amountPaid) || 0;
+                                const dueBalance = Math.max(0, amt - paid);
+                                const isPaid = isItemPaid(p) || dueBalance <= 0;
+                                const isOverdue = !isPaid && p.dueDate && p.dueDate < todayStr;
+
+                                return (
+                                  <tr key={p.id} style={styles.tr}>
+                                    <td style={styles.td}>
+                                      <div style={{ fontWeight: '700', color: '#0f172a' }}>{p.supplier || '-'}</div>
+                                      <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                        {p.cnpj ? p.cnpj : 'Sem CNPJ'}
+                                        {p.invoiceNumber ? ` · NF ${p.invoiceNumber}` : ''}
+                                        {p.description ? ` · ${p.description}` : ''}
+                                      </div>
+                                    </td>
+                                    <td style={{ ...styles.td, fontSize: '0.78rem', color: '#475569' }}>
+                                      {p.category || '-'}
+                                    </td>
+                                    <td style={styles.td}>
+                                      <select
+                                        value={p.costCenterId || ''}
+                                        disabled={reclassifyingPayableId === p.id}
+                                        onChange={e => handleReclassifyPayableCostCenter(p, e.target.value)}
+                                        title="Alterar classificação de Centro de Custo"
+                                        style={{
+                                          padding: '0.28rem 0.4rem',
+                                          borderRadius: '6px',
+                                          border: p.costCenterId ? '1px solid #cbd5e1' : '1px solid #f59e0b',
+                                          backgroundColor: p.costCenterId ? '#ffffff' : '#fffbeb',
+                                          fontSize: '0.76rem',
+                                          fontWeight: '600',
+                                          color: '#0f172a',
+                                          maxWidth: '220px'
+                                        }}
+                                      >
+                                        <option value="">Sem centro</option>
+                                        {costCenters.map(cc => (
+                                          <option key={cc.id} value={cc.id}>
+                                            {cc.code} - {cc.name}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    </td>
+                                    <td style={{ ...styles.td, whiteSpace: 'nowrap', fontSize: '0.8rem' }}>
+                                      {p.dueDate ? p.dueDate.split('-').reverse().join('/') : '-'}
+                                    </td>
+                                    <td style={{ ...styles.td, fontWeight: '700', whiteSpace: 'nowrap' }}>
+                                      R$ {amt.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                                    </td>
+                                    <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
+                                      <span style={{
+                                        backgroundColor: isPaid ? '#dcfce7' : (isOverdue ? '#fee2e2' : '#e0f2fe'),
+                                        color: isPaid ? '#166534' : (isOverdue ? '#991b1b' : '#0369a1'),
+                                        padding: '0.2rem 0.5rem',
+                                        borderRadius: '4px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '700'
+                                      }}>
+                                        {isPaid ? 'Pago' : (isOverdue ? 'Vencido' : 'Pendente')}
+                                      </span>
+                                    </td>
+                                    <td style={{ ...styles.td, whiteSpace: 'nowrap' }}>
+                                      <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setSelectedDashboardDetail(null);
+                                            setActiveTab('payable');
+                                            setEditingPayable({ ...p, amount: String(p.amount) });
+                                            setShowAddPayable(false);
+                                          }}
+                                          style={{ padding: '0.25rem 0.5rem', borderRadius: '4px', backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', color: '#334155', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                                          title="Abrir formulário completo para editar classificação"
+                                        >
+                                          <Edit size={12} />
+                                          <span>Editar</span>
+                                        </button>
+                                        {!isPaid && dueBalance > 0 && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setSelectedDashboardDetail(null);
+                                              setActiveTab('payable');
+                                              setPartialItem(p);
+                                              setPartialAmountPaid(dueBalance);
+                                            }}
+                                            style={{ padding: '0.25rem 0.5rem', borderRadius: '4px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}
+                                          >
+                                            Baixar
+                                          </button>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {/* GENERIC FALLBACK FOR OTHER CARDS */}
-                  {['cash_flow_bar', 'cost_distribution', 'ebitda', 'apac_glosa'].includes(selectedDashboardDetail.id) && (
+                  {['cash_flow_bar', 'ebitda', 'apac_glosa'].includes(selectedDashboardDetail.id) && (
                     <div style={{ padding: '1rem', backgroundColor: '#f8fafc', borderRadius: '8px', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
                       <h4>📊 Consolidação Gerencial do Indicador</h4>
                       <p>Este card apresenta a consolidação acumulada de métricas do sistema financeiro e de auditoria da clínica.</p>

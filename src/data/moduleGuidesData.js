@@ -69,6 +69,10 @@ export const MODULE_GUIDES = {
         desc: 'Busca inteligente por texto (fornecedor, nota, boleto, descrição, centro de custo), filtro flexível por período (datas de início e fim ou atalhos) e status (Todos, Pendente, Pago, Atrasado), operando de forma combinada e simultânea com botão rápido de limpar.'
       },
       {
+        title: 'Auditoria de Despesas por Centro de Custo',
+        desc: 'Detalhamento clicável diretamente em cada centro do card Distribuição de Despesas no Dashboard, exibindo todas as contas a pagar classificadas nele e permitindo reclassificação imediata ou edição completa.'
+      },
+      {
         title: 'Suporte Ampliado a Bancos e Cooperativas',
         desc: 'Integração e seleção direta dos principais bancos brasileiros e cooperativas: Sicoob (756), BRB (070), Banco Inter (077), Nubank (260), Itaú Unibanco (341), Banco do Brasil (001), Bradesco (237), Caixa Econômica (104), Santander (033) e Stone.'
       }
@@ -193,6 +197,15 @@ export const MODULE_GUIDES = {
           'Selecione o Centro de Custo, Mês/Ano de referência e o Valor Teto Planejado.',
           'O sistema calculará automaticamente a % de execução e o status visual (🟢 Saudável, 🟡 Atenção, 🔴 Estourado).'
         ]
+      },
+      {
+        title: 'Como Auditar e Reclassificar Despesas por Centro de Custo',
+        steps: [
+          'Na aba Dashboard do módulo Financeiro, localize o card "Distribuição de Despesas".',
+          'Clique diretamente sobre o Centro de Custo que deseja conferir.',
+          'O modal de detalhamento abrirá filtrado com todas as contas a pagar vinculadas àquele centro, mostrando fornecedor, CNPJ, categoria, vencimento, valor e status.',
+          'Caso identifique algum lançamento classificado incorretamente, altere diretamente o seletor na coluna "Centro" ou clique em "Editar" para abrir o formulário completo do título.'
+        ]
       }
     ],
     duvidas: [
@@ -243,6 +256,10 @@ export const MODULE_GUIDES = {
       {
         pergunta: 'Como ver os outros 13 relatórios se apenas o 2 e 3 estão visíveis?',
         resposta: 'Ao abrir a janela de Relatórios, basta clicar no botão "Todos" no canto superior da lista lateral para expandir e acessar qualquer um dos 15 relatórios financeiros oficiais. Além disso, o gestor pode ativar relatórios permanentes pelo módulo .CONFIG > Financeiro.'
+      },
+      {
+        pergunta: 'Como conferir quais contas a pagar estão dentro de cada Centro de Custo no card do Dashboard?',
+        resposta: 'Basta clicar diretamente no centro de custo desejado dentro do card "Distribuição de Despesas" na aba Dashboard. O sistema abrirá o detalhamento completo listando os títulos vinculados, com opção de busca, troca rápida de centro e reclassificação imediata.'
       }
     ]
   },

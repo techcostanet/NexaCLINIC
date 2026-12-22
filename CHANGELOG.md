@@ -1,3 +1,13 @@
+## [v5.0.135] - 22 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE) — Auditoria Clicável de Despesas por Centro de Custo & Base Betim Sincronizada
+- **Detalhamento Clicável por Centro de Custo (`FinancePanel.jsx`, `moduleGuidesData.js`):**
+  - O card **Distribuição de Despesas** no Dashboard passou a agrupar os lançamentos por **Centro de Custo** (`costCenterDistribution`, com destaque **`Sem centro`** para itens não classificados) e tornou cada linha clicável para abrir o detalhamento filtrado diretamente no centro selecionado.
+  - O modal de detalhamento passou a listar todas as contas a pagar vinculadas ao centro escolhido (com filtro textual, seletor rápido e pílulas para alternar entre centros), exibindo Fornecedor, CNPJ, Nota, Categoria, Centro, Vencimento, Valor e Status.
+  - **Reclassificação Direta na Tabela:** adicionada alteração imediata do campo `Centro` inline na tabela do detalhamento (salvando em nuvem e recalculando percentuais e totais na hora) além do atalho `Editar` para abrir o título completo em `Contas a Pagar` e `Baixar` para títulos em aberto.
+- **Sincronização de Fornecedores & Títulos Betim (Firestore `suppliers` e `accounts_payable`):**
+  - Processados os **392 fornecedores** do relatório oficial de Betim (`25` novos cadastrados, `48` atualizados incluindo os `9` pré-cadastrados completados com CNPJ/Fantasia/Município e `319` mantidos, totalizando `559` registros).
+  - Re-vinculados **13 títulos** de Dezembro/2026 em `accounts_payable` com seus CNPJs oficiais (incluindo correção da entidade distinta `SILL DISTRIBUIDORA DE MAQUINAS E EQUIPAMENTO LTDA`), alcançando **193 de 194 títulos** com CNPJ completo vinculado.
+
 ## [v5.0.134] - 21 de Dezembro, 2026
 ### Nex-Ai CLINIC (.MULTI > Nutrição / Cloud Functions) — Avaliação Nutricional com Link Público `/nutricao`, CPF Obrigatório, Banco Real Firestore & KPIs Analíticos
 - **Formulário Oficial & Cálculo Automático (`nutritionAnamnesisQuestions.js`, `NutritionAnamnesePatientView.jsx`, `NutritionAnamnesePublicPortal.jsx`):**
