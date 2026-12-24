@@ -7,7 +7,12 @@ import { app } from './config';
 import { USE_MOCK, mockFirestore } from './mockDb';
 import { getPatients as getClinicPatients } from './patientService';
 import { cleanCpfDigits, formatCpf } from '../../utils/socialAnamnesisQuestions';
-import { calcularAlertasNutricionais, normalizeConsumoFrequente } from '../../utils/nutritionAnamnesisQuestions';
+import {
+  calcularAlertasNutricionais,
+  calcularEscoreMis,
+  extractLatestMisLabs,
+  normalizeConsumoFrequente
+} from '../../utils/nutritionAnamnesisQuestions';
 import { calcularAlertasPsicologicos, normalizeMultiChoiceArray } from '../../utils/psychologyAnamnesisQuestions';
 import * as XLSX from 'xlsx';
 import initialPhysiotherapyData from '../../data/initialPhysiotherapyData.json';
@@ -421,17 +426,25 @@ function setLocalNutritionAnamneses(data) {
 export async function lookupPatientByCpfNutritionPublic(cpf) {
   const digits = cleanCpfDigits(cpf);
   if (digits.length !== 11) {
-    return { found: false, patient: null, existingAnamnese: null };
+    return { found: false, patient: null, existingAnamnese: null, latestLab: null };
   }
 
   if (USE_MOCK) {
     try {
-      const mod = await import('../../data/allEnrichedPatients.json');
-      const list = mod.default || mod || [];
+      const [patMod, labMod] = await Promise.all([
+        import('../../data/allEnrichedPatients.json'),
+        import('../../data/allPatientLabExams.json').catch(() => ({ default: [] }))
+      ]);
+      const list = patMod.default || patMod || [];
       const found = list.find(p => cleanCpfDigits(p.cpf) === digits);
-      if (!found) return { found: false, patient: null, existingAnamnese: null };
+      if (!found) return { found: false, patient: null, existingAnamnese: null, latestLab: null };
       const localList = getLocalNutritionAnamneses();
       const existing = localList.find(a => a.patientId === found.id || cleanCpfDigits(a.cpf) === digits) || null;
+      const labs = (labMod.default || labMod || []).filter(e =>
+        e.patientId === found.id || cleanCpfDigits(e.cpf) === digits
+      );
+      const misLabs = extractLatestMisLabs(labs);
+      const latestLab = (misLabs.albumin !== null || misLabs.ironBindingCapacity !== null) ? misLabs : null;
       return {
         found: true,
         patient: {
@@ -441,6 +454,9 @@ export async function lookupPatientByCpfNutritionPublic(cpf) {
           chartNumber: found.chartNumber || '',
           unitId: found.unitId || 'betim',
           birthDate: found.birthDate || '',
+          gender: found.gender || found.sexo || '',
+          admissionDate: found.admissionDate || '',
+          dialysisFrequency: found.dialysisFrequency || '',
           phone: found.phone || '',
           phoneSecondary: found.phoneSecondary || '',
           address: found.address || '',
@@ -452,10 +468,11 @@ export async function lookupPatientByCpfNutritionPublic(cpf) {
           dryWeight: found.dryWeight || found.pesoSeco || '',
           treatmentType: found.treatmentType || found.tipoTratamento || ''
         },
-        existingAnamnese: existing
+        existingAnamnese: existing,
+        latestLab
       };
     } catch {
-      return { found: false, patient: null, existingAnamnese: null };
+      return { found: false, patient: null, existingAnamnese: null, latestLab: null };
     }
   }
 
@@ -468,7 +485,7 @@ export async function lookupPatientByCpfNutritionPublic(cpf) {
   if (!res.ok || json?.error) {
     throw new Error(json?.error?.message || `HTTP ${res.status}`);
   }
-  return json?.result || { found: false, patient: null, existingAnamnese: null };
+  return json?.result || { found: false, patient: null, existingAnamnese: null, latestLab: null };
 }
 
 export async function getNutritionAnamneses(unitId = null) {
@@ -513,12 +530,17 @@ export async function saveNutritionAnamnese(anamneseData, currentUser = null) {
   const linkedPatientId = String(anamneseData.patientId || '').trim();
   const id = anamneseData.id || (linkedPatientId ? `nut-pat-${linkedPatientId}` : `nut-anam-${Date.now()}`);
 
+  const misInfo = calcularEscoreMis(anamneseData.misScores || {});
   const record = {
     ...anamneseData,
     id,
     cpf: cpfFormatted,
     cpfDigits,
     consumoFrequente: normalizeConsumoFrequente(anamneseData.consumoFrequente),
+    misScores: anamneseData.misScores || {},
+    misTotal: misInfo.total,
+    misPreenchidos: misInfo.preenchidos,
+    misClassificacao: misInfo.rotulo,
     patientId: linkedPatientId,
     patientLinked: Boolean(anamneseData.patientLinked || linkedPatientId),
     unitId: anamneseData.unitId || 'betim',
@@ -545,6 +567,13 @@ export async function saveNutritionAnamnese(anamneseData, currentUser = null) {
   }
   setLocalNutritionAnamneses(localList);
 
+  // Sincronização automática e não bloqueante dos indicadores MIS no .BI
+  if (currentUser && misInfo.total !== null) {
+    import('./clinicalService')
+      .then(m => m.syncNutritionMisIndicatorsToBI?.(currentUser?.uid || currentUser?.name || 'system-nutrition-mis-auto'))
+      .catch(() => {});
+  }
+
   return record;
 }
 
@@ -562,6 +591,12 @@ export async function deleteNutritionAnamnese(id, currentUser = null) {
       console.warn('Erro ao remover anamnese nutricional no Firestore:', err);
     }
   }
+
+  if (currentUser) {
+    import('./clinicalService')
+      .then(m => m.syncNutritionMisIndicatorsToBI?.(currentUser?.uid || currentUser?.name || 'system-nutrition-mis-auto'))
+      .catch(() => {});
+  }
   return true;
 }
 
@@ -574,24 +609,30 @@ export function exportNutritionAnamnesesToExcel(list, filename = 'Avaliacao_Nutr
     const consumoStr = consumoArr.join(', ') + (a.consumoFrequenteOutro ? ` (${a.consumoFrequenteOutro})` : '');
     const intStr = (a.funcionamentoIntestinal || '') + (a.funcionamentoIntestinalOutro ? ` (${a.funcionamentoIntestinalOutro})` : '');
 
+    const misInfo = calcularEscoreMis(a.misScores || {});
+    const misScoreVal = misInfo.total !== null ? misInfo.total : (a.misTotal ?? '');
     return {
       'Nº': idx + 1,
       'Paciente': a.nomeCompleto || 'NÃO INFORMADO',
       'CPF': a.cpf || '',
       'Vínculo': (a.patientLinked || a.patientId) ? 'Vinculado' : 'Pendente',
       'Nascimento': a.dataNascimento || '',
+      'Sexo': a.sexo || '',
+      'Tempo Diálise': a.tempoDialise || '',
       'Telefone Principal': a.telefonePrincipal || '',
       'Telefone Secundário': a.telefoneSecundario || '',
       'Tratamento': a.tipoTratamento || '',
       'Turno': a.escalaTurno || '',
       'Sala': a.salaTratamento || '',
       'Peso Seco': a.pesoSeco || '',
+      'Alteração Peso 3-6m': a.alteracaoPeso3a6m || '',
       'Peso Pré HD': a.pesoPreHd || '',
       'Peso Pós HD': a.pesoPosHd || '',
       'Altura': a.altura || '',
       'IMC': a.imc || '',
       'Classificação IMC': a.classificacaoImc || '',
       'Apetite': a.apetite || '',
+      'Capacidade Funcional': a.capacidadeFuncional || '',
       'Mastigação': a.mastigacao || '',
       'Deglutição': a.degluticao || '',
       'Intestino': intStr,
@@ -603,6 +644,20 @@ export function exportNutritionAnamnesesToExcel(list, filename = 'Avaliacao_Nutr
       'Líquidos mL Dia': a.consumoLiquidosMlDia || '',
       'Hábitos Relevantes': a.habitosAlimentaresRelevantes || '',
       'Consumo Frequente': consumoStr,
+      'Albumina LIS': a.misLabAlbumina !== '' && a.misLabAlbumina !== undefined ? a.misLabAlbumina : '',
+      'TIBC/CTLF LIS': a.misLabTibc !== '' && a.misLabTibc !== undefined ? a.misLabTibc : '',
+      'MIS 1 (Peso)': a.misScores?.item1 ?? '',
+      'MIS 2 (Ingestão)': a.misScores?.item2 ?? '',
+      'MIS 3 (GI)': a.misScores?.item3 ?? '',
+      'MIS 4 (Funcional)': a.misScores?.item4 ?? '',
+      'MIS 5 (Comorbidades)': a.misScores?.item5 ?? '',
+      'MIS 6 (Gordura)': a.misScores?.item6 ?? '',
+      'MIS 7 (Muscular)': a.misScores?.item7 ?? '',
+      'MIS 8 (IMC)': a.misScores?.item8 ?? '',
+      'MIS 9 (Albumina)': a.misScores?.item9 ?? '',
+      'MIS 10 (TIBC)': a.misScores?.item10 ?? '',
+      'Escore MIS': misScoreVal,
+      'Classificação MIS': misInfo.rotulo,
       'Alertas': alertas,
       'Conduta': a.condutaNutricional || '',
       'Responsável': `${a.responsavelTecnico || ''} ${a.crnResponsavel || ''}`.trim(),

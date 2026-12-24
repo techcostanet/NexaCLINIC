@@ -1,16 +1,23 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   X, Save, Printer, Share2, AlertTriangle, User, Apple,
-  ExternalLink, Check
+  ExternalLink, Check, RefreshCw, BookOpen, FileText, FlaskConical
 } from 'lucide-react';
 import {
   TIPOS_TRATAMENTO, ESCALAS_TURNO, SALAS_TRATAMENTO, OPCOES_SIM_NAO,
   OPCOES_APETITE, OPCOES_MASTIGACAO, OPCOES_DEGLUTICAO, OPCOES_INTESTINO,
-  OPCOES_CONSUMO_FREQUENTE, OPCOES_STATUS_NUTRICAO,
-  INITIAL_NUTRITION_ANAMNESE, calcularAlertasNutricionais,
-  calcularImcEClassificacao, normalizeConsumoFrequente,
-  cleanCpfDigits, formatCpf
+  OPCOES_CONSUMO_FREQUENTE, OPCOES_STATUS_NUTRICAO, OPCOES_SEXO,
+  OPCOES_ALTERACAO_PESO_MIS, OPCOES_CAPACIDADE_FUNCIONAL_MIS,
+  MIS_COMPONENTS, MIS_CCM_NOTA, MIS_REFERENCIA,
+  MIS_GUIA_GORDURA_SUBCUTANEA, MIS_GUIA_MASSA_MUSCULAR,
+  EMPTY_MIS_SCORES, INITIAL_NUTRITION_ANAMNESE,
+  calcularAlertasNutricionais, calcularImcEClassificacao,
+  normalizeConsumoFrequente, cleanCpfDigits, formatCpf,
+  mapPatientTreatmentToOption, mapPatientRoomToOption, mapPatientShiftToOption,
+  calcularTempoDialise, extractLatestMisLabs, sugerirMisDeAnamnese,
+  calcularEscoreMis, pontuarMisImc, formatShortDateBr
 } from '../../utils/nutritionAnamnesisQuestions';
+import { generateNutritionMisPdf } from '../../utils/nutritionMisPdfGenerator';
 import { saveNutritionAnamnese } from '../../services/firebase/multiService';
 import { dbService } from '../../firebase';
 
@@ -29,7 +36,10 @@ export default function NutritionAnamneseForm({
   const [showPatientDropdown, setShowPatientDropdown] = useState(false);
   const [saving, setSaving] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [activeTab, setActiveTab] = useState('identificacao'); // 'identificacao' | 'antropometria' | 'sintomas' | 'consumo' | 'conduta'
+  const [loadingLabs, setLoadingLabs] = useState(false);
+  const [latestLab, setLatestLab] = useState(null);
+  const [showMisGuide, setShowMisGuide] = useState(false);
+  const [activeTab, setActiveTab] = useState('identificacao'); // 'identificacao' | 'antropometria' | 'sintomas' | 'consumo' | 'mis' | 'conduta'
 
   useEffect(() => {
     let isMounted = true;
@@ -45,13 +55,50 @@ export default function NutritionAnamneseForm({
     return () => { isMounted = false; };
   }, [unitId]);
 
+  const fetchAndApplyPatientLabs = async (lookupKey, baseData = null) => {
+    if (!lookupKey) return;
+    setLoadingLabs(true);
+    try {
+      const exams = await dbService.getPatientLabExams(lookupKey);
+      const misLab = extractLatestMisLabs(exams || []);
+      setLatestLab(misLab);
+      setFormData(prev => {
+        const target = baseData ? { ...prev, ...baseData } : prev;
+        const withLabs = {
+          ...target,
+          misLabAlbumina: misLab.albumin !== null ? String(misLab.albumin) : target.misLabAlbumina,
+          misLabAlbuminaData: misLab.albuminDate || target.misLabAlbuminaData,
+          misLabTibc: misLab.ironBindingCapacity !== null ? String(misLab.ironBindingCapacity) : target.misLabTibc,
+          misLabTibcData: misLab.tibcDate || target.misLabTibcData
+        };
+        const suggested = sugerirMisDeAnamnese(withLabs, misLab, { admissionDate: withLabs.dataInicioDialise });
+        const info = calcularEscoreMis(suggested);
+        return {
+          ...withLabs,
+          misScores: suggested,
+          misTotal: info.total,
+          misPreenchidos: info.preenchidos,
+          misClassificacao: info.rotulo
+        };
+      });
+    } catch (err) {
+      console.warn('Aviso ao consultar exames LIS para o Escore MIS:', err);
+    } finally {
+      setLoadingLabs(false);
+    }
+  };
+
   useEffect(() => {
     if (anamnese) {
-      setFormData({
+      const hydrated = {
         ...INITIAL_NUTRITION_ANAMNESE,
         ...anamnese,
-        consumoFrequente: normalizeConsumoFrequente(anamnese.consumoFrequente)
-      });
+        consumoFrequente: normalizeConsumoFrequente(anamnese.consumoFrequente),
+        misScores: { ...EMPTY_MIS_SCORES, ...(anamnese.misScores || {}) }
+      };
+      setFormData(hydrated);
+      const key = hydrated.patientId || hydrated.cpf || hydrated.nomeCompleto;
+      if (key) fetchAndApplyPatientLabs(key, hydrated);
     } else if (initialPatient) {
       applyPatientToForm(initialPatient);
     } else {
@@ -61,15 +108,19 @@ export default function NutritionAnamneseForm({
         responsavelTecnico: currentUser?.name || 'Nutrição'
       });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anamnese, initialPatient, unitId, currentUser]);
 
   const applyPatientToForm = (p) => {
     const cpfDigits = cleanCpfDigits(p.cpf || '');
     const dryW = p.dryWeight || p.pesoSeco || '';
+    const admDate = p.admissionDate || p.dialysisStartDate || '';
+    const tempoInfo = calcularTempoDialise(admDate);
+
     setFormData(prev => {
       const nextPesoSeco = dryW ? String(dryW) : prev.pesoSeco;
       const calc = calcularImcEClassificacao(nextPesoSeco, prev.altura);
-      return {
+      const base = {
         ...prev,
         patientId: p.id || '',
         patientChartNumber: p.chartNumber || '',
@@ -79,19 +130,33 @@ export default function NutritionAnamneseForm({
         unitId: p.unitId || unitId || 'betim',
         nomeCompleto: p.name || p.nome || '',
         dataNascimento: p.birthDate || p.dataNascimento || p.data_nascimento || '',
+        sexo: p.gender || p.sexo || prev.sexo || '',
+        dataInicioDialise: admDate || prev.dataInicioDialise || '',
+        tempoDialise: tempoInfo.texto || prev.tempoDialise || '',
         telefonePrincipal: p.phone || p.telefone || p.telefonePrincipal || '',
         telefoneSecundario: p.phoneSecondary || p.telefoneSecundario || '',
-        tipoTratamento: p.tipoTratamento || p.treatmentType || prev.tipoTratamento || 'Hemodiálise – HD',
-        escalaTurno: p.escalaTurno || p.shift || prev.escalaTurno || '',
-        salaTratamento: p.salaTratamento || p.sala || prev.salaTratamento || '',
+        tipoTratamento: mapPatientTreatmentToOption(p.tipoTratamento || p.treatmentType) || prev.tipoTratamento || 'Hemodiálise – HD',
+        escalaTurno: mapPatientShiftToOption(p.escalaTurno || p.shift, p.dialysisFrequency) || prev.escalaTurno || '',
+        salaTratamento: mapPatientRoomToOption(p.salaTratamento || p.room || p.sala) || prev.salaTratamento || '',
         pesoSeco: nextPesoSeco,
         imc: calc.imc || prev.imc,
         classificacaoImc: calc.classificacao || prev.classificacaoImc,
         responsavelTecnico: prev.responsavelTecnico || currentUser?.name || 'Nutrição'
       };
+      const suggested = sugerirMisDeAnamnese(base, latestLab, { admissionDate: admDate });
+      const info = calcularEscoreMis(suggested);
+      return {
+        ...base,
+        misScores: suggested,
+        misTotal: info.total,
+        misPreenchidos: info.preenchidos,
+        misClassificacao: info.rotulo
+      };
     });
+
     setPatientSearch(p.name || p.nome || '');
     setShowPatientDropdown(false);
+    fetchAndApplyPatientLabs(p.id || p.cpf || p.name);
   };
 
   const filteredPatients = useMemo(() => {
@@ -105,6 +170,7 @@ export default function NutritionAnamneseForm({
     }).slice(0, 10);
   }, [clinicPatients, patientSearch]);
 
+  const misInfo = useMemo(() => calcularEscoreMis(formData.misScores), [formData.misScores]);
   const alertas = useMemo(() => calcularAlertasNutricionais(formData), [formData]);
 
   const handleChange = (field, value) => {
@@ -118,14 +184,62 @@ export default function NutritionAnamneseForm({
         if (calc.imc) {
           next.imc = calc.imc;
           next.classificacaoImc = calc.classificacao;
+          const imcPts = pontuarMisImc(calc.imc);
+          if (imcPts !== null) {
+            next.misScores = { ...EMPTY_MIS_SCORES, ...(prev.misScores || {}), item8: imcPts };
+          }
         }
+      }
+      if (field === 'imc') {
+        const imcPts = pontuarMisImc(value);
+        if (imcPts !== null) {
+          next.misScores = { ...EMPTY_MIS_SCORES, ...(prev.misScores || {}), item8: imcPts };
+        }
+      }
+      if (field === 'dataInicioDialise') {
+        const info = calcularTempoDialise(value);
+        next.tempoDialise = info.texto || prev.tempoDialise;
       }
       if (field === 'cpf') {
         next.cpf = formatCpf(value);
         next.cpfDigits = cleanCpfDigits(value);
       }
+      const mInfo = calcularEscoreMis(next.misScores);
+      next.misTotal = mInfo.total;
+      next.misPreenchidos = mInfo.preenchidos;
+      next.misClassificacao = mInfo.rotulo;
       return next;
     });
+  };
+
+  const handleSetMisScore = (key, pontos) => {
+    setFormData(prev => {
+      const nextScores = { ...EMPTY_MIS_SCORES, ...(prev.misScores || {}), [key]: pontos };
+      const mInfo = calcularEscoreMis(nextScores);
+      return {
+        ...prev,
+        misScores: nextScores,
+        misTotal: mInfo.total,
+        misPreenchidos: mInfo.preenchidos,
+        misClassificacao: mInfo.rotulo
+      };
+    });
+  };
+
+  const handleSyncMis = () => {
+    setFormData(prev => {
+      const suggested = sugerirMisDeAnamnese(prev, latestLab, { admissionDate: prev.dataInicioDialise }, { overwrite: true });
+      const mInfo = calcularEscoreMis(suggested);
+      return {
+        ...prev,
+        misScores: suggested,
+        misTotal: mInfo.total,
+        misPreenchidos: mInfo.preenchidos,
+        misClassificacao: mInfo.rotulo
+      };
+    });
+    const key = formData.patientId || formData.cpf || formData.nomeCompleto;
+    if (key) fetchAndApplyPatientLabs(key);
   };
 
   const handleToggleConsumo = (op) => {
@@ -160,16 +274,10 @@ export default function NutritionAnamneseForm({
     }
   };
 
-  const getPatientShareLink = () => {
-    const base = window.location.origin;
-    if (formData.patientId) {
-      return `${base}/?anamnese_nutricao=${formData.patientId}`;
-    }
-    return `${base}/nutricao`;
-  };
-
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(getPatientShareLink());
+    const base = window.location.origin;
+    const url = formData.patientId ? `${base}/?anamnese_nutricao=${formData.patientId}` : `${base}/nutricao`;
+    navigator.clipboard.writeText(url);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
   };
@@ -179,8 +287,11 @@ export default function NutritionAnamneseForm({
     { id: 'antropometria', label: 'Antropometria' },
     { id: 'sintomas', label: 'Sintomas' },
     { id: 'consumo', label: 'Consumo' },
+    { id: 'mis', label: `MIS${misInfo.total !== null ? ` (${misInfo.total}/30)` : ''}` },
     { id: 'conduta', label: 'Conduta' }
   ];
+
+  const misSections = ['A', 'B', 'C', 'D'];
 
   return (
     <div style={styles.overlay}>
@@ -197,14 +308,30 @@ export default function NutritionAnamneseForm({
                 {formData.origemPreenchimento === 'paciente' && (
                   <span style={styles.badgeOrigem}>Link</span>
                 )}
+                {misInfo.total !== null && (
+                  <span style={{
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    padding: '0.15rem 0.5rem',
+                    borderRadius: '999px',
+                    backgroundColor: misInfo.nivel === 'risco' ? '#fee2e2' : misInfo.nivel === 'atencao' ? '#fef3c7' : '#dcfce7',
+                    color: misInfo.cor
+                  }}>
+                    MIS {misInfo.total}/30
+                  </span>
+                )}
               </div>
               <p style={styles.subtitle}>
-                Relatório de avaliação e conduta nutricional para paciente renal
+                Anamnese nutricional integrada ao Escore MIS e exames LIS
               </p>
             </div>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => generateNutritionMisPdf(formData)} style={{ ...styles.btnSecondary, borderColor: '#0f766e', color: '#0f766e', backgroundColor: '#f0fdfa' }}>
+              <FileText size={14} />
+              PDF
+            </button>
             <button type="button" onClick={handleCopyLink} style={styles.btnSecondary}>
               <Share2 size={14} />
               {copiedLink ? 'Copiado' : 'Link'}
@@ -249,16 +376,31 @@ export default function NutritionAnamneseForm({
 
         {/* VÍNCULO DE PACIENTE */}
         <div style={styles.patientPickerCard}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem', flexWrap: 'wrap', gap: '0.4rem' }}>
             <label style={styles.fieldLabel}>
               <User size={14} />
               Paciente
             </label>
-            {(formData.patientLinked || formData.patientId) && (
-              <span style={styles.badgeLinked}>
-                <Check size={12} /> Vinculado
-              </span>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+              {loadingLabs && (
+                <span style={{ fontSize: '0.7rem', color: '#0284c7', fontWeight: 600 }}>Consultando LIS...</span>
+              )}
+              {formData.misLabAlbumina && (
+                <span style={styles.labBadge}>
+                  <FlaskConical size={11} /> Alb {formData.misLabAlbumina}
+                </span>
+              )}
+              {formData.misLabTibc && (
+                <span style={styles.labBadge}>
+                  <FlaskConical size={11} /> TIBC {formData.misLabTibc}
+                </span>
+              )}
+              {(formData.patientLinked || formData.patientId) && (
+                <span style={styles.badgeLinked}>
+                  <Check size={12} /> Vinculado
+                </span>
+              )}
+            </div>
           </div>
           <div style={{ position: 'relative' }}>
             <input
@@ -347,6 +489,23 @@ export default function NutritionAnamneseForm({
                 />
               </div>
               <div style={styles.field}>
+                <label style={styles.label}>Sexo</label>
+                <select value={formData.sexo} onChange={(e) => handleChange('sexo', e.target.value)} style={styles.input}>
+                  <option value="">Selecione...</option>
+                  {OPCOES_SEXO.map(op => <option key={op} value={op}>{op}</option>)}
+                </select>
+              </div>
+              <div style={styles.field}>
+                <label style={styles.label}>Tempo em diálise</label>
+                <input
+                  type="text"
+                  value={formData.tempoDialise}
+                  onChange={(e) => handleChange('tempoDialise', e.target.value)}
+                  style={styles.input}
+                  placeholder="Ex: 2a 4m"
+                />
+              </div>
+              <div style={styles.field}>
                 <label style={styles.label}>Telefone</label>
                 <input
                   type="text"
@@ -365,34 +524,31 @@ export default function NutritionAnamneseForm({
                 />
               </div>
               <div style={styles.field}>
-                <label style={styles.label}>Tratamento</label>
-                <select
-                  value={formData.tipoTratamento}
-                  onChange={(e) => handleChange('tipoTratamento', e.target.value)}
+                <label style={styles.label}>Início diálise</label>
+                <input
+                  type="date"
+                  value={String(formData.dataInicioDialise || '').slice(0, 10)}
+                  onChange={(e) => handleChange('dataInicioDialise', e.target.value)}
                   style={styles.input}
-                >
+                />
+              </div>
+              <div style={styles.field}>
+                <label style={styles.label}>Tratamento</label>
+                <select value={formData.tipoTratamento} onChange={(e) => handleChange('tipoTratamento', e.target.value)} style={styles.input}>
                   <option value="">Selecione...</option>
                   {TIPOS_TRATAMENTO.map(op => <option key={op} value={op}>{op}</option>)}
                 </select>
               </div>
               <div style={styles.field}>
                 <label style={styles.label}>Turno</label>
-                <select
-                  value={formData.escalaTurno}
-                  onChange={(e) => handleChange('escalaTurno', e.target.value)}
-                  style={styles.input}
-                >
+                <select value={formData.escalaTurno} onChange={(e) => handleChange('escalaTurno', e.target.value)} style={styles.input}>
                   <option value="">Selecione...</option>
                   {ESCALAS_TURNO.map(op => <option key={op} value={op}>{op}</option>)}
                 </select>
               </div>
               <div style={styles.field}>
                 <label style={styles.label}>Sala</label>
-                <select
-                  value={formData.salaTratamento}
-                  onChange={(e) => handleChange('salaTratamento', e.target.value)}
-                  style={styles.input}
-                >
+                <select value={formData.salaTratamento} onChange={(e) => handleChange('salaTratamento', e.target.value)} style={styles.input}>
                   <option value="">Selecione...</option>
                   {SALAS_TRATAMENTO.map(op => <option key={op} value={op}>{op}</option>)}
                 </select>
@@ -425,6 +581,13 @@ export default function NutritionAnamneseForm({
               <div style={styles.field}>
                 <label style={styles.label}>Classificação</label>
                 <input type="text" value={formData.classificacaoImc} onChange={(e) => handleChange('classificacaoImc', e.target.value)} style={{ ...styles.input, backgroundColor: '#f8fafc' }} />
+              </div>
+              <div style={{ ...styles.field, gridColumn: 'span 3' }}>
+                <label style={styles.label}>Alteração peso (3–6 meses)</label>
+                <select value={formData.alteracaoPeso3a6m} onChange={(e) => handleChange('alteracaoPeso3a6m', e.target.value)} style={styles.input}>
+                  <option value="">Selecione...</option>
+                  {OPCOES_ALTERACAO_PESO_MIS.map(op => <option key={op} value={op}>{op}</option>)}
+                </select>
               </div>
             </div>
           )}
@@ -477,6 +640,13 @@ export default function NutritionAnamneseForm({
                 <select value={formData.feridasLesoesPele} onChange={(e) => handleChange('feridasLesoesPele', e.target.value)} style={styles.input}>
                   <option value="">Selecione...</option>
                   {OPCOES_SIM_NAO.map(op => <option key={op} value={op}>{op}</option>)}
+                </select>
+              </div>
+              <div style={{ ...styles.field, gridColumn: 'span 3' }}>
+                <label style={styles.label}>Capacidade funcional</label>
+                <select value={formData.capacidadeFuncional} onChange={(e) => handleChange('capacidadeFuncional', e.target.value)} style={styles.input}>
+                  <option value="">Selecione...</option>
+                  {OPCOES_CAPACIDADE_FUNCIONAL_MIS.map(op => <option key={op} value={op}>{op}</option>)}
                 </select>
               </div>
             </div>
@@ -548,6 +718,193 @@ export default function NutritionAnamneseForm({
             </div>
           )}
 
+          {activeTab === 'mis' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              {/* RESUMO SUPERIOR MIS */}
+              <div style={styles.misSummaryBar}>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', color: '#0f766e', letterSpacing: '0.04em' }}>
+                    Escore MIS (Kalantar-Zadeh et al., 2001)
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.6rem', marginTop: '0.15rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '1.5rem', fontWeight: 900, color: misInfo.cor }}>
+                      {misInfo.total !== null ? `${misInfo.total} / 30` : '— / 30'}
+                    </span>
+                    <span style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      padding: '0.15rem 0.55rem',
+                      borderRadius: '999px',
+                      backgroundColor: misInfo.nivel === 'risco' ? '#fee2e2' : misInfo.nivel === 'atencao' ? '#fef3c7' : misInfo.nivel === 'adequado' ? '#dcfce7' : '#e2e8f0',
+                      color: misInfo.cor
+                    }}>
+                      {misInfo.rotulo}
+                    </span>
+                    <span style={{ fontSize: '0.74rem', color: '#64748b' }}>
+                      {misInfo.preenchidos}/10 itens
+                    </span>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <button type="button" onClick={handleSyncMis} style={styles.btnSecondary} title="Reaplicar pontuação automática do paciente, IMC e LIS">
+                    <RefreshCw size={14} />
+                    Sincronizar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowMisGuide(prev => !prev)}
+                    style={{
+                      ...styles.btnSecondary,
+                      borderColor: showMisGuide ? '#0f766e' : '#cbd5e1',
+                      color: showMisGuide ? '#0f766e' : '#334155',
+                      backgroundColor: showMisGuide ? '#f0fdfa' : '#ffffff'
+                    }}
+                  >
+                    <BookOpen size={14} />
+                    Guia
+                  </button>
+                </div>
+              </div>
+
+              {/* GUIA RÁPIDO DE EXAME FÍSICO (PÁGINA 3 DO PDF) */}
+              {showMisGuide && (
+                <div style={styles.misGuideBox}>
+                  <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#0f766e', marginBottom: '0.4rem' }}>
+                    Inspeção e Palpação — Gordura Subcutânea (Item 6)
+                  </div>
+                  <table style={styles.guideTable}>
+                    <thead>
+                      <tr>
+                        <th style={styles.guideTh}>Região</th>
+                        <th style={styles.guideTh}>Normal (0)</th>
+                        <th style={styles.guideTh}>Leve/Mod (1–2)</th>
+                        <th style={styles.guideTh}>Grave (3)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {MIS_GUIA_GORDURA_SUBCUTANEA.map(r => (
+                        <tr key={r.regiao}>
+                          <td style={{ ...styles.guideTd, fontWeight: 700 }}>{r.regiao}</td>
+                          <td style={styles.guideTd}>{r.normal}</td>
+                          <td style={styles.guideTd}>{r.leveModerada}</td>
+                          <td style={styles.guideTd}>{r.grave}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  <div style={{ fontWeight: 800, fontSize: '0.82rem', color: '#0f766e', margin: '0.7rem 0 0.4rem' }}>
+                    Inspeção e Palpação — Massa Muscular (Item 7)
+                  </div>
+                  <table style={styles.guideTable}>
+                    <thead>
+                      <tr>
+                        <th style={styles.guideTh}>Região</th>
+                        <th style={styles.guideTh}>Normal (0)</th>
+                        <th style={styles.guideTh}>Leve/Mod (1–2)</th>
+                        <th style={styles.guideTh}>Grave (3)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {MIS_GUIA_MASSA_MUSCULAR.map(r => (
+                        <tr key={r.regiao}>
+                          <td style={{ ...styles.guideTd, fontWeight: 700 }}>{r.regiao}</td>
+                          <td style={styles.guideTd}>{r.normal}</td>
+                          <td style={styles.guideTd}>{r.leveModerada}</td>
+                          <td style={styles.guideTd}>{r.grave}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* GRADE DOS 10 COMPONENTES */}
+              {misSections.map(sec => {
+                const comps = MIS_COMPONENTS.filter(c => c.secao === sec);
+                return (
+                  <div key={sec} style={styles.misSectionCard}>
+                    <div style={styles.misSectionTitle}>{comps[0].secaoTitulo}</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                      {comps.map(comp => {
+                        const cur = formData.misScores?.[comp.key];
+                        const curNum = cur !== null && cur !== undefined && cur !== '' ? Number(cur) : null;
+                        return (
+                          <div key={comp.key} style={styles.misRow}>
+                            <div style={styles.misCompInfo}>
+                              <div style={{ fontWeight: 700, fontSize: '0.82rem', color: '#0f172a' }}>
+                                {comp.numero}. {comp.titulo}
+                              </div>
+                              {comp.subtitulo && (
+                                <div style={{ fontSize: '0.7rem', color: '#64748b' }}>{comp.subtitulo}</div>
+                              )}
+                              {comp.autoSource === 'lis_albumina' && formData.misLabAlbumina && (
+                                <div style={styles.misAutoPill}>
+                                  LIS: {formData.misLabAlbumina} g/dL {formData.misLabAlbuminaData ? `(${formatShortDateBr(formData.misLabAlbuminaData)})` : ''}
+                                </div>
+                              )}
+                              {comp.autoSource === 'lis_tibc' && formData.misLabTibc && (
+                                <div style={styles.misAutoPill}>
+                                  LIS: {formData.misLabTibc} mg/dL {formData.misLabTibcData ? `(${formatShortDateBr(formData.misLabTibcData)})` : ''}
+                                </div>
+                              )}
+                              {comp.autoSource === 'imc' && formData.imc && (
+                                <div style={styles.misAutoPill}>
+                                  IMC: {formData.imc} kg/m²
+                                </div>
+                              )}
+                            </div>
+
+                            <div style={styles.misOptsGrid}>
+                              {comp.opcoes.map(op => {
+                                const selected = curNum === op.pontos;
+                                return (
+                                  <button
+                                    key={op.pontos}
+                                    type="button"
+                                    onClick={() => handleSetMisScore(comp.key, op.pontos)}
+                                    style={{
+                                      ...styles.misOptBtn,
+                                      borderColor: selected ? (op.pontos >= 2 ? '#dc2626' : op.pontos === 1 ? '#d97706' : '#059669') : '#e2e8f0',
+                                      backgroundColor: selected ? (op.pontos >= 2 ? '#fef2f2' : op.pontos === 1 ? '#fffbeb' : '#ecfdf5') : '#f8fafc',
+                                      color: selected ? '#0f172a' : '#475569',
+                                      fontWeight: selected ? 700 : 500
+                                    }}
+                                  >
+                                    <span style={{
+                                      display: 'inline-block',
+                                      fontWeight: 800,
+                                      fontSize: '0.72rem',
+                                      marginRight: '0.3rem',
+                                      color: selected ? (op.pontos >= 2 ? '#dc2626' : op.pontos === 1 ? '#d97706' : '#059669') : '#64748b'
+                                    }}>
+                                      {op.pontos}
+                                    </span>
+                                    <span>{op.rotulo}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {sec === 'A' && (
+                      <div style={{ marginTop: '0.5rem', fontSize: '0.7rem', fontStyle: 'italic', color: '#64748b' }}>
+                        {MIS_CCM_NOTA}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              <div style={{ fontSize: '0.7rem', color: '#64748b', fontStyle: 'italic' }}>
+                Referência: {MIS_REFERENCIA}
+              </div>
+            </div>
+          )}
+
           {activeTab === 'conduta' && (
             <div style={styles.grid}>
               <div style={{ ...styles.field, gridColumn: 'span 3' }}>
@@ -602,21 +959,21 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1100,
-    padding: '1rem'
+    padding: '0.85rem'
   },
   modal: {
     backgroundColor: '#ffffff',
     borderRadius: '16px',
     width: '100%',
-    maxWidth: '920px',
-    maxHeight: '92vh',
+    maxWidth: '1040px',
+    maxHeight: '94vh',
     display: 'flex',
     flexDirection: 'column',
     overflow: 'hidden',
     boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)'
   },
   header: {
-    padding: '1.15rem 1.4rem',
+    padding: '1rem 1.35rem',
     borderBottom: '1px solid #e2e8f0',
     display: 'flex',
     justifyContent: 'space-between',
@@ -652,9 +1009,20 @@ const styles = {
     padding: '0.15rem 0.45rem',
     borderRadius: '999px'
   },
+  labBadge: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.25rem',
+    fontSize: '0.7rem',
+    fontWeight: 700,
+    color: '#0f766e',
+    backgroundColor: '#ccfbf1',
+    padding: '0.12rem 0.45rem',
+    borderRadius: '999px'
+  },
   alertBanner: {
-    margin: '0.75rem 1.4rem 0',
-    padding: '0.6rem 0.85rem',
+    margin: '0.65rem 1.35rem 0',
+    padding: '0.55rem 0.85rem',
     borderRadius: '10px',
     backgroundColor: '#fffbeb',
     border: '1px solid #fde68a'
@@ -662,13 +1030,13 @@ const styles = {
   alertBadge: {
     fontSize: '0.72rem',
     fontWeight: 700,
-    padding: '0.15rem 0.5rem',
+    padding: '0.12rem 0.48rem',
     borderRadius: '999px',
     border: '1px solid'
   },
   patientPickerCard: {
-    margin: '0.75rem 1.4rem 0',
-    padding: '0.75rem 0.9rem',
+    margin: '0.65rem 1.35rem 0',
+    padding: '0.7rem 0.9rem',
     borderRadius: '10px',
     backgroundColor: '#f8fafc',
     border: '1px solid #e2e8f0'
@@ -719,12 +1087,12 @@ const styles = {
   tabsRow: {
     display: 'flex',
     gap: '0.25rem',
-    padding: '0.5rem 1.4rem 0',
+    padding: '0.45rem 1.35rem 0',
     borderBottom: '1px solid #e2e8f0',
     overflowX: 'auto'
   },
   tabBtn: {
-    padding: '0.6rem 0.9rem',
+    padding: '0.58rem 0.88rem',
     border: 'none',
     backgroundColor: 'transparent',
     cursor: 'pointer',
@@ -732,7 +1100,7 @@ const styles = {
     whiteSpace: 'nowrap'
   },
   body: {
-    padding: '1.2rem 1.4rem',
+    padding: '1.15rem 1.35rem',
     overflowY: 'auto',
     flex: 1
   },
@@ -767,9 +1135,92 @@ const styles = {
     backgroundColor: '#ffffff',
     boxSizing: 'border-box'
   },
+  misSummaryBar: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: '0.75rem',
+    flexWrap: 'wrap',
+    padding: '0.85rem 1rem',
+    borderRadius: '12px',
+    backgroundColor: '#f0fdfa',
+    border: '1px solid #99f6e4'
+  },
+  misGuideBox: {
+    padding: '0.85rem',
+    borderRadius: '10px',
+    backgroundColor: '#f8fafc',
+    border: '1px solid #cbd5e1',
+    overflowX: 'auto'
+  },
+  guideTable: {
+    width: '100%',
+    borderCollapse: 'collapse',
+    fontSize: '0.74rem'
+  },
+  guideTh: {
+    textAlign: 'left',
+    padding: '0.4rem 0.5rem',
+    backgroundColor: '#1e293b',
+    color: '#ffffff',
+    border: '1px solid #334155'
+  },
+  guideTd: {
+    padding: '0.38rem 0.5rem',
+    border: '1px solid #cbd5e1',
+    verticalAlign: 'top'
+  },
+  misSectionCard: {
+    border: '1px solid #e2e8f0',
+    borderRadius: '12px',
+    padding: '0.8rem 0.9rem',
+    backgroundColor: '#ffffff'
+  },
+  misSectionTitle: {
+    fontSize: '0.78rem',
+    fontWeight: 800,
+    color: '#0f766e',
+    marginBottom: '0.6rem',
+    letterSpacing: '0.02em'
+  },
+  misRow: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.4rem',
+    paddingBottom: '0.55rem',
+    borderBottom: '1px solid #f1f5f9'
+  },
+  misCompInfo: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.5rem',
+    flexWrap: 'wrap'
+  },
+  misAutoPill: {
+    fontSize: '0.68rem',
+    fontWeight: 700,
+    color: '#0f766e',
+    backgroundColor: '#ccfbf1',
+    padding: '0.1rem 0.45rem',
+    borderRadius: '999px'
+  },
+  misOptsGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+    gap: '0.4rem'
+  },
+  misOptBtn: {
+    textAlign: 'left',
+    padding: '0.45rem 0.55rem',
+    borderRadius: '8px',
+    border: '1px solid',
+    fontSize: '0.74rem',
+    lineHeight: 1.25,
+    cursor: 'pointer'
+  },
   footer: {
-    marginTop: '1.25rem',
-    paddingTop: '1rem',
+    marginTop: '1.15rem',
+    paddingTop: '0.95rem',
     borderTop: '1px solid #e2e8f0',
     display: 'flex',
     justifyContent: 'flex-end',

@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.140',
+      date: '24/12/2026',
+      title: 'Nex-Ai CLINIC (.MULTI > Nutrição / .BI) — Escore MIS Automático, LIS, PDF Oficial & Indicadores',
+      description: 'Integração completa do Escore MIS (Kalantar-Zadeh et al., 2001) conectando o link público /nutricao, exames laboratoriais LIS (Albumina e TIBC/CTLF), PDF oficial A4 e indicadores automáticos no .BI.',
+      changes: [
+        { type: 'Escore MIS Automático', text: '10 componentes (0–30 pts) com pontuação automática de IMC, Albumina/TIBC (LIS), tempo em diálise e respostas do paciente, além de Guia Rápido de exame físico embutido.' },
+        { type: 'Link Público (/nutricao)', text: 'Auto-seleção de tratamento, turno e sala via CPF + 2 perguntas simples (alteração de peso 3–6m e capacidade funcional) que alimentam o MIS.' },
+        { type: 'PDF Oficial & .BI', text: 'Botão PDF gerando a Ficha MIS A4 (com guia na página 2), coluna/KPI MIS na aba Anamnese, Excel atualizado e 2 novos indicadores automáticos no módulo .BI.' }
+      ]
+    },
+    {
       version: 'v5.0.139',
       date: '22/12/2026',
       title: 'Nex-Ai CLINIC (.HR / Portal) — Opções Limpas sem Prefixos Numéricos',

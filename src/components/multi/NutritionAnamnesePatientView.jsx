@@ -6,9 +6,12 @@ import {
 import {
   TIPOS_TRATAMENTO, ESCALAS_TURNO, SALAS_TRATAMENTO, OPCOES_SIM_NAO,
   OPCOES_APETITE, OPCOES_MASTIGACAO, OPCOES_DEGLUTICAO, OPCOES_INTESTINO,
-  OPCOES_CONSUMO_FREQUENTE, INITIAL_NUTRITION_ANAMNESE,
+  OPCOES_CONSUMO_FREQUENTE, OPCOES_ALTERACAO_PESO_MIS, OPCOES_CAPACIDADE_FUNCIONAL_MIS,
+  INITIAL_NUTRITION_ANAMNESE,
   cleanCpfDigits, formatCpf, isValidCpf,
-  calcularImcEClassificacao, normalizeConsumoFrequente
+  calcularImcEClassificacao, normalizeConsumoFrequente,
+  mapPatientTreatmentToOption, mapPatientRoomToOption, mapPatientShiftToOption,
+  calcularTempoDialise, sugerirMisDeAnamnese, calcularEscoreMis
 } from '../../utils/nutritionAnamnesisQuestions';
 import {
   saveNutritionAnamnese,
@@ -33,6 +36,7 @@ export default function NutritionAnamnesePatientView({
   const [cpfMessage, setCpfMessage] = useState('');
   const [matchedPatientInfo, setMatchedPatientInfo] = useState(null);
   const lastLookedUpCpfRef = useRef('');
+  const latestLabRef = useRef(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -74,6 +78,7 @@ export default function NutritionAnamnesePatientView({
             const pat = await dbService.getPatientById(patientId).catch(() => null);
             if (pat && isMounted) {
               const dryW = pat.dryWeight || pat.pesoSeco || '';
+              const tempoInfo = calcularTempoDialise(pat.admissionDate || pat.dialysisStartDate || '');
               setFormData(prev => ({
                 ...prev,
                 patientId: pat.id,
@@ -84,10 +89,15 @@ export default function NutritionAnamnesePatientView({
                 unitId: pat.unitId || 'betim',
                 nomeCompleto: pat.name || pat.nome || '',
                 dataNascimento: pat.birthDate || pat.dataNascimento || '',
+                sexo: pat.gender || pat.sexo || prev.sexo || '',
+                dataInicioDialise: pat.admissionDate || pat.dialysisStartDate || prev.dataInicioDialise || '',
+                tempoDialise: tempoInfo.texto || prev.tempoDialise || '',
                 telefonePrincipal: pat.phone || pat.telefone || '',
                 telefoneSecundario: pat.phoneSecondary || '',
                 pesoSeco: dryW ? String(dryW) : '',
-                tipoTratamento: pat.treatmentType || pat.tipoTratamento || ''
+                tipoTratamento: mapPatientTreatmentToOption(pat.treatmentType || pat.tipoTratamento) || prev.tipoTratamento || '',
+                escalaTurno: mapPatientShiftToOption(pat.shift || pat.turno, pat.dialysisFrequency) || prev.escalaTurno || '',
+                salaTratamento: mapPatientRoomToOption(pat.room || pat.sala) || prev.salaTratamento || ''
               }));
               if (pat.cpf && isValidCpf(pat.cpf)) {
                 setCpfStatus('found');
@@ -166,16 +176,20 @@ export default function NutritionAnamnesePatientView({
       if (result?.found && result.patient) {
         const pat = result.patient;
         const existing = result.existingAnamnese;
+        const latestLab = result.latestLab || null;
+        latestLabRef.current = latestLab;
+        const tempoInfo = calcularTempoDialise(pat.admissionDate || existing?.dataInicioDialise || '');
         setMatchedPatientInfo({
           name: pat.name || '',
           chartNumber: pat.chartNumber || '',
           unitId: pat.unitId || 'betim',
-          hasPrevious: Boolean(existing)
+          hasPrevious: Boolean(existing),
+          hasLab: Boolean(latestLab && (latestLab.albumin !== null || latestLab.ironBindingCapacity !== null))
         });
         setCpfStatus('found');
         setCpfMessage(existing
           ? 'Paciente localizado! Carregamos sua avaliação anterior para atualização.'
-          : 'Paciente localizado! Dados iniciais preenchidos automaticamente.');
+          : 'Paciente localizado! Dados do cadastro preenchidos automaticamente — basta conferir e avançar.');
 
         setFormData(prev => {
           const pesoSecoVal = existing?.pesoSeco || (pat.dryWeight ? String(pat.dryWeight) : '') || prev.pesoSeco || '';
@@ -194,13 +208,22 @@ export default function NutritionAnamnesePatientView({
             unitId: pat.unitId || prev.unitId || 'betim',
             nomeCompleto: existing?.nomeCompleto || pat.name || prev.nomeCompleto || '',
             dataNascimento: existing?.dataNascimento || pat.birthDate || prev.dataNascimento || '',
+            sexo: existing?.sexo || pat.gender || prev.sexo || '',
+            dataInicioDialise: existing?.dataInicioDialise || pat.admissionDate || prev.dataInicioDialise || '',
+            tempoDialise: existing?.tempoDialise || tempoInfo.texto || prev.tempoDialise || '',
             telefonePrincipal: existing?.telefonePrincipal || pat.phone || prev.telefonePrincipal || '',
             telefoneSecundario: existing?.telefoneSecundario || pat.phoneSecondary || prev.telefoneSecundario || '',
             pesoSeco: pesoSecoVal,
             altura: alturaVal,
             imc: existing?.imc || calc.imc || prev.imc || '',
             classificacaoImc: existing?.classificacaoImc || calc.classificacao || prev.classificacaoImc || '',
-            tipoTratamento: existing?.tipoTratamento || pat.treatmentType || prev.tipoTratamento || ''
+            tipoTratamento: existing?.tipoTratamento || mapPatientTreatmentToOption(pat.treatmentType) || prev.tipoTratamento || '',
+            escalaTurno: existing?.escalaTurno || mapPatientShiftToOption(pat.shift, pat.dialysisFrequency) || prev.escalaTurno || '',
+            salaTratamento: existing?.salaTratamento || mapPatientRoomToOption(pat.room) || prev.salaTratamento || '',
+            misLabAlbumina: latestLab?.albumin !== null && latestLab?.albumin !== undefined ? String(latestLab.albumin) : (existing?.misLabAlbumina || ''),
+            misLabAlbuminaData: latestLab?.albuminDate || existing?.misLabAlbuminaData || '',
+            misLabTibc: latestLab?.ironBindingCapacity !== null && latestLab?.ironBindingCapacity !== undefined ? String(latestLab.ironBindingCapacity) : (existing?.misLabTibc || ''),
+            misLabTibcData: latestLab?.tibcDate || existing?.misLabTibcData || ''
           };
         });
       } else {
@@ -283,9 +306,10 @@ export default function NutritionAnamnesePatientView({
         !String(formData.pesoPosHd || '').trim() ||
         !String(formData.altura || '').trim() ||
         !String(formData.imc || '').trim() ||
-        !String(formData.classificacaoImc || '').trim()
+        !String(formData.classificacaoImc || '').trim() ||
+        !formData.alteracaoPeso3a6m
       ) {
-        setStepError('Preencha todos os campos de antropometria (pesos, altura, IMC e classificação).');
+        setStepError('Preencha todos os campos de antropometria e a alteração de peso nos últimos 3 a 6 meses.');
         return false;
       }
     }
@@ -297,7 +321,8 @@ export default function NutritionAnamnesePatientView({
         !formData.degluticao ||
         !formData.funcionamentoIntestinal ||
         !formData.nauseasVomitos ||
-        !formData.feridasLesoesPele
+        !formData.feridasLesoesPele ||
+        !formData.capacidadeFuncional
       ) {
         setStepError('Responda todas as perguntas desta etapa.');
         return false;
@@ -353,13 +378,23 @@ export default function NutritionAnamnesePatientView({
 
     setSubmitting(true);
     try {
-      const payload = {
+      const basePayload = {
         ...formData,
         cpf: formatCpf(formData.cpf),
         cpfDigits: cleanCpfDigits(formData.cpf),
         consumoFrequente: normalizeConsumoFrequente(formData.consumoFrequente),
         origemPreenchimento: 'paciente',
         statusAcompanhamento: formData.statusAcompanhamento || 'Triagem'
+      };
+      // Pré-calcula automaticamente os itens do Escore MIS (1, 2, 3, 4, 5, 8 e exames LIS 9/10 quando disponíveis)
+      const suggestedScores = sugerirMisDeAnamnese(basePayload, latestLabRef.current, { admissionDate: basePayload.dataInicioDialise });
+      const misInfo = calcularEscoreMis(suggestedScores);
+      const payload = {
+        ...basePayload,
+        misScores: suggestedScores,
+        misTotal: misInfo.total,
+        misPreenchidos: misInfo.preenchidos,
+        misClassificacao: misInfo.rotulo
       };
       await saveNutritionAnamnese(payload);
       setSubmitted(true);
@@ -776,6 +811,25 @@ export default function NutritionAnamnesePatientView({
                   />
                 </div>
               </div>
+
+              <div style={styles.questionCard}>
+                <label style={styles.qLabel}>Nos últimos 3 a 6 meses, houve alteração no seu peso seco pós-diálise? <span style={{ color: '#dc2626' }}>*</span></label>
+                <div style={styles.optionsGrid}>
+                  {OPCOES_ALTERACAO_PESO_MIS.map(op => (
+                    <label key={op} style={formData.alteracaoPeso3a6m === op ? styles.optionCardSelected : styles.optionCard}>
+                      <input
+                        type="radio"
+                        name="alteracaoPeso3a6m"
+                        required
+                        checked={formData.alteracaoPeso3a6m === op}
+                        onChange={() => handleChange('alteracaoPeso3a6m', op)}
+                        style={{ marginRight: '0.6rem', accentColor: '#059669' }}
+                      />
+                      <span>{op}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 
@@ -907,6 +961,25 @@ export default function NutritionAnamnesePatientView({
                       </label>
                     ))}
                   </div>
+                </div>
+              </div>
+
+              <div style={styles.questionCard}>
+                <label style={styles.qLabel}>Como está sua disposição e capacidade física no dia a dia? <span style={{ color: '#dc2626' }}>*</span></label>
+                <div style={styles.optionsGrid}>
+                  {OPCOES_CAPACIDADE_FUNCIONAL_MIS.map(op => (
+                    <label key={op} style={formData.capacidadeFuncional === op ? styles.optionCardSelected : styles.optionCard}>
+                      <input
+                        type="radio"
+                        name="capacidadeFuncional"
+                        required
+                        checked={formData.capacidadeFuncional === op}
+                        onChange={() => handleChange('capacidadeFuncional', op)}
+                        style={{ marginRight: '0.6rem', accentColor: '#059669' }}
+                      />
+                      <span>{op}</span>
+                    </label>
+                  ))}
                 </div>
               </div>
             </div>

@@ -3677,6 +3677,10 @@ export const MODULE_GUIDES = {
         desc: '6 KPIs clicáveis (Respondidos com vinculados, Prioritários, Alimentos, Transporte, Risco e Contato) e 4 cards analíticos em tempo real com barras proporcionais (Renda, Moradia, Transporte e Apoio).'
       },
       {
+        title: 'Escore MIS Completo (Kalantar-Zadeh et al., 2001) Integrado ao LIS e .BI',
+        desc: 'Protocolo validado de Desnutrição e Inflamação (0 a 30 pontos) totalmente conectado: as respostas do paciente no /nutricao pré-preenchem os Itens 1 a 4, o cadastro estima o tempo em diálise (Item 5), o IMC pontua automaticamente o Item 8 e os exames laboratoriais LIS (Albumina e TIBC/CTLF) pontuam os Itens 9 e 10. Inclui Guia Rápido de exame físico (Itens 6 e 7), PDF oficial A4 e atualização automática dos indicadores "Risco Nutricional (Escore MIS > 5)" e "Escore MIS Médio" no módulo .BI.'
+      },
+      {
         title: 'Avaliação Nutricional Completa com Link Público (/nutricao) e CPF Obrigatório',
         desc: 'Sub-aba "Anamnese" em Nutrição com todas as perguntas oficiais do Relatório de Avaliação e Conduta Nutricional (identificação, tratamento, antropometria com cálculo automático de IMC e classificação, apetite, mastigação, deglutição, intestino, náuseas, lesões de pele, hábitos alimentares e consumo frequente). Possui rota pública curta sem login/senha (https://nexa-index.web.app/nutricao), QR Code, envio por WhatsApp, vínculo obrigatório por CPF na Cloud Function lookupPatientByCpfForNutrition, banco real multi_nutrition_anamnesis, 6 KPIs clicáveis (Respondidos, Risco, Apetite, Deglutição, Náuseas, Lesões), 4 cards analíticos (Apetite, IMC, Intestino, Consumo) e exportação em Excel (.xlsx).'
       },
@@ -3884,6 +3888,17 @@ export const MODULE_GUIDES = {
         ]
       },
       {
+        title: 'Como Preencher o Escore MIS e Gerar o PDF Oficial',
+        steps: [
+          'Em ".MULTI > Nutrição > Anamnese", abra a avaliação de um paciente (ou clique em "Anamnese" e vincule pelo buscador).',
+          'O sistema puxa automaticamente tratamento, turno, sala, tempo em diálise, IMC e os exames mais recentes de Albumina e CTLF/TIBC do LIS.',
+          'Acesse a aba "MIS": os Itens 1–4 (respostas do paciente), 5 (tempo em diálise), 8 (IMC) e 9–10 (LIS) já vêm pré-pontuados.',
+          'Clique em "Guia" para consultar a tabela de inspeção/palpação e preencha os Itens 6 (gordura subcutânea) e 7 (massa muscular) e eventuais CCM no Item 5.',
+          'Use "Sincronizar" sempre que atualizar peso/altura ou novos exames LIS. Clique em "PDF" para baixar a Ficha Oficial MIS em A4.',
+          'Ao salvar, o escore MIS atualiza automaticamente a tabela, os KPIs da aba Anamnese e os indicadores mensais no módulo .BI.'
+        ]
+      },
+      {
         title: 'Como Enviar o Link Público de Avaliação Nutricional (/nutricao) e Analisar KPIs',
         steps: [
           'No módulo ".MULTI", acesse a aba "Nutrição" e selecione a sub-aba "Anamnese".',
@@ -3952,6 +3967,10 @@ export const MODULE_GUIDES = {
       {
         pergunta: 'Como funciona o cálculo de Previsão Preditiva com IA para compras de alimentos?',
         resposta: 'O algoritmo analisa a média diária de consumo real e a taxa de descarte histórico de cada alimento nos últimos 60 dias. Aplicando o horizonte de dias selecionado (ex: 7 ou 14 dias) e a margem de segurança definida, a IA calcula a quantidade exata recomendada para compra, estima o investimento total e projeta a economia financeira gerada ao reduzir excessos de produção e descartes.'
+      },
+      {
+        pergunta: 'Como o Escore MIS é calculado e conectado aos exames e ao .BI?',
+        resposta: 'O sistema soma os 10 componentes do protocolo Kalantar-Zadeh et al. (2001), de 0 a 30 pontos. Albumina e CTLF/TIBC são buscados automaticamente do LIS, o IMC usa os cortes específicos de hemodiálise e os dados do paciente no /nutricao pré-preenchem a história clínica. Escores acima de 5 pontos sinalizam risco nutricional e alimentam automaticamente os indicadores "Risco Nutricional (Escore MIS > 5)" e "Escore MIS Médio" no módulo .BI.'
       },
       {
         pergunta: 'Como funciona o link público de Avaliação Nutricional (/nutricao)?',

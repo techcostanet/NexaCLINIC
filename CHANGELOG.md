@@ -1,3 +1,16 @@
+## [v5.0.140] - 24 de Dezembro, 2026
+### Nex-Ai CLINIC (.MULTI > Nutrição / .BI / Cloud Functions) — Escore MIS Integrado (Kalantar-Zadeh et al., 2001), Exames LIS, PDF Oficial & Indicadores Automáticos
+- **Protocolo Escore MIS Completo & Conectado (`nutritionAnamnesisQuestions.js`, `NutritionAnamneseForm.jsx`):**
+  - Integrados os **10 componentes oficiais do Escore MIS (0 a 30 pontos)** na nova aba **`MIS`** da ficha nutricional, com soma automática, classificação (`Adequado ≤ 5`, `Atenção 6–7`, `Risco > 7`), botão **`Sincronizar`** e **`Guia`** rápido embutido de inspeção/palpação (gordura subcutânea e massa muscular).
+  - **Automação máxima via LIS e Cadastro:** puxa e pontua automaticamente **IMC (Item 8)**, **Albumina sérica (Item 9)** e **CTLF/TIBC (Item 10)** do histórico laboratorial (`patient_lab_exams`), além de mapear `Sexo`, `Tempo em diálise` (base do Item 5), `Tratamento`, `Turno` e `Sala`.
+- **Link Público `/nutricao` & Cloud Function (`NutritionAnamnesePatientView.jsx`, `functions/index.js`, `multiService.js`):**
+  - Adicionadas 2 perguntas simples para o paciente no `/nutricao` (**alteração de peso seco em 3–6 meses** e **capacidade funcional**), que já pré-preenchem automaticamente os Itens 1, 2, 3 e 4 do MIS antes da revisão da nutricionista.
+  - Cloud Function `lookupPatientByCpfForNutrition` enriquecida para retornar `gender`, `admissionDate`, `dialysisFrequency` e `latestLab` (`albumin` e `ironBindingCapacity`).
+- **PDF Oficial A4 & Indicadores Automáticos no `.BI` (`nutritionMisPdfGenerator.js`, `clinicalService.js`, `MultiNutritionAnamneseTab.jsx`):**
+  - Novo gerador de PDF oficial **`Ficha de Avaliação Nutricional — Escore MIS`** (2 páginas: ficha preenchida com exames LIS e assinatura + guia rápido de exame físico).
+  - Nova coluna **`MIS`**, KPI/card analítico **`MIS`**, filtros (`MIS > 5`, `MIS ≤ 5`, `MIS Pendente`) e colunas MIS na exportação Excel (`.xlsx`).
+  - Novos indicadores automáticos no **`.BI`** (setor Nutrição): **`Risco Nutricional (Escore MIS > 5)`** (`%`) e **`Escore MIS Médio`** (`pts`).
+
 ## [v5.0.139] - 22 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR / Portal da Empresa) — Opções Limpas em `Documento`, `Tipo` e `Logradouro`
 - **Visualização sem Códigos Numéricos (`sicoobSalaryAccountOptions.js`, `EmployeeMealPortal.jsx`, `HRPanel.jsx`):**

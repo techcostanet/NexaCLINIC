@@ -1414,6 +1414,7 @@ async function lookupPatientByCpfInCollection(data, collectionName) {
     if (!matchedDoc) {
       const allSnap = await db.collection('patients').select(
         'name', 'nome', 'cpf', 'chartNumber', 'unitId', 'birthDate', 'dataNascimento', 'data_nascimento',
+        'gender', 'sexo', 'admissionDate', 'dialysisStartDate', 'dataInicioDialise', 'dialysisFrequency', 'frequenciaDialise',
         'phone', 'telefone', 'telefonePrincipal', 'phoneSecondary', 'telefoneSecundario',
         'address', 'endereco', 'neighborhood', 'bairro', 'city', 'cidade',
         'ubs', 'ubsReferencia', 'room', 'sala', 'shift', 'turno',
@@ -1426,7 +1427,7 @@ async function lookupPatientByCpfInCollection(data, collectionName) {
     }
 
     if (!matchedDoc) {
-      return { found: false, patient: null, existingAnamnese: null };
+      return { found: false, patient: null, existingAnamnese: null, latestLab: null };
     }
 
     const p = matchedDoc.data() || {};
@@ -1437,6 +1438,9 @@ async function lookupPatientByCpfInCollection(data, collectionName) {
       chartNumber: p.chartNumber || '',
       unitId: p.unitId || 'betim',
       birthDate: p.birthDate || p.dataNascimento || p.data_nascimento || '',
+      gender: p.gender || p.sexo || '',
+      admissionDate: p.admissionDate || p.dialysisStartDate || p.dataInicioDialise || '',
+      dialysisFrequency: p.dialysisFrequency || p.frequenciaDialise || '',
       phone: p.phone || p.telefone || p.telefonePrincipal || '',
       phoneSecondary: p.phoneSecondary || p.telefoneSecundario || '',
       address: p.address || p.endereco || '',
@@ -1461,10 +1465,53 @@ async function lookupPatientByCpfInCollection(data, collectionName) {
       existingAnamnese = { id: existingDoc.id, ...existingDoc.data() };
     }
 
+    // Para Nutrição (/nutricao), busca automaticamente Albumina e TIBC/CTLF mais recentes no LIS
+    let latestLab = null;
+    if (collectionName === 'multi_nutrition_anamnesis') {
+      try {
+        let labSnap = await db.collection('patient_lab_exams').where('patientId', '==', matchedDoc.id).get();
+        if (labSnap.empty) {
+          labSnap = await db.collection('patient_lab_exams').where('cpfDigits', '==', digits).get();
+        }
+        if (!labSnap.empty) {
+          const exams = labSnap.docs
+            .map(d => d.data())
+            .sort((a, b) => String(b?.date || '').localeCompare(String(a?.date || '')));
+          let albumin = null;
+          let albuminDate = '';
+          let ironBindingCapacity = null;
+          let tibcDate = '';
+          for (const ex of exams) {
+            if (albumin === null && ex?.albumin !== null && ex?.albumin !== undefined && ex?.albumin !== '') {
+              const n = parseFloat(String(ex.albumin).replace(',', '.'));
+              if (Number.isFinite(n) && n > 0) {
+                albumin = n;
+                albuminDate = ex.date || '';
+              }
+            }
+            if (ironBindingCapacity === null && ex?.ironBindingCapacity !== null && ex?.ironBindingCapacity !== undefined && ex?.ironBindingCapacity !== '') {
+              const n = parseFloat(String(ex.ironBindingCapacity).replace(',', '.'));
+              if (Number.isFinite(n) && n > 0) {
+                ironBindingCapacity = n;
+                tibcDate = ex.date || '';
+              }
+            }
+            if (albumin !== null && ironBindingCapacity !== null) break;
+          }
+          if (albumin !== null || ironBindingCapacity !== null) {
+            latestLab = { albumin, albuminDate, ironBindingCapacity, tibcDate };
+          }
+        }
+      } catch (labErr) {
+        console.warn('[lookupPatientByCpf:multi_nutrition_anamnesis] Aviso ao buscar exames LIS:', labErr?.message);
+      }
+    }
+
     return {
       found: true,
       patient: patientPayload,
-      existingAnamnese
+      existingAnamnese,
+      latestLab
     };
   } catch (err) {
     console.error(`[lookupPatientByCpf:${collectionName}] Erro:`, err);

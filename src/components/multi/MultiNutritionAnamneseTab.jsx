@@ -2,9 +2,9 @@ import React, { useState, useEffect, useMemo } from 'react';
 import QRCode from 'qrcode';
 import {
   Apple, Plus, Search, Download, Share2, Edit3, Trash2,
-  AlertTriangle, AlertCircle, Copy, X, QrCode, ExternalLink,
+  AlertTriangle, Copy, X, QrCode, ExternalLink,
   Send, Scale, Activity, Utensils, ShieldAlert, CheckCircle2,
-  Link2, Bandage
+  Link2, Bandage, FileText
 } from 'lucide-react';
 import {
   getNutritionAnamneses,
@@ -13,8 +13,10 @@ import {
 } from '../../services/firebase/multiService';
 import {
   calcularAlertasNutricionais,
+  calcularEscoreMis,
   calcularResumoNutricao
 } from '../../utils/nutritionAnamnesisQuestions';
+import { generateNutritionMisPdf } from '../../utils/nutritionMisPdfGenerator';
 import NutritionAnamneseForm from './NutritionAnamneseForm';
 import NutritionAnamnesePatientView from './NutritionAnamnesePatientView';
 
@@ -96,6 +98,11 @@ export default function MultiNutritionAnamneseTab({ unitId = 'betim', currentUse
 
       if (filterAlerta !== 'all') {
         const als = calcularAlertasNutricionais(a);
+        const misInfo = calcularEscoreMis(a.misScores);
+        const misScore = misInfo.total !== null ? misInfo.total : (a.misTotal !== null && a.misTotal !== undefined && a.misTotal !== '' ? Number(a.misTotal) : null);
+        if (filterAlerta === 'mis_risco' && !(misScore !== null && misScore > 5)) return false;
+        if (filterAlerta === 'mis_ok' && !(misScore !== null && misScore <= 5)) return false;
+        if (filterAlerta === 'mis_pendente' && misScore !== null) return false;
         if (filterAlerta === 'risco' && !(a.statusAcompanhamento === 'Risco Nutricional' || als.some(x => x.gravidade === 'critica' || x.gravidade === 'alta'))) return false;
         if (filterAlerta === 'apetite' && !(a.apetite === 'Reduzido' || a.apetite === 'Irregular')) return false;
         if (filterAlerta === 'degluticao' && !als.some(x => x.tipo === 'degluticao' || x.tipo === 'mastigacao')) return false;
@@ -129,17 +136,17 @@ export default function MultiNutritionAnamneseTab({ unitId = 'betim', currentUse
 
   const kpiCards = [
     { key: 'all', label: 'Respondidos', value: resumo.total, sub: `${resumo.vinculados} vinculados`, color: '#059669', bg: '#ecfdf5', icon: CheckCircle2 },
+    { key: 'mis_risco', label: 'MIS', value: resumo.misRisco, sub: `Média ${resumo.misMedio} (${resumo.misAvaliados})`, color: '#0f766e', bg: '#f0fdfa', icon: Activity },
     { key: 'risco', label: 'Risco', value: resumo.riscoAlto, sub: `${resumo.viaLink} via link`, color: '#dc2626', bg: '#fef2f2', icon: ShieldAlert },
     { key: 'apetite', label: 'Apetite', value: resumo.apetiteAlterado, sub: 'Reduzido', color: '#d97706', bg: '#fffbeb', icon: Utensils },
     { key: 'degluticao', label: 'Deglutição', value: resumo.disfagiaMastigacao, sub: 'Alterada', color: '#7c3aed', bg: '#f5f3ff', icon: AlertTriangle },
-    { key: 'nauseas', label: 'Náuseas', value: resumo.nauseas, sub: 'Ativas', color: '#0284c7', bg: '#f0f9ff', icon: AlertCircle },
     { key: 'lesoes', label: 'Lesões', value: resumo.lesoes, sub: 'Pele', color: '#e11d48', bg: '#fff1f2', icon: Bandage }
   ];
 
   const analyticalCards = [
+    { title: 'MIS', icon: Activity, color: '#0f766e', badge: `Média: ${resumo.misMedio}`, items: resumo.misDist },
     { title: 'Apetite', icon: Utensils, color: '#059669', badge: `${resumo.apetiteAlterado} alterados`, items: resumo.apetiteDist },
     { title: 'IMC', icon: Scale, color: '#0284c7', badge: `Média: ${resumo.imcMedio}`, items: resumo.imcDist },
-    { title: 'Intestino', icon: Activity, color: '#7c3aed', badge: `${resumo.excessoHidrico} hídrico`, items: resumo.intestinoDist },
     { title: 'Consumo', icon: Apple, color: '#ea580c', badge: `${resumo.total} fichas`, items: resumo.consumoDist }
   ];
 
@@ -255,6 +262,9 @@ export default function MultiNutritionAnamneseTab({ unitId = 'betim', currentUse
 
           <select value={filterAlerta} onChange={(e) => setFilterAlerta(e.target.value)} style={styles.selectFilter}>
             <option value="all">Alerta</option>
+            <option value="mis_risco">MIS &gt; 5</option>
+            <option value="mis_ok">MIS ≤ 5</option>
+            <option value="mis_pendente">MIS Pendente</option>
             <option value="risco">Risco</option>
             <option value="apetite">Apetite</option>
             <option value="degluticao">Deglutição</option>
@@ -315,6 +325,7 @@ export default function MultiNutritionAnamneseTab({ unitId = 'betim', currentUse
                   <th style={styles.th}>Paciente</th>
                   <th style={styles.th}>Turno</th>
                   <th style={styles.th}>IMC</th>
+                  <th style={styles.th}>MIS</th>
                   <th style={styles.th}>Alertas</th>
                   <th style={styles.th}>Status</th>
                   <th style={{ ...styles.th, textAlign: 'right' }}>Ações</th>
@@ -323,6 +334,7 @@ export default function MultiNutritionAnamneseTab({ unitId = 'betim', currentUse
               <tbody>
                 {filteredList.map((item) => {
                   const alertas = calcularAlertasNutricionais(item);
+                  const misInfo = calcularEscoreMis(item.misScores);
                   return (
                     <tr key={item.id} style={styles.trBody}>
                       <td style={styles.td}>
@@ -362,6 +374,28 @@ export default function MultiNutritionAnamneseTab({ unitId = 'betim', currentUse
                         <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
                           {item.classificacaoImc || ''}
                         </div>
+                      </td>
+
+                      <td style={styles.td}>
+                        {misInfo.total !== null ? (
+                          <div>
+                            <span style={{
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                              padding: '0.16rem 0.5rem',
+                              borderRadius: '999px',
+                              backgroundColor: misInfo.nivel === 'risco' ? '#fee2e2' : misInfo.nivel === 'atencao' ? '#fef3c7' : '#dcfce7',
+                              color: misInfo.cor
+                            }}>
+                              {misInfo.total}/30
+                            </span>
+                            <div style={{ fontSize: '0.67rem', color: '#64748b', marginTop: '0.15rem' }}>
+                              {misInfo.completo ? (misInfo.emRisco ? 'Risco' : 'Adequado') : `${misInfo.preenchidos}/10`}
+                            </div>
+                          </div>
+                        ) : (
+                          <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>Pendente</span>
+                        )}
                       </td>
 
                       <td style={styles.td}>
@@ -405,6 +439,14 @@ export default function MultiNutritionAnamneseTab({ unitId = 'betim', currentUse
 
                       <td style={{ ...styles.td, textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: '0.35rem' }}>
+                          <button
+                            type="button"
+                            onClick={() => generateNutritionMisPdf(item)}
+                            style={{ ...styles.actionIconBtn, color: '#0f766e', borderColor: '#99f6e4', backgroundColor: '#f0fdfa' }}
+                            title="PDF MIS"
+                          >
+                            <FileText size={15} />
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
