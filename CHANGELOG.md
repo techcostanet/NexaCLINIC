@@ -1,3 +1,16 @@
+## [v5.0.143] - 28 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE Betim) — Conciliação de Contas a Pagar, Fornecedores & Acordo NIPRO
+- **Conciliação e Importação (`accounts_payable`):**
+  - Confrontadas **212 linhas** do relatório de contas a pagar em aberto de Betim (`01/12/2026` a `31/12/2026`) por CNPJ: `194` títulos já existentes confirmados e **`18` novos títulos importados** (**R$ 165.703,48**).
+  - Vinculados ao `supplierId` oficial os `2` lançamentos anteriores sem vínculo (`N & K TECNOLOGIA LTDA` NF `21857` e `INSTITUTO RAMACRISNA` NF `2828`) e atualizados `17` títulos vencidos para `Atrasado`.
+  - Excluída a **NF `167`** (`CLINICA NEFROLOGICA HSFA LTDA`, `pay-betim-dec2026-195`, R$ 1.960,35) mantendo a **NF `164`**; mantida como `Pendente` a **NF `3417`** (`CLINICA CIRURGICA TRAUMA ONE LTDA`, `pay-betim-dec2026-180`, R$ 1.232,22).
+  - Posição final de Betim: **`216` títulos** | **R$ 2.266.526,50**.
+- **Fornecedores & Limpeza de Metadados (`suppliers`, `accounts_payable`):**
+  - Cadastrados `GDSUL CONTRUÇOES INTELIGENTES LTDA` (`29.028.142/0004-91`), `MART MINAS DISTRIBUIÇÃO LTDA` (`04.737.552/0071-40`) e filial `NIPRO MEDICAL CORPORATION PRODUTOS MEDICOS` (`13.333.090/0009-31`).
+  - Removido o campo residual `amountCorrectedFrom` de todos os `13` títulos no Firestore (valores reais preservados intactos).
+- **Acordo NIPRO (`agreements`):**
+  - Registrado acordo ativo **`agr-betim-nipro-13333090000931-20270125`**: **34x de R$ 184.728,89** (**R$ 6.280.782,26**), vencimento todo dia **25**, de **25/01/2027** até **25/10/2029** (`Betim`).
+
 ## [v5.0.142] - 28 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CONFIG > Usuários) — Correção de Overflow, Busca Rápida & 3 Visualizações
 - **Correção de Corte nas Colunas (`ConfigPanel.jsx`):**

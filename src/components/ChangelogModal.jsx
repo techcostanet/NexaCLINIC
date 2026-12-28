@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.143',
+      date: '28/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE Betim) — Conciliação Contas a Pagar, Fornecedores & Acordo NIPRO',
+      description: 'Registro das atualizações de dados financeiras de Betim no Firestore: conciliação completa por CNPJ, novos fornecedores, saneamento de notas divergentes, limpeza de metadados e criação do acordo parcelado da NIPRO.',
+      changes: [
+        { type: 'Conciliação & Novos Títulos', text: '212 títulos confrontados com CNPJ, 18 novos lançamentos importados (R$ 165.703,48), 2 títulos anteriores vinculados ao supplierId oficial e 17 atualizados para Atrasado.' },
+        { type: 'Fornecedores & Saneamento', text: 'Cadastrados GDSUL (29.028.142/0004-91), MART MINAS (04.737.552/0071-40) e filial NIPRO (13.333.090/0009-31); NF 167 removida (mantida NF 164), NF 3417 mantida Pendente e campo amountCorrectedFrom removido dos 13 títulos.' },
+        { type: 'Acordo NIPRO', text: 'Criado acordo ativo de 34x de R$ 184.728,89 (total R$ 6.280.782,26), vencimento todo dia 25 de 25/01/2027 até 25/10/2029.' }
+      ]
+    },
+    {
       version: 'v5.0.142',
       date: '28/12/2026',
       title: 'Nex-Ai CLINIC (.CONFIG > Usuários) — Colunas Sem Corte, Busca & Visualizações Compacto / Normal / Cards',
