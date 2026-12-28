@@ -26,7 +26,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Acordos & Parcelamentos',
-        desc: 'Controle de renegociações e contratos com fornecedores, gerando parcelas automáticas vinculadas ao contas a pagar.'
+        desc: 'Cadastro com busca por CNPJ e Centro de Custo, geração automática das parcelas mensais no Contas a Pagar, modal de detalhamento ao clicar no acordo e atualização automática do progresso de quitação.'
       },
       {
         title: 'Conciliação Bancária OFX / CSV',

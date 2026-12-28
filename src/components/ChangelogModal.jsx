@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.144',
+      date: '28/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE) — Integração Acordos ↔ Pagar, CNPJ/Centro & 34 Parcelas NIPRO',
+      description: 'Integração completa entre a aba Acordos e o Contas a Pagar com geração automática de parcelas, progresso bidirecional, busca por CNPJ, Centro de Custo, modal de detalhamento e 34 parcelas da NIPRO geradas no Firestore.',
+      changes: [
+        { type: 'Acordos ↔ Contas a Pagar', text: 'Geração automática em lote (saveAgreementInstallmentsBatch) ao criar acordos, exclusão segura apenas das pendentes (deleteAgreementPendingPayables) e sincronização automática do progresso (Ativo → Quitado).' },
+        { type: 'CNPJ, Centro & Modal', text: 'Busca por CNPJ (base local + BrasilAPI), seletor de Centro, cálculo automático Parcelas/Parcela/Total com prévia da data final e modal detalhado clicável com atalhos Baixar, Estornar e Parcial.' },
+        { type: 'Acordo NIPRO (34x)', text: 'Geradas 34 parcelas de R$ 184.728,89 (total R$ 6.280.782,26, CC 1.1) de 25/01/2027 até 25/10/2029 no Firestore de Betim.' }
+      ]
+    },
+    {
       version: 'v5.0.143',
       date: '28/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE Betim) — Conciliação Contas a Pagar, Fornecedores & Acordo NIPRO',

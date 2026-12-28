@@ -926,6 +926,90 @@ export const deleteAgreement = async (id) => {
   return { success: true };
 };
 
+export const saveAgreementInstallmentsBatch = async (installments = []) => {
+  if (!Array.isArray(installments) || installments.length === 0) return [];
+  if (USE_MOCK) {
+    const saved = [];
+    for (const item of installments) {
+      saved.push(await mockFirestore.saveAccountsPayable(item));
+    }
+    return saved;
+  }
+  const { getFirestore, doc, writeBatch } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  const nowIso = new Date().toISOString();
+
+  for (let i = 0; i < installments.length; i += 400) {
+    const chunk = installments.slice(i, i + 400);
+    const batch = writeBatch(db);
+    chunk.forEach((item) => {
+      const { id, ...rest } = item;
+      const docRef = doc(db, 'accounts_payable', id);
+      batch.set(docRef, {
+        ...rest,
+        createdAt: item.createdAt || nowIso,
+        updatedAt: nowIso
+      }, { merge: true });
+    });
+    await batch.commit();
+  }
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const cached = localStorage.getItem('nexa_accounts_payable_cache');
+      let list = cached ? JSON.parse(cached) : [];
+      if (!Array.isArray(list)) list = [];
+      const map = new Map(list.map(p => [p.id, p]));
+      installments.forEach(item => map.set(item.id, item));
+      localStorage.setItem('nexa_accounts_payable_cache', JSON.stringify([...map.values()]));
+    } catch (_) {}
+  }
+
+  return installments;
+};
+
+export const deleteAgreementPendingPayables = async (agreementId) => {
+  if (!agreementId) return { deletedCount: 0, keptPaidCount: 0 };
+  if (USE_MOCK) return { deletedCount: 0, keptPaidCount: 0 };
+
+  const { getFirestore, collection, query, where, getDocs, doc, writeBatch } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  const qSnap = await getDocs(query(collection(db, 'accounts_payable'), where('agreementId', '==', agreementId)));
+
+  const toDelete = [];
+  let keptPaidCount = 0;
+  qSnap.docs.forEach((d) => {
+    const statusLow = String(d.data()?.status || '').trim().toLowerCase();
+    if (statusLow === 'pago' || statusLow === 'paid' || statusLow === 'liquidado' || statusLow === 'quitado') {
+      keptPaidCount += 1;
+    } else {
+      toDelete.push(d.id);
+    }
+  });
+
+  for (let i = 0; i < toDelete.length; i += 400) {
+    const chunk = toDelete.slice(i, i + 400);
+    const batch = writeBatch(db);
+    chunk.forEach((id) => batch.delete(doc(db, 'accounts_payable', id)));
+    await batch.commit();
+  }
+
+  if (typeof localStorage !== 'undefined' && toDelete.length > 0) {
+    try {
+      const delSet = new Set(toDelete);
+      const cached = localStorage.getItem('nexa_accounts_payable_cache');
+      if (cached) {
+        const list = JSON.parse(cached);
+        if (Array.isArray(list)) {
+          localStorage.setItem('nexa_accounts_payable_cache', JSON.stringify(list.filter(p => !delSet.has(p.id))));
+        }
+      }
+    } catch (_) {}
+  }
+
+  return { deletedCount: toDelete.length, keptPaidCount };
+};
+
 export const deleteBankStatement = async (id) => {
   if (USE_MOCK) return { success: true };
   const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');

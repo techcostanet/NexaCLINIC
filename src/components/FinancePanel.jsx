@@ -254,12 +254,22 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
   const [showAddAgreement, setShowAddAgreement] = useState(false);
   const [newAgreement, setNewAgreement] = useState({
     supplier: '',
+    supplierId: '',
+    cnpj: '',
+    costCenterId: '1.1',
     totalAmount: '',
     installmentCount: '6',
     installmentAmount: '',
-    dueDay: '10',
-    notes: ''
+    dueDay: '25',
+    firstDueDate: '',
+    unit: 'Betim',
+    notes: '',
+    generatePayables: true
   });
+  const [agreementCnpjSearching, setAgreementCnpjSearching] = useState(false);
+  const [agreementCnpjStatus, setAgreementCnpjStatus] = useState(null);
+  const [selectedAgreementDetailId, setSelectedAgreementDetailId] = useState(null);
+  const [generatingAgreementId, setGeneratingAgreementId] = useState(null);
 
   // Initial Cash Balance for Cashflow Projection
   const [initialCashBalance, setInitialCashBalance] = useState(() => {
@@ -651,26 +661,184 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     }
   };
 
-  const handleEditAgreementClick = (agr) => {
+  const addMonthsClamped = (baseDateStr, monthsToAdd) => {
+    const m = String(baseDateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    const startYear = parseInt(m[1], 10);
+    const startMonth = parseInt(m[2], 10);
+    const startDay = parseInt(m[3], 10);
+    const totalMonths = (startYear * 12) + (startMonth - 1) + monthsToAdd;
+    const targetYear = Math.floor(totalMonths / 12);
+    const targetMonth = (totalMonths % 12) + 1;
+    const maxDay = new Date(targetYear, targetMonth, 0).getDate();
+    const targetDay = Math.min(startDay, maxDay);
+    return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+  };
+
+  const buildAgreementInstallments = (agreement) => {
+    const count = Math.max(1, parseInt(agreement.installmentCount, 10) || 1);
+    const fallbackDueDay = Math.min(28, Math.max(1, parseInt(agreement.dueDay, 10) || 25));
+    const today = new Date();
+    const fallbackFirstDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(fallbackDueDay).padStart(2, '0')}`;
+    const startDate = agreement.firstDueDate || fallbackFirstDate;
+    const cc = costCenters.find(c => c.id === agreement.costCenterId);
+    const instAmount = Number((parseFloat(agreement.installmentAmount) || ((parseFloat(agreement.totalAmount) || 0) / count)).toFixed(2));
+    const unitName = agreement.unit || (selectedUnit === 'Todas' ? 'Betim' : selectedUnit);
+    const unitId = String(agreement.unitId || unitName).toLowerCase().includes('taguatinga') ? 'taguatinga' : 'betim';
+    const categoryName = cc?.name || agreement.category || 'Acordos';
+    const nowIso = new Date().toISOString();
+
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      const dueDate = addMonthsClamped(startDate, i);
+      const padNum = String(i + 1).padStart(2, '0');
+      const padCount = String(count).padStart(2, '0');
+      list.push({
+        id: `pay-agr-${agreement.id}-p${padNum}`,
+        agreementId: agreement.id,
+        unit: unitName,
+        unitId,
+        supplier: agreement.supplier,
+        supplierId: agreement.supplierId || '',
+        cnpj: agreement.cnpj || '',
+        amount: instAmount,
+        amountPaid: 0,
+        status: 'Pendente',
+        paymentDate: '',
+        installment: i + 1,
+        installmentNumber: i + 1,
+        installmentCount: count,
+        dueDate,
+        competence: dueDate ? dueDate.substring(0, 7) : '',
+        costCenterId: agreement.costCenterId || '',
+        costCenter: cc?.name || '',
+        category: categoryName,
+        natureType: 'Custo Variável / Operacional',
+        invoiceNumber: `ACORDO-${padNum}/${padCount}`,
+        description: `Acordo ${agreement.supplier} (Parc. ${padNum}/${padCount})`,
+        bankAccount: 'Itaú Unibanco (PJ)',
+        paymentMethod: 'Boleto Bancário',
+        source: 'ACORDO_FINANCEIRO',
+        createdAt: nowIso
+      });
+    }
+    return list;
+  };
+
+  const syncAgreementProgress = async (agreementId, overridePayable = null, deletedPayableId = null) => {
+    if (!agreementId || !dbService.saveAgreement) return;
+    const agr = agreementsList.find(a => a.id === agreementId);
+    if (!agr) return;
+
+    const linked = payableList
+      .filter(p => p.agreementId === agreementId && p.id !== deletedPayableId)
+      .map(p => (overridePayable && p.id === overridePayable.id ? overridePayable : p));
+
+    if (overridePayable && overridePayable.agreementId === agreementId && !linked.some(p => p.id === overridePayable.id)) {
+      linked.push(overridePayable);
+    }
+
+    const paidCount = linked.filter(p => isItemPaid(p)).length;
+    const totalCount = Math.max(Number(agr.installmentCount) || 0, linked.length);
+    const nextStatus = totalCount > 0 && paidCount >= totalCount ? 'Quitado' : 'Ativo';
+
+    if (Number(agr.paidInstallments || 0) !== paidCount || agr.status !== nextStatus) {
+      await dbService.saveAgreement({
+        ...agr,
+        paidInstallments: paidCount,
+        status: nextStatus,
+        updatedAt: new Date().toISOString()
+      });
+    }
+  };
+
+  const handleOpenNewAgreement = () => {
+    setAgreementCnpjStatus(null);
     setNewAgreement({
-      id: agr.id,
-      supplier: agr.supplier || '',
-      totalAmount: agr.totalAmount ? String(agr.totalAmount) : '',
-      installmentCount: agr.installmentCount ? String(agr.installmentCount) : '6',
-      installmentAmount: agr.installmentAmount ? String(agr.installmentAmount) : '',
-      dueDay: agr.dueDay ? String(agr.dueDay) : '10',
-      notes: agr.notes || ''
+      supplier: '',
+      supplierId: '',
+      cnpj: '',
+      costCenterId: costCenters[0]?.id || '1.1',
+      totalAmount: '',
+      installmentCount: '6',
+      installmentAmount: '',
+      dueDay: '25',
+      firstDueDate: '',
+      unit: selectedUnit === 'Todas' ? 'Betim' : selectedUnit,
+      notes: '',
+      generatePayables: true
     });
     setShowAddAgreement(true);
   };
 
-  const handleDeleteAgreement = async (id) => {
-    if (confirm('Deseja realmente excluir este acordo?')) {
+  const handleEditAgreementClick = (agr) => {
+    setAgreementCnpjStatus(null);
+    setNewAgreement({
+      id: agr.id,
+      supplier: agr.supplier || '',
+      supplierId: agr.supplierId || '',
+      cnpj: agr.cnpj || '',
+      costCenterId: agr.costCenterId || costCenters[0]?.id || '1.1',
+      totalAmount: agr.totalAmount ? String(agr.totalAmount) : '',
+      installmentCount: agr.installmentCount ? String(agr.installmentCount) : '6',
+      installmentAmount: agr.installmentAmount ? String(agr.installmentAmount) : '',
+      dueDay: agr.dueDay ? String(agr.dueDay) : '25',
+      firstDueDate: agr.firstDueDate || '',
+      unit: agr.unit || (selectedUnit === 'Todas' ? 'Betim' : selectedUnit),
+      notes: agr.notes || '',
+      generatePayables: false
+    });
+    setShowAddAgreement(true);
+  };
+
+  const handleGenerateAgreementInstallments = async (agr) => {
+    if (!agr || !dbService.saveAgreementInstallmentsBatch) return;
+    setGeneratingAgreementId(agr.id);
+    try {
+      const existingIds = new Set(payableList.filter(p => p.agreementId === agr.id).map(p => p.id));
+      const allInstallments = buildAgreementInstallments(agr);
+      const missing = allInstallments.filter(item => !existingIds.has(item.id));
+      if (missing.length === 0) {
+        setCopiedToast('Todas as parcelas já estão no Contas a Pagar.');
+        setTimeout(() => setCopiedToast(''), 3000);
+        return;
+      }
+      await dbService.saveAgreementInstallmentsBatch(missing);
+      setCopiedToast(`${missing.length} parcela(s) gerada(s) no Contas a Pagar!`);
+      setTimeout(() => setCopiedToast(''), 3500);
+      await loadData();
+    } catch (err) {
+      console.error(err);
+      alert('Erro ao gerar parcelas: ' + (err.message || 'Falha no servidor'));
+    } finally {
+      setGeneratingAgreementId(null);
+    }
+  };
+
+  const handleDeleteAgreement = async (agrOrId) => {
+    const agrId = typeof agrOrId === 'string' ? agrOrId : agrOrId?.id;
+    if (!agrId) return;
+    if (confirm('Excluir este acordo? As parcelas pendentes vinculadas também serão removidas (as pagas serão preservadas).')) {
       try {
-        if (dbService.deleteAgreement) await dbService.deleteAgreement(id);
+        let deletedCount = 0;
+        let keptPaidCount = 0;
+        if (dbService.deleteAgreementPendingPayables) {
+          const res = await dbService.deleteAgreementPendingPayables(agrId);
+          deletedCount = res?.deletedCount || 0;
+          keptPaidCount = res?.keptPaidCount || 0;
+        }
+        if (dbService.deleteAgreement) await dbService.deleteAgreement(agrId);
+        if (selectedAgreementDetailId === agrId) setSelectedAgreementDetailId(null);
+        setCopiedToast(
+          keptPaidCount > 0
+            ? `Acordo excluído (${deletedCount} pendentes removidas, ${keptPaidCount} pagas mantidas).`
+            : `Acordo excluído (${deletedCount} parcelas pendentes removidas).`
+        );
+        setTimeout(() => setCopiedToast(''), 4000);
         loadData();
       } catch (err) {
         console.error(err);
+        alert('Erro ao excluir acordo: ' + (err.message || 'Falha no servidor'));
       }
     }
   };
@@ -923,32 +1091,139 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     }
   };
 
-  const handleSaveAgreement = async (e) => {
-    e.preventDefault();
-    if (!newAgreement.supplier || !newAgreement.totalAmount) {
-      alert('Informe o fornecedor e o valor total do acordo.');
+  const handleAgreementCnpjLookup = async (rawCnpj, forceExternal = false) => {
+    const digits = String(rawCnpj || '').replace(/\D/g, '');
+    if (!digits) {
+      setAgreementCnpjStatus({ type: 'error', text: 'Digite o CNPJ para buscar.' });
       return;
     }
-    try {
-      const tot = parseFloat(newAgreement.totalAmount) || 0;
-      const count = parseInt(newAgreement.installmentCount) || 1;
-      const instVal = parseFloat(newAgreement.installmentAmount) || (tot / count);
-      if (dbService.saveAgreement) {
-        await dbService.saveAgreement({
-          ...newAgreement,
-          unit: selectedUnit === 'Todas' ? 'Betim' : selectedUnit,
-          totalAmount: tot,
-          installmentCount: count,
-          installmentAmount: instVal,
-          paidInstallments: 0,
-          status: 'Ativo'
-        });
+
+    const localMatch = findSupplierByCnpj(digits);
+    if (localMatch) {
+      setNewAgreement(prev => ({
+        ...prev,
+        cnpj: formatCnpjMask(localMatch.cnpj || digits),
+        supplier: localMatch.name || localMatch.fantasia || '',
+        supplierId: localMatch.id || ''
+      }));
+      setAgreementCnpjStatus({
+        type: 'success',
+        text: `Fornecedor cadastrado: ${localMatch.name}${localMatch.city ? ' (' + localMatch.city + ')' : ''}`
+      });
+      return;
+    }
+
+    if (digits.length < 14) {
+      if (forceExternal) {
+        setAgreementCnpjStatus({ type: 'error', text: 'Informe os 14 dígitos do CNPJ.' });
       }
+      return;
+    }
+
+    setAgreementCnpjSearching(true);
+    setAgreementCnpjStatus(null);
+    try {
+      const resp = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
+      if (!resp.ok) {
+        setAgreementCnpjStatus({ type: 'error', text: 'CNPJ não encontrado.' });
+        return;
+      }
+      const data = await resp.json();
+      const supName = (data?.razao_social || data?.nome_fantasia || '').trim();
+      if (supName) {
+        setNewAgreement(prev => ({
+          ...prev,
+          cnpj: formatCnpjMask(digits),
+          supplier: supName,
+          supplierId: ''
+        }));
+        const loc = [data?.municipio, data?.uf].filter(Boolean).join('/');
+        setAgreementCnpjStatus({
+          type: 'success',
+          text: `Receita Federal: ${supName}${loc ? ' (' + loc + ')' : ''}`
+        });
+      } else {
+        setAgreementCnpjStatus({ type: 'error', text: 'CNPJ não encontrado.' });
+      }
+    } catch {
+      setAgreementCnpjStatus({ type: 'info', text: 'Não encontrado na base local.' });
+    } finally {
+      setAgreementCnpjSearching(false);
+    }
+  };
+
+  const handleSaveAgreement = async (e) => {
+    e.preventDefault();
+    const rawTot = parseFloat(newAgreement.totalAmount) || 0;
+    const rawInst = parseFloat(newAgreement.installmentAmount) || 0;
+    const count = Math.max(1, parseInt(newAgreement.installmentCount, 10) || 1);
+
+    if (!newAgreement.supplier || (!rawTot && !rawInst)) {
+      alert('Informe o fornecedor e o valor total ou da parcela.');
+      return;
+    }
+
+    const tot = rawTot > 0 ? Number(rawTot.toFixed(2)) : Number((rawInst * count).toFixed(2));
+    const instVal = rawInst > 0 ? Number(rawInst.toFixed(2)) : Number((tot / count).toFixed(2));
+    const targetUnit = newAgreement.unit || (selectedUnit === 'Todas' ? 'Betim' : selectedUnit);
+    const targetUnitId = String(targetUnit).toLowerCase().includes('taguatinga') ? 'taguatinga' : 'betim';
+    const firstDueDate = newAgreement.firstDueDate || '';
+    const lastDueDate = firstDueDate ? addMonthsClamped(firstDueDate, count - 1) : '';
+    const dueDay = firstDueDate ? firstDueDate.slice(8, 10) : (newAgreement.dueDay || '25');
+    const cc = costCenters.find(c => c.id === newAgreement.costCenterId);
+    const isCreating = !newAgreement.id;
+
+    try {
+      const { generatePayables, ...agreementFields } = newAgreement;
+      const savedPayload = {
+        ...agreementFields,
+        unit: targetUnit,
+        unitId: targetUnitId,
+        costCenterId: newAgreement.costCenterId || '',
+        costCenter: cc?.name || '',
+        category: cc?.name || 'Acordos',
+        totalAmount: tot,
+        installmentCount: count,
+        installmentAmount: instVal,
+        dueDay,
+        firstDueDate,
+        lastDueDate,
+        paidInstallments: isCreating ? 0 : (agreementsList.find(a => a.id === newAgreement.id)?.paidInstallments || 0),
+        status: isCreating ? 'Ativo' : (agreementsList.find(a => a.id === newAgreement.id)?.status || 'Ativo'),
+        updatedAt: new Date().toISOString()
+      };
+
+      const savedAgr = dbService.saveAgreement ? await dbService.saveAgreement(savedPayload) : savedPayload;
+
+      if (isCreating && generatePayables !== false && savedAgr?.id && dbService.saveAgreementInstallmentsBatch) {
+        const installments = buildAgreementInstallments({ ...savedPayload, id: savedAgr.id });
+        await dbService.saveAgreementInstallmentsBatch(installments);
+        setCopiedToast(`Acordo salvo e ${installments.length} parcelas geradas no Contas a Pagar!`);
+      } else {
+        setCopiedToast(isCreating ? 'Acordo cadastrado!' : 'Acordo atualizado!');
+      }
+      setTimeout(() => setCopiedToast(''), 4000);
+
       setShowAddAgreement(false);
-      setNewAgreement({ supplier: '', totalAmount: '', installmentCount: '6', installmentAmount: '', dueDay: '10', notes: '' });
-      loadData();
+      setAgreementCnpjStatus(null);
+      setNewAgreement({
+        supplier: '',
+        supplierId: '',
+        cnpj: '',
+        costCenterId: costCenters[0]?.id || '1.1',
+        totalAmount: '',
+        installmentCount: '6',
+        installmentAmount: '',
+        dueDay: '25',
+        firstDueDate: '',
+        unit: selectedUnit === 'Todas' ? 'Betim' : selectedUnit,
+        notes: '',
+        generatePayables: true
+      });
+      await loadData();
     } catch (err) {
       console.error(err);
+      alert('Erro ao salvar acordo: ' + (err.message || 'Falha no servidor'));
     }
   };
 
@@ -966,12 +1241,16 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     }
 
     try {
-      await dbService.saveAccountsPayable({
+      const updatedPayable = {
         ...partialItem,
         amountPaid: newTotalPaid,
         status: newStatus,
         paymentDate: partialPaymentDate
-      });
+      };
+      await dbService.saveAccountsPayable(updatedPayable);
+      if (partialItem.agreementId) {
+        await syncAgreementProgress(partialItem.agreementId, updatedPayable);
+      }
       setPartialItem(null);
       setPartialAmountPaid('');
       setPartialPaymentDate(new Date().toISOString().substring(0, 10));
@@ -1334,11 +1613,17 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     const nextStatus = item.status === 'Pago' ? 'Pendente' : 'Pago';
     const paymentDate = nextStatus === 'Pago' ? new Date().toISOString().substring(0, 10) : '';
     try {
-      await dbService.saveAccountsPayable({
+      const updatedPayable = {
         ...item,
         status: nextStatus,
         paymentDate
-      });
+      };
+      await dbService.saveAccountsPayable(updatedPayable);
+
+      // Sync progress back to Agreement if linked
+      if (item.agreementId) {
+        await syncAgreementProgress(item.agreementId, updatedPayable);
+      }
 
       // Synchronize back to Purchasing Order if applicable
       if (item.purchaseId && dbService.updatePurchase) {
@@ -1377,7 +1662,11 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
   const handleDeletePayable = async (id) => {
     if (confirm('Deseja realmente excluir este lançamento financeiro?')) {
       try {
+        const deletedItem = payableList.find(p => p.id === id);
         await dbService.deleteAccountsPayable(id);
+        if (deletedItem?.agreementId) {
+          await syncAgreementProgress(deletedItem.agreementId, null, id);
+        }
         setCopiedToast('Lançamento excluído com sucesso!');
         setTimeout(() => setCopiedToast(''), 3000);
         loadData();
@@ -5433,117 +5722,234 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
         );
       })()}
 
-      {/* Acordos e Renegociações (Agreements) View */}
+      {/* Acordos View */}
       {activeTab === 'agreements' && (
         <div style={styles.tabContent}>
           {/* Action Bar */}
           <div style={styles.actionsBar}>
             <div>
               <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)', fontWeight: '700' }}>
-                Acordos e Renegociações de Dívidas / Passivos ({selectedUnit})
+                Acordos ({selectedUnit})
               </h3>
               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                Gestão estratégica de parcelamentos e alongamento de passivos de fornecedores para equalização do fluxo.
+                Parcelamentos de fornecedores sincronizados automaticamente com o Contas a Pagar.
               </span>
             </div>
 
-            <button onClick={() => setShowAddAgreement(true)} style={styles.btnPrimary}>
+            <button onClick={handleOpenNewAgreement} style={styles.btnPrimary}>
               <Plus size={14} />
-              <span>Novo Acordo com Fornecedor</span>
+              <span>Novo Acordo</span>
             </button>
           </div>
 
-          {/* Form Modal for New Agreement */}
-          {showAddAgreement && (
-            <form onSubmit={handleSaveAgreement} style={{ ...styles.formContainer, border: '2px solid #8b5cf6', marginBottom: '1.5rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h4 style={{ margin: 0, color: 'var(--text-primary)' }}>Novo Acordo</h4>
-                <button type="button" onClick={() => setShowAddAgreement(false)} style={{ border: 'none', background: 'none', cursor: 'pointer' }}>
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div style={styles.formGrid}>
-                <div style={styles.inputGroup}>
-                  <label style={styles.label}>Fornecedor</label>
-                  <input 
-                    type="text" 
-                    value={newAgreement.supplier} 
-                    onChange={e => setNewAgreement({ ...newAgreement, supplier: e.target.value })}
-                    placeholder="Ex: Farmarin Indústria Farmacêutica"
-                    style={styles.input}
-                    required
-                  />
+          {/* Form Modal for New/Edit Agreement */}
+          {showAddAgreement && (() => {
+            const previewCount = Math.max(1, parseInt(newAgreement.installmentCount, 10) || 1);
+            const previewEndDate = newAgreement.firstDueDate
+              ? addMonthsClamped(newAgreement.firstDueDate, previewCount - 1)
+              : '';
+            return (
+              <form onSubmit={handleSaveAgreement} style={{ ...styles.formContainer, border: '2px solid #8b5cf6', marginBottom: '1.5rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                  <h4 style={{ margin: 0, color: 'var(--text-primary)' }}>
+                    {newAgreement.id ? 'Editar Acordo' : 'Novo Acordo'}
+                  </h4>
+                  <button type="button" onClick={() => setShowAddAgreement(false)} style={{ border: 'none', background: 'none', cursor: 'pointer' }}>
+                    <X size={18} />
+                  </button>
                 </div>
 
-                <div style={styles.inputGroup}>
-                  <label style={styles.label}>Total</label>
-                  <input 
-                    type="number" 
-                    step="0.01" 
-                    value={newAgreement.totalAmount} 
-                    onChange={e => setNewAgreement({ ...newAgreement, totalAmount: e.target.value })}
-                    placeholder="Ex: 50000.00"
-                    style={styles.input}
-                    required
-                  />
+                <div style={styles.formGrid}>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>CNPJ</label>
+                    <div style={{ display: 'flex', gap: '0.35rem' }}>
+                      <input
+                        type="text"
+                        value={newAgreement.cnpj}
+                        onChange={e => {
+                          const masked = formatCnpjMask(e.target.value);
+                          setNewAgreement(prev => ({ ...prev, cnpj: masked }));
+                          if (masked.replace(/\D/g, '').length === 14) {
+                            handleAgreementCnpjLookup(masked);
+                          }
+                        }}
+                        placeholder="00.000.000/0000-00"
+                        style={{ ...styles.input, flex: 1 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleAgreementCnpjLookup(newAgreement.cnpj, true)}
+                        disabled={agreementCnpjSearching}
+                        style={{ ...styles.btnSecondary, padding: '0 0.75rem', whiteSpace: 'nowrap' }}
+                      >
+                        {agreementCnpjSearching ? '...' : 'Buscar'}
+                      </button>
+                    </div>
+                    {agreementCnpjStatus && (
+                      <span style={{
+                        fontSize: '0.7rem',
+                        fontWeight: '600',
+                        color: agreementCnpjStatus.type === 'success' ? '#047857' : agreementCnpjStatus.type === 'error' ? '#dc2626' : '#64748b'
+                      }}>
+                        {agreementCnpjStatus.text}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Fornecedor</label>
+                    <input
+                      type="text"
+                      value={newAgreement.supplier}
+                      onChange={e => setNewAgreement({ ...newAgreement, supplier: e.target.value })}
+                      placeholder="Nome do fornecedor"
+                      style={styles.input}
+                      required
+                    />
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Centro</label>
+                    <select
+                      value={newAgreement.costCenterId || ''}
+                      onChange={e => setNewAgreement({ ...newAgreement, costCenterId: e.target.value })}
+                      style={styles.input}
+                    >
+                      <option value="">Sem centro</option>
+                      {costCenters.map(cc => (
+                        <option key={cc.id} value={cc.id}>{cc.id} - {cc.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Parcelas</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={newAgreement.installmentCount}
+                      onChange={e => {
+                        const cStr = e.target.value;
+                        const c = Math.max(1, parseInt(cStr, 10) || 1);
+                        const inst = parseFloat(newAgreement.installmentAmount) || 0;
+                        const tot = parseFloat(newAgreement.totalAmount) || 0;
+                        setNewAgreement(prev => ({
+                          ...prev,
+                          installmentCount: cStr,
+                          totalAmount: inst > 0 ? (inst * c).toFixed(2) : prev.totalAmount,
+                          installmentAmount: inst === 0 && tot > 0 ? (tot / c).toFixed(2) : prev.installmentAmount
+                        }));
+                      }}
+                      placeholder="Ex: 34"
+                      style={styles.input}
+                      required
+                    />
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Parcela</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={newAgreement.installmentAmount}
+                      onChange={e => {
+                        const valStr = e.target.value;
+                        const val = parseFloat(valStr) || 0;
+                        const c = Math.max(1, parseInt(newAgreement.installmentCount, 10) || 1);
+                        setNewAgreement(prev => ({
+                          ...prev,
+                          installmentAmount: valStr,
+                          totalAmount: val > 0 ? (val * c).toFixed(2) : prev.totalAmount
+                        }));
+                      }}
+                      placeholder="Ex: 184728.89"
+                      style={styles.input}
+                    />
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Total</label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={newAgreement.totalAmount}
+                      onChange={e => {
+                        const totStr = e.target.value;
+                        const tot = parseFloat(totStr) || 0;
+                        const c = Math.max(1, parseInt(newAgreement.installmentCount, 10) || 1);
+                        setNewAgreement(prev => ({
+                          ...prev,
+                          totalAmount: totStr,
+                          installmentAmount: tot > 0 ? (tot / c).toFixed(2) : prev.installmentAmount
+                        }));
+                      }}
+                      placeholder="Ex: 6280782.26"
+                      style={styles.input}
+                      required
+                    />
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Vencimento</label>
+                    <input
+                      type="date"
+                      value={newAgreement.firstDueDate}
+                      onChange={e => setNewAgreement({ ...newAgreement, firstDueDate: e.target.value })}
+                      style={styles.input}
+                      required
+                    />
+                    {previewEndDate && (
+                      <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: '600' }}>
+                        {previewCount}x até {previewEndDate.split('-').reverse().join('/')}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Unidade</label>
+                    <select
+                      value={newAgreement.unit}
+                      onChange={e => setNewAgreement({ ...newAgreement, unit: e.target.value })}
+                      style={styles.input}
+                    >
+                      <option value="Betim">Betim</option>
+                      <option value="Contagem">Contagem</option>
+                      <option value="Taguatinga">Taguatinga</option>
+                      <option value="Matriz">Matriz</option>
+                    </select>
+                  </div>
+
+                  <div style={{ ...styles.inputGroup, gridColumn: 'span 2' }}>
+                    <label style={styles.label}>Observações</label>
+                    <input
+                      type="text"
+                      value={newAgreement.notes}
+                      onChange={e => setNewAgreement({ ...newAgreement, notes: e.target.value })}
+                      placeholder="Ex: Desconto de juros mediante pagamento pontual"
+                      style={styles.input}
+                    />
+                  </div>
                 </div>
 
-                <div style={styles.inputGroup}>
-                  <label style={styles.label}>Parcelas</label>
-                  <input 
-                    type="number" 
-                    value={newAgreement.installmentCount} 
-                    onChange={e => setNewAgreement({ ...newAgreement, installmentCount: e.target.value })}
-                    placeholder="Ex: 6"
-                    style={styles.input}
-                    required
-                  />
-                </div>
+                {!newAgreement.id && (
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.85rem', fontSize: '0.82rem', fontWeight: '600', color: 'var(--text-primary)', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={newAgreement.generatePayables !== false}
+                      onChange={e => setNewAgreement({ ...newAgreement, generatePayables: e.target.checked })}
+                      style={{ width: '16px', height: '16px' }}
+                    />
+                    <span>Gerar parcelas no Contas a Pagar</span>
+                  </label>
+                )}
 
-                <div style={styles.inputGroup}>
-                  <label style={styles.label}>Vencimento</label>
-                  <input 
-                    type="date" 
-                    value={newAgreement.firstDueDate} 
-                    onChange={e => setNewAgreement({ ...newAgreement, firstDueDate: e.target.value })}
-                    style={styles.input}
-                    required
-                  />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
+                  <button type="button" onClick={() => setShowAddAgreement(false)} style={styles.btnSecondary}>Cancelar</button>
+                  <button type="submit" style={styles.btnSave}>Salvar</button>
                 </div>
-
-                <div style={styles.inputGroup}>
-                  <label style={styles.label}>Unidade</label>
-                  <select 
-                    value={newAgreement.unit} 
-                    onChange={e => setNewAgreement({ ...newAgreement, unit: e.target.value })}
-                    style={styles.input}
-                  >
-                    <option value="Betim">Betim</option>
-                    <option value="Contagem">Contagem</option>
-                    <option value="Taguatinga">Taguatinga</option>
-                    <option value="Matriz">Matriz</option>
-                  </select>
-                </div>
-
-                <div style={{ ...styles.inputGroup, gridColumn: 'span 2' }}>
-                  <label style={styles.label}>Observações</label>
-                  <input 
-                    type="text" 
-                    value={newAgreement.notes} 
-                    onChange={e => setNewAgreement({ ...newAgreement, notes: e.target.value })}
-                    placeholder="Ex: Desconto de juros mediante pagamento pontual"
-                    style={styles.input}
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
-                <button type="button" onClick={() => setShowAddAgreement(false)} style={styles.btnSecondary}>Cancelar</button>
-                <button type="submit" style={styles.btnSave}>Salvar Acordo</button>
-              </div>
-            </form>
-          )}
+              </form>
+            );
+          })()}
 
           {/* Agreements Table */}
           <div style={styles.tableWrapper}>
@@ -5564,60 +5970,355 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                 {currentAgreementsList.length === 0 ? (
                   <tr style={styles.tr}>
                     <td colSpan="8" style={{ ...styles.td, textAlign: 'center', color: 'var(--text-muted)', padding: '2rem' }}>
-                      Nenhum acordo ou renegociação cadastrado para esta unidade.
+                      Nenhum acordo cadastrado para esta unidade.
                     </td>
                   </tr>
                 ) : (
-                  sortList(currentAgreementsList, agreementSort).map(agr => (
-                    <tr key={agr.id} style={styles.tr}>
-                      <td style={styles.td}>
-                        <strong style={{ color: '#0f172a' }}>{agr.supplier}</strong>
-                        {agr.notes && <div style={styles.subtext}>{agr.notes}</div>}
-                      </td>
-                      <td style={styles.td}>📍 {agr.unit || 'Betim'}</td>
-                      <td style={{ ...styles.td, fontWeight: '700', color: '#1e293b' }}>
-                        R$ {(parseFloat(agr.totalAmount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </td>
-                      <td style={styles.td}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: '700', padding: '0.15rem 0.45rem', borderRadius: '4px', backgroundColor: '#e0f2fe', color: '#0369a1' }}>
-                          {agr.installmentCount}x
-                        </span>
-                      </td>
-                      <td style={{ ...styles.td, fontWeight: '700', color: '#059669' }}>
-                        R$ {(parseFloat(agr.installmentAmount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                      </td>
-                      <td style={styles.td}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: '700', color: '#475569' }}>
-                          {agr.paidInstallments || 0} de {agr.installmentCount} pagas
-                        </span>
-                      </td>
-                      <td style={styles.td}>
-                        <span style={{ fontSize: '0.75rem', fontWeight: '700', padding: '0.2rem 0.5rem', borderRadius: '12px', backgroundColor: '#d1fae5', color: '#065f46' }}>
-                          {agr.status || 'Ativo'}
-                        </span>
-                      </td>
-                      <td style={styles.td}>
-                        <div style={{ display: 'flex', gap: '0.25rem' }}>
-                          <button 
-                            onClick={() => handleEditAgreementClick(agr)} 
-                            style={{ ...styles.actionBtnCheck, backgroundColor: '#f1f5f9', color: '#334155' }} 
-                            title="Editar Acordo"
-                          >
-                            <Edit size={14} />
-                          </button>
-                          <button onClick={() => handleDeleteAgreement(agr.id)} style={styles.actionBtnDelete} title="Excluir Acordo">
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                  sortList(currentAgreementsList, agreementSort).map(agr => {
+                    const linked = payableList.filter(p => p.agreementId === agr.id);
+                    const linkedCount = linked.length;
+                    const paidCount = linkedCount > 0 ? linked.filter(p => isItemPaid(p)).length : (agr.paidInstallments || 0);
+                    const totalCount = Math.max(Number(agr.installmentCount) || 0, linkedCount);
+                    const pct = totalCount > 0 ? Math.min(100, Math.round((paidCount / totalCount) * 100)) : 0;
+                    const isQuitado = totalCount > 0 && paidCount >= totalCount;
+                    const effectiveStatus = isQuitado ? 'Quitado' : (agr.status || 'Ativo');
+                    const ccObj = costCenters.find(c => c.id === agr.costCenterId);
+
+                    return (
+                      <tr
+                        key={agr.id}
+                        onClick={() => setSelectedAgreementDetailId(agr.id)}
+                        style={{ ...styles.tr, cursor: 'pointer' }}
+                        title="Clique para ver todas as parcelas"
+                      >
+                        <td style={styles.td}>
+                          <strong style={{ color: '#0f172a' }}>{agr.supplier}</strong>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center', marginTop: '0.2rem' }}>
+                            {agr.cnpj && (
+                              <span style={{ fontSize: '0.7rem', color: '#64748b', fontFamily: 'monospace' }}>
+                                {agr.cnpj}
+                              </span>
+                            )}
+                            {ccObj && (
+                              <span style={{ fontSize: '0.67rem', fontWeight: '700', padding: '0.08rem 0.4rem', borderRadius: '4px', backgroundColor: '#f1f5f9', color: '#475569' }}>
+                                {ccObj.id}
+                              </span>
+                            )}
+                          </div>
+                          {agr.notes && <div style={styles.subtext}>{agr.notes}</div>}
+                        </td>
+                        <td style={styles.td}>{agr.unit || 'Betim'}</td>
+                        <td style={{ ...styles.td, fontWeight: '700', color: '#1e293b', whiteSpace: 'nowrap' }}>
+                          R$ {(parseFloat(agr.totalAmount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td style={styles.td}>
+                          <span style={{ fontSize: '0.75rem', fontWeight: '700', padding: '0.15rem 0.45rem', borderRadius: '4px', backgroundColor: '#e0f2fe', color: '#0369a1' }}>
+                            {agr.installmentCount}x
+                          </span>
+                        </td>
+                        <td style={{ ...styles.td, fontWeight: '700', color: '#059669', whiteSpace: 'nowrap' }}>
+                          R$ {(parseFloat(agr.installmentAmount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td style={styles.td}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: '125px' }}>
+                            <span style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569' }}>
+                              {paidCount} de {totalCount} pagas
+                            </span>
+                            <div style={{ width: '100%', height: '6px', backgroundColor: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                              <div style={{ width: `${pct}%`, height: '100%', backgroundColor: isQuitado ? '#059669' : '#0284c7', transition: 'width 0.2s' }} />
+                            </div>
+                            {linkedCount === 0 && (
+                              <span style={{ fontSize: '0.67rem', color: '#d97706', fontWeight: '700' }}>
+                                Sem parcelas geradas
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td style={styles.td}>
+                          <span style={{
+                            fontSize: '0.74rem',
+                            fontWeight: '700',
+                            padding: '0.2rem 0.5rem',
+                            borderRadius: '12px',
+                            backgroundColor: isQuitado ? '#e0f2fe' : '#d1fae5',
+                            color: isQuitado ? '#0369a1' : '#065f46'
+                          }}>
+                            {effectiveStatus}
+                          </span>
+                        </td>
+                        <td style={styles.td} onClick={e => e.stopPropagation()}>
+                          <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center', flexWrap: 'nowrap' }}>
+                            {linkedCount === 0 && (
+                              <button
+                                onClick={() => handleGenerateAgreementInstallments(agr)}
+                                disabled={generatingAgreementId === agr.id}
+                                style={{
+                                  padding: '0.28rem 0.5rem',
+                                  borderRadius: '6px',
+                                  border: '1px solid #a7f3d0',
+                                  backgroundColor: '#ecfdf5',
+                                  color: '#047857',
+                                  fontSize: '0.7rem',
+                                  fontWeight: '700',
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap'
+                                }}
+                                title="Gerar parcelas no Contas a Pagar"
+                              >
+                                {generatingAgreementId === agr.id ? '...' : 'Gerar'}
+                              </button>
+                            )}
+                            <button
+                              onClick={() => setSelectedAgreementDetailId(agr.id)}
+                              style={{ ...styles.actionBtnCheck, backgroundColor: '#f5f3ff', color: '#7c3aed' }}
+                              title="Detalhes"
+                            >
+                              <Eye size={14} />
+                            </button>
+                            <button
+                              onClick={() => handleEditAgreementClick(agr)}
+                              style={{ ...styles.actionBtnCheck, backgroundColor: '#f1f5f9', color: '#334155' }}
+                              title="Editar"
+                            >
+                              <Edit size={14} />
+                            </button>
+                            <button onClick={() => handleDeleteAgreement(agr)} style={styles.actionBtnDelete} title="Excluir">
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
         </div>
       )}
+
+      {/* Agreement Installments Detail Modal */}
+      {selectedAgreementDetailId && (() => {
+        const agr = agreementsList.find(a => a.id === selectedAgreementDetailId);
+        if (!agr) return null;
+        const linked = payableList
+          .filter(p => p.agreementId === agr.id)
+          .sort((a, b) => (Number(a.installmentNumber || a.installment || 0) - Number(b.installmentNumber || b.installment || 0)) || String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
+        const paidCount = linked.filter(p => isItemPaid(p)).length;
+        const totalCount = Math.max(Number(agr.installmentCount) || 0, linked.length);
+        const totalVal = linked.length > 0
+          ? linked.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0)
+          : (parseFloat(agr.totalAmount) || 0);
+        const paidVal = linked.reduce((s, p) => s + (isItemPaid(p) ? (parseFloat(p.amount) || 0) : (parseFloat(p.amountPaid) || 0)), 0);
+        const openVal = Math.max(0, totalVal - paidVal);
+        const pct = totalCount > 0 ? Math.min(100, Math.round((paidCount / totalCount) * 100)) : 0;
+        const isQuitado = totalCount > 0 && paidCount >= totalCount;
+        const ccObj = costCenters.find(c => c.id === agr.costCenterId);
+
+        return (
+          <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15,23,42,0.65)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 9999, padding: '1rem' }}>
+            <div style={{
+              backgroundColor: 'var(--bg-card, #ffffff)',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '940px',
+              maxHeight: '90vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              border: '1px solid var(--border-color, #e2e8f0)',
+              boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', padding: '1.1rem 1.35rem', borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: '800', color: 'var(--text-primary)' }}>
+                      {agr.supplier}
+                    </h3>
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: '700',
+                      padding: '0.18rem 0.55rem',
+                      borderRadius: '12px',
+                      backgroundColor: isQuitado ? '#e0f2fe' : '#d1fae5',
+                      color: isQuitado ? '#0369a1' : '#065f46'
+                    }}>
+                      {isQuitado ? 'Quitado' : 'Ativo'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.25rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                    {agr.cnpj && <span>CNPJ: <strong>{agr.cnpj}</strong></span>}
+                    <span>Unidade: <strong>{agr.unit || 'Betim'}</strong></span>
+                    {ccObj && <span>Centro: <strong>{ccObj.id} - {ccObj.name}</strong></span>}
+                    {agr.firstDueDate && (
+                      <span>
+                        Período: <strong>{agr.firstDueDate.split('-').reverse().join('/')}</strong> até <strong>{(agr.lastDueDate || addMonthsClamped(agr.firstDueDate, Math.max(0, totalCount - 1))).split('-').reverse().join('/')}</strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAgreementDetailId(null)}
+                  style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '0.2rem' }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.75rem', padding: '0.95rem 1.35rem', backgroundColor: '#f8fafc', borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
+                <div style={{ backgroundColor: '#ffffff', padding: '0.7rem 0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>Total</div>
+                  <div style={{ fontSize: '1.05rem', fontWeight: '800', color: '#0f172a', marginTop: '0.15rem' }}>
+                    R$ {totalVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+                <div style={{ backgroundColor: '#ffffff', padding: '0.7rem 0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#059669', textTransform: 'uppercase' }}>Pago</div>
+                  <div style={{ fontSize: '1.05rem', fontWeight: '800', color: '#047857', marginTop: '0.15rem' }}>
+                    R$ {paidVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+                <div style={{ backgroundColor: '#ffffff', padding: '0.7rem 0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#d97706', textTransform: 'uppercase' }}>Saldo</div>
+                  <div style={{ fontSize: '1.05rem', fontWeight: '800', color: '#b45309', marginTop: '0.15rem' }}>
+                    R$ {openVal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                  </div>
+                </div>
+                <div style={{ backgroundColor: '#ffffff', padding: '0.7rem 0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: '700', color: '#0284c7', textTransform: 'uppercase' }}>Progresso</div>
+                  <div style={{ fontSize: '0.95rem', fontWeight: '800', color: '#0369a1', marginTop: '0.15rem' }}>
+                    {paidCount} / {totalCount} ({pct}%)
+                  </div>
+                  <div style={{ width: '100%', height: '5px', backgroundColor: '#e2e8f0', borderRadius: '999px', overflow: 'hidden', marginTop: '0.3rem' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', backgroundColor: '#0284c7' }} />
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ flex: 1, overflowY: 'auto', padding: '1rem 1.35rem' }}>
+                {linked.length === 0 ? (
+                  <div style={{ padding: '2rem', textAlign: 'center', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px' }}>
+                    <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.88rem', color: '#92400e', fontWeight: '600' }}>
+                      Nenhuma parcela deste acordo foi gerada ainda no Contas a Pagar.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={generatingAgreementId === agr.id}
+                      onClick={() => handleGenerateAgreementInstallments(agr)}
+                      style={{ ...styles.btnPrimary, margin: '0 auto' }}
+                    >
+                      <Plus size={14} />
+                      <span>{generatingAgreementId === agr.id ? 'Gerando...' : 'Gerar'}</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ overflowX: 'auto', border: '1px solid var(--border-color, #e2e8f0)', borderRadius: '8px' }}>
+                    <table style={{ ...styles.table, fontSize: '0.8rem' }}>
+                      <thead>
+                        <tr>
+                          <th style={{ ...styles.th, padding: '0.55rem 0.65rem' }}>Parcela</th>
+                          <th style={{ ...styles.th, padding: '0.55rem 0.65rem' }}>Vencimento</th>
+                          <th style={{ ...styles.th, padding: '0.55rem 0.65rem' }}>Competência</th>
+                          <th style={{ ...styles.th, padding: '0.55rem 0.65rem' }}>Valor</th>
+                          <th style={{ ...styles.th, padding: '0.55rem 0.65rem' }}>Status</th>
+                          <th style={{ ...styles.th, padding: '0.55rem 0.65rem' }}>Pagamento</th>
+                          <th style={{ ...styles.th, padding: '0.55rem 0.65rem', textAlign: 'right' }}>Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {linked.map(p => {
+                          const paid = isItemPaid(p);
+                          const padN = String(p.installmentNumber || p.installment || 1).padStart(2, '0');
+                          const padT = String(totalCount || p.installmentCount || 1).padStart(2, '0');
+                          return (
+                            <tr key={p.id} style={styles.tr}>
+                              <td style={{ ...styles.td, padding: '0.5rem 0.65rem', fontWeight: '700' }}>
+                                {padN}/{padT}
+                              </td>
+                              <td style={{ ...styles.td, padding: '0.5rem 0.65rem', whiteSpace: 'nowrap' }}>
+                                {p.dueDate ? p.dueDate.split('-').reverse().join('/') : '-'}
+                              </td>
+                              <td style={{ ...styles.td, padding: '0.5rem 0.65rem', color: '#64748b' }}>
+                                {p.competence || (p.dueDate ? p.dueDate.substring(0, 7) : '-')}
+                              </td>
+                              <td style={{ ...styles.td, padding: '0.5rem 0.65rem', fontWeight: '700', whiteSpace: 'nowrap' }}>
+                                R$ {(parseFloat(p.amount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                              </td>
+                              <td style={{ ...styles.td, padding: '0.5rem 0.65rem' }}>
+                                <span style={{
+                                  fontSize: '0.7rem',
+                                  fontWeight: '700',
+                                  padding: '0.15rem 0.45rem',
+                                  borderRadius: '10px',
+                                  backgroundColor: paid ? '#d1fae5' : (p.status === 'PAGO_PARCIAL' ? '#fef3c7' : '#f1f5f9'),
+                                  color: paid ? '#065f46' : (p.status === 'PAGO_PARCIAL' ? '#92400e' : '#475569')
+                                }}>
+                                  {paid ? 'Pago' : (p.status === 'PAGO_PARCIAL' ? 'Parcial' : 'Pendente')}
+                                </span>
+                              </td>
+                              <td style={{ ...styles.td, padding: '0.5rem 0.65rem', color: '#64748b', whiteSpace: 'nowrap' }}>
+                                {p.paymentDate ? p.paymentDate.split('-').reverse().join('/') : '—'}
+                              </td>
+                              <td style={{ ...styles.td, padding: '0.5rem 0.65rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                <div style={{ display: 'inline-flex', gap: '0.3rem' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleTogglePayableStatus(p)}
+                                    style={{
+                                      padding: '0.24rem 0.55rem',
+                                      borderRadius: '6px',
+                                      border: 'none',
+                                      fontSize: '0.7rem',
+                                      fontWeight: '700',
+                                      cursor: 'pointer',
+                                      backgroundColor: paid ? '#fee2e2' : '#d1fae5',
+                                      color: paid ? '#991b1b' : '#065f46'
+                                    }}
+                                  >
+                                    {paid ? 'Estornar' : 'Baixar'}
+                                  </button>
+                                  {!paid && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setPartialItem(p);
+                                        setPartialAmountPaid('');
+                                      }}
+                                      style={{
+                                        padding: '0.24rem 0.55rem',
+                                        borderRadius: '6px',
+                                        border: '1px solid #fde68a',
+                                        backgroundColor: '#fffbeb',
+                                        color: '#92400e',
+                                        fontSize: '0.7rem',
+                                        fontWeight: '700',
+                                        cursor: 'pointer'
+                                      }}
+                                    >
+                                      Parcial
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', padding: '0.85rem 1.35rem', borderTop: '1px solid var(--border-color, #e2e8f0)', backgroundColor: '#f8fafc' }}>
+                <button type="button" onClick={() => setSelectedAgreementDetailId(null)} style={styles.btnSecondary}>
+                  Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Partial Payment Modal */}
       {partialItem && (

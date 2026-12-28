@@ -1,3 +1,16 @@
+## [v5.0.144] - 28 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE) — Integração `Acordos` ↔ `Contas a Pagar`, CNPJ/Centro & 34 Parcelas NIPRO
+- **Geração & Sincronização Bidirecional (`financialService.js`, `FinancePanel.jsx`):**
+  - Novos helpers `saveAgreementInstallmentsBatch` (gravação idempotente em lote com cache local) e `deleteAgreementPendingPayables` (remove apenas parcelas pendentes ao excluir um acordo, preservando as pagas).
+  - Novos acordos já geram automaticamente as `N` parcelas mensais no `Contas a Pagar` vinculadas via `agreementId`; acordos sem parcelas exibem botão rápido **`Gerar`**.
+  - Dar baixa (`Pago`), baixa parcial ou excluir uma parcela vinculada atualiza automaticamente o contador (`X de N pagas`), barra de progresso e status (`Ativo` → `Quitado`).
+- **Formulário Aprimorado & Modal de Detalhamento (`FinancePanel.jsx`, `moduleGuidesData.js`):**
+  - Busca por **`CNPJ`** (base local + BrasilAPI), seletor de **`Centro`**, cálculo automático entre **`Parcelas`**, **`Parcela`** e **`Total`**, e prévia da data final.
+  - Clicar em qualquer acordo abre o modal com 4 KPIs (`Total`, `Pago`, `Saldo`, `Progresso`) e todas as parcelas com ações diretas **`Baixar`**, **`Estornar`** e **`Parcial`**.
+  - Manual do módulo `finance` atualizado em `src/data/moduleGuidesData.js`.
+- **Acordo NIPRO — 34 Parcelas Geradas (Firestore `accounts_payable`):**
+  - Acordo `agr-betim-nipro-13333090000931-20270125` classificado no **Centro `1.1`** (`Insumos Dialíticos & Linhas de Sangue`) e geradas **34 parcelas** (`ACORDO-01/34` a `ACORDO-34/34`) de **R$ 184.728,89** (**R$ 6.280.782,26**), de **25/01/2027** até **25/10/2029**.
+
 ## [v5.0.143] - 28 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE Betim) — Conciliação de Contas a Pagar, Fornecedores & Acordo NIPRO
 - **Conciliação e Importação (`accounts_payable`):**
