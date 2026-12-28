@@ -4,7 +4,8 @@ import {
   Settings, Users, Shield, Globe, Database, Key, Check, Plus, X, 
   Trash2, ShieldAlert, ShieldCheck, CheckCircle2, Copy, Download, Upload, Palette,
   ListFilter, Edit, Warehouse, KeyRound, RefreshCw, Clock, Mail, Activity, Calendar, Sparkles,
-  DollarSign, AlertTriangle, AlertCircle, FileText, Sliders, ShoppingCart, LayoutGrid
+  DollarSign, AlertTriangle, AlertCircle, FileText, Sliders, ShoppingCart, LayoutGrid,
+  List, LayoutList, Search, Ban, CheckCircle
 } from 'lucide-react';
 import EmailSettingsTab from './config/EmailSettingsTab';
 import PurchasingSettingsTab from './config/PurchasingSettingsTab';
@@ -210,6 +211,22 @@ export default function ConfigPanel({ currentUser }) {
   const [showUserModulesModal, setShowUserModulesModal] = useState(false);
   const [modulesModalUser, setModulesModalUser] = useState(null);
   const [modulesModalOverrides, setModulesModalOverrides] = useState({});
+  const [usersViewMode, setUsersViewMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('nexa_config_users_view_mode');
+      return saved === 'normal' || saved === 'cards' || saved === 'compact' ? saved : 'compact';
+    } catch {
+      return 'compact';
+    }
+  });
+  const [usersSearch, setUsersSearch] = useState('');
+
+  const handleChangeUsersViewMode = (mode) => {
+    setUsersViewMode(mode);
+    try {
+      localStorage.setItem('nexa_config_users_view_mode', mode);
+    } catch (_) {}
+  };
 
   // Integration simulated keys
   const [apiKeys, setApiKeys] = useState([
@@ -1813,174 +1830,533 @@ export default function ConfigPanel({ currentUser }) {
           })()}
 
           {/* TAB 3: Users */}
-          {activeTab === 'users' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <button onClick={handleOpenUserAdd} style={styles.addBtn}>
-                  <Plus size={16} /> Novo
-                </button>
+          {activeTab === 'users' && (() => {
+            const searchClean = usersSearch.trim().toLowerCase();
+            const enrichedUsers = usersList
+              .map((user) => {
+                const emp = employees.find(e => e.id === user.employeeId);
+                const userRoleKey = (user.role === 'rh') ? 'hr' : user.role;
+                const profile = profiles.find(p => p.id === user.role || p.id === userRoleKey || (user.role === 'hr' && p.id === 'rh'));
+                const uUnit = user.primaryUnit || (user.allowedUnits && user.allowedUnits.includes('taguatinga') && !user.allowedUnits.includes('betim') ? 'taguatinga' : (user.allowedUnits && user.allowedUnits.includes('all') ? 'all' : 'betim'));
+                const resolvedNotifEmail = getUserNotificationEmail(user);
+                const modSummary = summarizeUserModuleOverrides(user, profiles);
+                const profileLabel = profile
+                  ? profile.name
+                  : (user.role === 'rh' || user.role === 'hr'
+                    ? 'RH'
+                    : user.role === 'commission'
+                    ? 'Comissão'
+                    : user.role === 'nursing'
+                    ? 'Enfermagem'
+                    : user.role === 'secretary'
+                    ? 'Secretaria'
+                    : user.role);
+                const unitLabel = uUnit === 'taguatinga' ? 'Taguatinga' : uUnit === 'all' ? 'Todas' : 'Betim';
+                return { user, emp, profileLabel, uUnit, unitLabel, resolvedNotifEmail, modSummary };
+              })
+              .filter(({ user, emp, profileLabel, resolvedNotifEmail }) => {
+                if (!searchClean) return true;
+                return (
+                  (user.name || '').toLowerCase().includes(searchClean) ||
+                  (user.email || '').toLowerCase().includes(searchClean) ||
+                  (resolvedNotifEmail || '').toLowerCase().includes(searchClean) ||
+                  (emp?.name || '').toLowerCase().includes(searchClean) ||
+                  (profileLabel || '').toLowerCase().includes(searchClean)
+                );
+              });
+
+            const isCompactUsers = usersViewMode === 'compact';
+            const thPad = isCompactUsers ? '0.5rem 0.55rem' : '0.7rem 0.75rem';
+            const tdPad = isCompactUsers ? '0.42rem 0.55rem' : '0.65rem 0.75rem';
+            const thStyle = { padding: thPad, fontSize: isCompactUsers ? '0.72rem' : '0.78rem', whiteSpace: 'nowrap' };
+            const tdStyle = { padding: tdPad, fontSize: isCompactUsers ? '0.78rem' : '0.83rem', verticalAlign: 'middle' };
+
+            const renderUnitBadge = (uUnit, unitLabel) => (
+              <span style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.2rem',
+                padding: isCompactUsers ? '0.12rem 0.4rem' : '0.2rem 0.5rem',
+                borderRadius: '6px',
+                fontSize: isCompactUsers ? '0.69rem' : '0.72rem',
+                fontWeight: '700',
+                whiteSpace: 'nowrap',
+                backgroundColor: uUnit === 'taguatinga' ? '#ecfdf5' : uUnit === 'all' ? '#f5f3ff' : '#eff6ff',
+                color: uUnit === 'taguatinga' ? '#065f46' : uUnit === 'all' ? '#6b21a8' : '#1e40af',
+                border: `1px solid ${uUnit === 'taguatinga' ? '#a7f3d0' : uUnit === 'all' ? '#ddd6fe' : '#bfdbfe'}`
+              }}>
+                {unitLabel}
+              </span>
+            );
+
+            const renderProfileBadge = (user, profileLabel) => (
+              <span
+                title={profileLabel}
+                style={{
+                  display: 'inline-block',
+                  maxWidth: isCompactUsers ? '145px' : '180px',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  padding: isCompactUsers ? '0.14rem 0.45rem' : '0.2rem 0.5rem',
+                  borderRadius: '12px',
+                  fontSize: isCompactUsers ? '0.7rem' : '0.74rem',
+                  fontWeight: '700',
+                  verticalAlign: 'middle',
+                  backgroundColor: user.role === 'admin' ? '#fee2e2' : user.role === 'commission' ? '#ffe4e6' : user.role === 'nursing' ? '#e0f2fe' : '#f1f5f9',
+                  color: user.role === 'admin' ? '#991b1b' : user.role === 'commission' ? '#be123c' : user.role === 'nursing' ? '#0369a1' : '#475569'
+                }}
+              >
+                {profileLabel}
+              </span>
+            );
+
+            const renderModulesBadge = (user, modSummary) => (
+              <div
+                onClick={() => handleOpenUserModules(user)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', cursor: 'pointer', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}
+                title="Clique para ajustar módulos individuais"
+              >
+                {modSummary.added.length === 0 && modSummary.removed.length === 0 ? (
+                  <span style={{
+                    padding: isCompactUsers ? '0.12rem 0.45rem' : '0.18rem 0.5rem',
+                    borderRadius: '12px',
+                    fontSize: isCompactUsers ? '0.69rem' : '0.72rem',
+                    fontWeight: '600',
+                    backgroundColor: '#f1f5f9',
+                    color: '#64748b',
+                    border: '1px solid #e2e8f0'
+                  }}>
+                    Padrão
+                  </span>
+                ) : (
+                  <>
+                    {modSummary.added.length > 0 && (
+                      <span
+                        title={`Extras: ${modSummary.added.map(m => m.label).join(', ')}`}
+                        style={{
+                          padding: isCompactUsers ? '0.12rem 0.4rem' : '0.18rem 0.45rem',
+                          borderRadius: '12px',
+                          fontSize: isCompactUsers ? '0.69rem' : '0.72rem',
+                          fontWeight: '700',
+                          backgroundColor: '#ecfdf5',
+                          color: '#047857',
+                          border: '1px solid #a7f3d0'
+                        }}
+                      >
+                        +{modSummary.added.length}
+                      </span>
+                    )}
+                    {modSummary.removed.length > 0 && (
+                      <span
+                        title={`Removidos: ${modSummary.removed.map(m => m.label).join(', ')}`}
+                        style={{
+                          padding: isCompactUsers ? '0.12rem 0.4rem' : '0.18rem 0.45rem',
+                          borderRadius: '12px',
+                          fontSize: isCompactUsers ? '0.69rem' : '0.72rem',
+                          fontWeight: '700',
+                          backgroundColor: '#fff1f2',
+                          color: '#be123c',
+                          border: '1px solid #fecdd3'
+                        }}
+                      >
+                        -{modSummary.removed.length}
+                      </span>
+                    )}
+                  </>
+                )}
               </div>
+            );
 
-              <div style={styles.tableCard}>
-                <table style={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Usuário</th>
-                      <th>Login</th>
-                      <th>E-mail</th>
-                      <th>Filial</th>
-                      <th>Perfil</th>
-                      <th>Módulos</th>
-                      <th>Funcionário</th>
-                      <th>Status</th>
-                      <th>Ações</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {usersList.map((user) => {
-                      const emp = employees.find(e => e.id === user.employeeId);
-                      const userRoleKey = (user.role === 'rh') ? 'hr' : user.role;
-                      const profile = profiles.find(p => p.id === user.role || p.id === userRoleKey || (user.role === 'hr' && p.id === 'rh'));
-                      const uUnit = user.primaryUnit || (user.allowedUnits && user.allowedUnits.includes('taguatinga') && !user.allowedUnits.includes('betim') ? 'taguatinga' : (user.allowedUnits && user.allowedUnits.includes('all') ? 'all' : 'betim'));
-                      const resolvedNotifEmail = getUserNotificationEmail(user);
-                      const modSummary = summarizeUserModuleOverrides(user, profiles);
+            const renderStatusBadge = (user) => (
+              <span style={{
+                display: 'inline-block',
+                whiteSpace: 'nowrap',
+                padding: isCompactUsers ? '0.12rem 0.45rem' : '0.2rem 0.5rem',
+                borderRadius: '12px',
+                fontSize: isCompactUsers ? '0.69rem' : '0.74rem',
+                fontWeight: '700',
+                backgroundColor: user.status === 'active' ? '#d1fae5' : '#f3f4f6',
+                color: user.status === 'active' ? '#065f46' : '#374151'
+              }}>
+                {user.status === 'active' ? 'Liberado' : 'Bloqueado'}
+              </span>
+            );
 
-                      return (
-                        <tr key={user.uid}>
-                          <td style={{ fontWeight: '600' }}>{user.name}</td>
-                          <td style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{user.email}</td>
-                          <td>
-                            {resolvedNotifEmail ? (
-                              <span style={{ fontSize: '0.82rem', fontWeight: '600', color: '#047857' }}>
-                                {resolvedNotifEmail}
+            const compactIconBtnStyle = (color, borderColor = 'var(--border-color)') => ({
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '26px',
+              height: '26px',
+              borderRadius: '6px',
+              border: `1px solid ${borderColor}`,
+              backgroundColor: '#ffffff',
+              color,
+              cursor: 'pointer',
+              padding: 0,
+              flexShrink: 0
+            });
+
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                {/* Toolbar: Busca + Visualização + Novo */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.75rem',
+                  flexWrap: 'wrap',
+                  padding: '0.65rem 0.85rem',
+                  backgroundColor: 'var(--bg-card)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '10px'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flex: '1 1 240px', maxWidth: '420px' }}>
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.45rem',
+                      flex: 1,
+                      backgroundColor: '#f8fafc',
+                      border: '1px solid var(--border-color)',
+                      borderRadius: '8px',
+                      padding: '0.35rem 0.65rem'
+                    }}>
+                      <Search size={15} color="var(--text-muted)" />
+                      <input
+                        type="text"
+                        placeholder="Buscar usuário, login ou e-mail..."
+                        value={usersSearch}
+                        onChange={(e) => setUsersSearch(e.target.value)}
+                        style={{
+                          border: 'none',
+                          outline: 'none',
+                          backgroundColor: 'transparent',
+                          fontSize: '0.82rem',
+                          width: '100%',
+                          color: 'var(--text-primary)'
+                        }}
+                      />
+                    </div>
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: '700',
+                      color: 'var(--text-secondary)',
+                      backgroundColor: '#f1f5f9',
+                      padding: '0.2rem 0.55rem',
+                      borderRadius: '999px',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      {enrichedUsers.length}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                    <div style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      backgroundColor: '#f1f5f9',
+                      padding: '3px',
+                      borderRadius: '8px',
+                      gap: '2px',
+                      border: '1px solid var(--border-color)'
+                    }}>
+                      {[
+                        { id: 'compact', label: 'Compacto', icon: List },
+                        { id: 'normal', label: 'Normal', icon: LayoutList },
+                        { id: 'cards', label: 'Cards', icon: LayoutGrid }
+                      ].map((opt) => {
+                        const Icon = opt.icon;
+                        const active = usersViewMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => handleChangeUsersViewMode(opt.id)}
+                            title={opt.label}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              padding: '0.32rem 0.65rem',
+                              border: 'none',
+                              borderRadius: '6px',
+                              fontSize: '0.74rem',
+                              fontWeight: active ? '700' : '600',
+                              cursor: 'pointer',
+                              backgroundColor: active ? '#ffffff' : 'transparent',
+                              color: active ? 'var(--primary-color)' : '#64748b',
+                              boxShadow: active ? '0 1px 2px rgba(0,0,0,0.08)' : 'none'
+                            }}
+                          >
+                            <Icon size={14} />
+                            <span>{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button onClick={handleOpenUserAdd} style={styles.addBtn}>
+                      <Plus size={16} /> Novo
+                    </button>
+                  </div>
+                </div>
+
+                {/* VIEW 3: CARDS */}
+                {usersViewMode === 'cards' ? (
+                  enrichedUsers.length === 0 ? (
+                    <div style={{ ...styles.tableCard, padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+                      Nenhum usuário encontrado.
+                    </div>
+                  ) : (
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                      gap: '0.85rem'
+                    }}>
+                      {enrichedUsers.map(({ user, emp, profileLabel, uUnit, unitLabel, resolvedNotifEmail, modSummary }) => (
+                        <div
+                          key={user.uid}
+                          style={{
+                            backgroundColor: 'var(--bg-card)',
+                            border: '1px solid var(--border-color)',
+                            borderRadius: '10px',
+                            padding: '0.95rem 1rem',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.65rem',
+                            boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontWeight: '700', fontSize: '0.92rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={user.name}>
+                                {user.name}
+                              </div>
+                              <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={user.email}>
+                                {user.email}
+                              </div>
+                            </div>
+                            {renderStatusBadge(user)}
+                          </div>
+
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', alignItems: 'center' }}>
+                            {renderUnitBadge(uUnit, unitLabel)}
+                            {renderProfileBadge(user, profileLabel)}
+                            {renderModulesBadge(user, modSummary)}
+                          </div>
+
+                          <div style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '0.25rem',
+                            padding: '0.5rem 0.65rem',
+                            backgroundColor: '#f8fafc',
+                            borderRadius: '8px',
+                            fontSize: '0.75rem'
+                          }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                              <span style={{ color: 'var(--text-muted)', fontWeight: '600' }}>E-mail</span>
+                              <span style={{
+                                fontWeight: resolvedNotifEmail ? '600' : '400',
+                                color: resolvedNotifEmail ? '#047857' : '#b45309',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              }}>
+                                {resolvedNotifEmail || 'Não informado'}
                               </span>
-                            ) : (
-                              <span style={{ fontSize: '0.76rem', color: '#b45309' }}>
-                                Não informado
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                              <span style={{ color: 'var(--text-muted)', fontWeight: '600' }}>Funcionário</span>
+                              <span style={{
+                                color: emp ? 'var(--text-primary)' : 'var(--text-muted)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              }} title={emp?.name}>
+                                {emp ? emp.name : 'Nenhum'}
                               </span>
-                            )}
-                          </td>
-                          <td>
-                            <span style={{ 
-                              padding: '0.2rem 0.5rem', 
-                              borderRadius: '4px', 
-                              fontSize: '0.72rem', 
-                              fontWeight: '700',
-                              backgroundColor: uUnit === 'taguatinga' ? '#ecfdf5' : uUnit === 'all' ? '#f5f3ff' : '#eff6ff',
-                              color: uUnit === 'taguatinga' ? '#065f46' : uUnit === 'all' ? '#6b21a8' : '#1e40af',
-                              border: `1px solid ${uUnit === 'taguatinga' ? '#a7f3d0' : uUnit === 'all' ? '#ddd6fe' : '#bfdbfe'}`
-                            }}>
-                              {uUnit === 'taguatinga' ? '🏢 Taguatinga' : uUnit === 'all' ? '🌐 Todas' : '🏢 Betim'}
-                            </span>
-                          </td>
-                          <td>
-                            <span style={{ 
-                              padding: '0.2rem 0.5rem', 
-                              borderRadius: '12px', 
-                              fontSize: '0.75rem', 
-                              fontWeight: '700',
-                              backgroundColor: user.role === 'admin' ? '#fee2e2' : user.role === 'commission' ? '#ffe4e6' : user.role === 'nursing' ? '#e0f2fe' : '#f1f5f9',
-                              color: user.role === 'admin' ? '#991b1b' : user.role === 'commission' ? '#be123c' : user.role === 'nursing' ? '#0369a1' : '#475569'
-                            }}>
-                              {profile ? profile.name : (user.role === 'rh' || user.role === 'hr' ? 'Recursos Humanos (RH)' : user.role === 'commission' ? 'Comissão' : user.role === 'nursing' ? 'Enfermagem' : user.role === 'secretary' ? 'Secretaria' : user.role)}
-                            </span>
-                          </td>
-                          <td>
-                            <div
-                              onClick={() => handleOpenUserModules(user)}
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', cursor: 'pointer', flexWrap: 'wrap' }}
-                              title="Clique para ajustar módulos individuais"
-                            >
-                              {modSummary.added.length === 0 && modSummary.removed.length === 0 ? (
-                                <span style={{
-                                  padding: '0.18rem 0.5rem',
-                                  borderRadius: '12px',
-                                  fontSize: '0.72rem',
-                                  fontWeight: '600',
-                                  backgroundColor: '#f1f5f9',
-                                  color: '#64748b',
-                                  border: '1px solid #e2e8f0'
-                                }}>
-                                  Padrão
-                                </span>
-                              ) : (
-                                <>
-                                  {modSummary.added.length > 0 && (
+                            </div>
+                          </div>
+
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            flexWrap: 'wrap',
+                            borderTop: '1px solid var(--border-color)',
+                            paddingTop: '0.6rem',
+                            marginTop: 'auto'
+                          }}>
+                            <button onClick={() => handleOpenUserModules(user)} style={{ ...styles.actionEditBtn, color: '#7c3aed', display: 'inline-flex', alignItems: 'center', gap: '0.2rem', padding: '0.25rem 0.5rem', borderRadius: '6px', backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe' }}>
+                              <LayoutGrid size={12} /> Módulos
+                            </button>
+                            <button onClick={() => handleOpenUserEdit(user)} style={{ ...styles.actionEditBtn, padding: '0.25rem 0.45rem' }}>
+                              Editar
+                            </button>
+                            <button onClick={() => handleOpenUserEdit(user)} style={{ ...styles.actionEditBtn, color: 'var(--primary-color)', padding: '0.25rem 0.45rem' }}>
+                              Senha
+                            </button>
+                            <button onClick={() => handleGenerateTempPassword(user)} style={{ ...styles.actionEditBtn, color: '#d97706', padding: '0.25rem 0.45rem' }}>
+                              Temporária
+                            </button>
+                            <button onClick={() => handleToggleUserStatus(user)} style={{ ...styles.actionEditBtn, color: user.status === 'active' ? 'var(--danger-color)' : '#10b981', marginLeft: 'auto', padding: '0.25rem 0.45rem' }}>
+                              {user.status === 'active' ? 'Bloquear' : 'Ativar'}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : (
+                  /* VIEW 1 & 2: COMPACTO (padrão) / NORMAL */
+                  <div style={{ ...styles.tableCard, overflowX: 'auto' }}>
+                    <table style={{ ...styles.table, fontSize: isCompactUsers ? '0.78rem' : '0.83rem' }}>
+                      <thead>
+                        <tr>
+                          <th style={thStyle}>Usuário</th>
+                          <th style={thStyle}>Login</th>
+                          <th style={thStyle}>E-mail</th>
+                          <th style={thStyle}>Filial</th>
+                          <th style={thStyle}>Perfil</th>
+                          <th style={thStyle}>Módulos</th>
+                          {!isCompactUsers && <th style={thStyle}>Funcionário</th>}
+                          <th style={{ ...thStyle, textAlign: 'center' }}>Status</th>
+                          <th style={{ ...thStyle, textAlign: 'right' }}>Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {enrichedUsers.length === 0 ? (
+                          <tr>
+                            <td colSpan={isCompactUsers ? 8 : 9} style={styles.noDataCell}>
+                              Nenhum usuário encontrado.
+                            </td>
+                          </tr>
+                        ) : (
+                          enrichedUsers.map(({ user, emp, profileLabel, uUnit, unitLabel, resolvedNotifEmail, modSummary }) => (
+                            <tr key={user.uid}>
+                              <td style={{ ...tdStyle, fontWeight: '600' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', maxWidth: isCompactUsers ? '210px' : '220px' }}>
+                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={user.name}>
+                                    {user.name}
+                                  </span>
+                                  {isCompactUsers && emp && (
                                     <span
-                                      title={`Extras: ${modSummary.added.map(m => m.label).join(', ')}`}
+                                      title={`Vinculado: ${emp.name}`}
                                       style={{
-                                        padding: '0.18rem 0.45rem',
-                                        borderRadius: '12px',
-                                        fontSize: '0.72rem',
+                                        fontSize: '0.62rem',
                                         fontWeight: '700',
+                                        padding: '0.08rem 0.3rem',
+                                        borderRadius: '4px',
                                         backgroundColor: '#ecfdf5',
                                         color: '#047857',
-                                        border: '1px solid #a7f3d0'
+                                        border: '1px solid #a7f3d0',
+                                        flexShrink: 0
                                       }}
                                     >
-                                      +{modSummary.added.length}
+                                      RH
                                     </span>
                                   )}
-                                  {modSummary.removed.length > 0 && (
-                                    <span
-                                      title={`Removidos: ${modSummary.removed.map(m => m.label).join(', ')}`}
-                                      style={{
-                                        padding: '0.18rem 0.45rem',
-                                        borderRadius: '12px',
-                                        fontSize: '0.72rem',
-                                        fontWeight: '700',
-                                        backgroundColor: '#fff1f2',
-                                        color: '#be123c',
-                                        border: '1px solid #fecdd3'
-                                      }}
-                                    >
-                                      -{modSummary.removed.length}
-                                    </span>
-                                  )}
-                                </>
+                                </div>
+                              </td>
+                              <td style={{ ...tdStyle, color: 'var(--text-secondary)', maxWidth: isCompactUsers ? '185px' : '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={user.email}>
+                                {user.email}
+                              </td>
+                              <td style={{ ...tdStyle, maxWidth: isCompactUsers ? '170px' : '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={resolvedNotifEmail || 'E-mail não informado'}>
+                                {resolvedNotifEmail ? (
+                                  <span style={{ fontWeight: '600', color: '#047857' }}>
+                                    {resolvedNotifEmail}
+                                  </span>
+                                ) : (
+                                  <span style={{ color: isCompactUsers ? '#94a3b8' : '#b45309', fontSize: isCompactUsers ? '0.75rem' : '0.78rem' }}>
+                                    {isCompactUsers ? '—' : 'Não informado'}
+                                  </span>
+                                )}
+                              </td>
+                              <td style={tdStyle}>{renderUnitBadge(uUnit, unitLabel)}</td>
+                              <td style={tdStyle}>{renderProfileBadge(user, profileLabel)}</td>
+                              <td style={tdStyle}>{renderModulesBadge(user, modSummary)}</td>
+                              {!isCompactUsers && (
+                                <td style={{ ...tdStyle, maxWidth: '175px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={emp?.name || ''}>
+                                  {emp ? emp.name : <span style={{ color: 'var(--text-muted)' }}>Nenhum</span>}
+                                </td>
                               )}
-                            </div>
-                          </td>
-                          <td>{emp ? emp.name : <span style={{ color: 'var(--text-muted)' }}>Nenhum</span>}</td>
-                          <td>
-                            <span style={{ 
-                              padding: '0.2rem 0.5rem', 
-                              borderRadius: '12px', 
-                              fontSize: '0.75rem', 
-                              fontWeight: '700',
-                              backgroundColor: user.status === 'active' ? '#d1fae5' : '#f3f4f6',
-                              color: user.status === 'active' ? '#065f46' : '#374151'
-                            }}>
-                              {user.status === 'active' ? 'Liberado' : 'Bloqueado'}
-                            </span>
-                          </td>
-                          <td>
-                            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                              <button onClick={() => handleOpenUserEdit(user)} style={styles.actionEditBtn}>
-                                Editar
-                              </button>
-                              <button onClick={() => handleOpenUserModules(user)} style={{ ...styles.actionEditBtn, color: '#7c3aed' }}>
-                                <LayoutGrid size={13} style={{ marginRight: '2px', verticalAlign: 'middle' }} /> Módulos
-                              </button>
-                              <button onClick={() => { handleOpenUserEdit(user); }} style={{ ...styles.actionEditBtn, color: 'var(--primary-color)' }}>
-                                <KeyRound size={13} style={{ marginRight: '2px', verticalAlign: 'middle' }} /> Senha
-                              </button>
-                              <button onClick={() => handleGenerateTempPassword(user)} style={{ ...styles.actionEditBtn, color: '#f59e0b' }}>
-                                <RefreshCw size={13} style={{ marginRight: '2px', verticalAlign: 'middle' }} /> Gerar Temp
-                              </button>
-                              <button onClick={() => handleToggleUserStatus(user)} style={{ ...styles.actionEditBtn, color: user.status === 'active' ? 'var(--danger-color)' : '#10b981' }}>
-                                {user.status === 'active' ? 'Bloquear' : 'Ativar'}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                              <td style={{ ...tdStyle, textAlign: 'center' }}>{renderStatusBadge(user)}</td>
+                              <td style={{ ...tdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                {isCompactUsers ? (
+                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'nowrap' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenUserModules(user)}
+                                      title="Módulos"
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '0.2rem',
+                                        height: '26px',
+                                        padding: '0 0.45rem',
+                                        borderRadius: '6px',
+                                        border: '1px solid #ddd6fe',
+                                        backgroundColor: '#f5f3ff',
+                                        color: '#7c3aed',
+                                        fontSize: '0.7rem',
+                                        fontWeight: '700',
+                                        cursor: 'pointer',
+                                        whiteSpace: 'nowrap'
+                                      }}
+                                    >
+                                      <LayoutGrid size={12} /> Módulos
+                                    </button>
+                                    <button type="button" onClick={() => handleOpenUserEdit(user)} title="Editar" style={compactIconBtnStyle('#475569')}>
+                                      <Edit size={13} />
+                                    </button>
+                                    <button type="button" onClick={() => handleOpenUserEdit(user)} title="Senha" style={compactIconBtnStyle('var(--primary-color)')}>
+                                      <KeyRound size={13} />
+                                    </button>
+                                    <button type="button" onClick={() => handleGenerateTempPassword(user)} title="Temporária" style={compactIconBtnStyle('#d97706', '#fde68a')}>
+                                      <RefreshCw size={13} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleToggleUserStatus(user)}
+                                      title={user.status === 'active' ? 'Bloquear' : 'Ativar'}
+                                      style={compactIconBtnStyle(user.status === 'active' ? '#dc2626' : '#059669', user.status === 'active' ? '#fecaca' : '#a7f3d0')}
+                                    >
+                                      {user.status === 'active' ? <Ban size={13} /> : <CheckCircle size={13} />}
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div style={{ display: 'inline-flex', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                    <button onClick={() => handleOpenUserEdit(user)} style={styles.actionEditBtn}>
+                                      Editar
+                                    </button>
+                                    <button onClick={() => handleOpenUserModules(user)} style={{ ...styles.actionEditBtn, color: '#7c3aed', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                      <LayoutGrid size={13} /> Módulos
+                                    </button>
+                                    <button onClick={() => handleOpenUserEdit(user)} style={{ ...styles.actionEditBtn, color: 'var(--primary-color)', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                      <KeyRound size={13} /> Senha
+                                    </button>
+                                    <button onClick={() => handleGenerateTempPassword(user)} style={{ ...styles.actionEditBtn, color: '#d97706', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                                      <RefreshCw size={13} /> Temporária
+                                    </button>
+                                    <button onClick={() => handleToggleUserStatus(user)} style={{ ...styles.actionEditBtn, color: user.status === 'active' ? 'var(--danger-color)' : '#10b981' }}>
+                                      {user.status === 'active' ? 'Bloquear' : 'Ativar'}
+                                    </button>
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* TAB: Password Complexity Policy */}
           {activeTab === 'passwords' && (
@@ -4495,7 +4871,7 @@ const styles = {
     borderRadius: '8px',
     border: '1px solid var(--border-color)',
     boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)',
-    overflow: 'hidden',
+    overflowX: 'auto',
   },
   table: {
     width: '100%',

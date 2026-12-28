@@ -3124,6 +3124,10 @@ export const MODULE_GUIDES = {
         desc: 'Permite liberar módulos extras além do perfil ou remover módulos herdados do perfil para um usuário específico, sem alterar o perfil dos demais.'
       },
       {
+        title: 'Visualizações e Busca na Aba Usuários',
+        desc: 'Alternância entre os modos Compacto (padrão, com todas as colunas visíveis na tela), Normal e Cards, além de busca rápida por nome, login, e-mail, perfil ou funcionário.'
+      },
+      {
         title: 'Gestão de Usuários, E-mail de Alertas & Senhas Provisórias',
         desc: 'Criação e manutenção de contas separando o Login de acesso do campo E-mail (utilizado para entrega real de avisos e notificações do sistema), com geração de senhas temporárias seguras e bloqueio instantâneo.'
       },

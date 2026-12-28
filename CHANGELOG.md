@@ -1,3 +1,14 @@
+## [v5.0.142] - 28 de Dezembro, 2026
+### Nex-Ai CLINIC (.CONFIG > Usuários) — Correção de Overflow, Busca Rápida & 3 Visualizações
+- **Correção de Corte nas Colunas (`ConfigPanel.jsx`):**
+  - Alterado `styles.tableCard` de `overflow: 'hidden'` para `overflowX: 'auto'` e aplicado `padding` explícito nas células (`<th>`/`<td>`), eliminando o corte de `Status` e `Ações` causado pelo padding global de `1rem`.
+- **3 Modos de Visualização + Busca (`ConfigPanel.jsx`, `moduleGuidesData.js`):**
+  - Adicionada barra com busca instantânea (nome, login, e-mail, perfil ou funcionário), contador de registros e seletor salvo em `localStorage`:
+    1. **`Compacto` (padrão):** layout denso sem quebra de linha, selo `RH` com tooltip do funcionário vinculado e ações em linha única (botão `Módulos` + ícones compactos).
+    2. **`Normal`:** tabela completa com coluna `Funcionário` dedicada e botões de ação com texto.
+    3. **`Cards`:** grade responsiva de cartões com status, filial, perfil, pílula de módulos, detalhes e ações.
+  - Manual do módulo `config` atualizado em `src/data/moduleGuidesData.js`.
+
 ## [v5.0.141] - 28 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CONFIG / Seletor de Portais) — Exceções Individuais de Módulos por Usuário
 - **Liberar ou Remover Módulos por Usuário (`moduleAccess.js`, `UserModuleOverridesGrid.jsx`, `ConfigPanel.jsx`):**

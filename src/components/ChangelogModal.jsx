@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.142',
+      date: '28/12/2026',
+      title: 'Nex-Ai CLINIC (.CONFIG > Usuários) — Colunas Sem Corte, Busca & Visualizações Compacto / Normal / Cards',
+      description: 'Corrigido o corte lateral das colunas Status e Ações na aba Usuários do módulo .CONFIG, adicionada busca rápida e implementados os 3 modos de visualização (Compacto como padrão, Normal e Cards).',
+      changes: [
+        { type: 'Visualizações', text: 'Seletor com persistência em localStorage: Compacto (padrão, com selo RH e ações em ícones para caber 100% na tela), Normal (coluna Funcionário dedicada e botões com texto) e Cards.' },
+        { type: 'Correção de Layout', text: 'Contêiner tableCard alterado de overflow: hidden para overflowX: auto e padding explícito nas células para eliminar cortes horizontais.' },
+        { type: 'Busca & Manual', text: 'Campo de busca instantânea por usuário, login, e-mail, perfil ou funcionário + contador de registros e manual atualizado.' }
+      ]
+    },
+    {
       version: 'v5.0.141',
       date: '28/12/2026',
       title: 'Nex-Ai CLINIC (.CONFIG) — Exceções Individuais de Módulos por Usuário & Coluna Reuso',
