@@ -156,11 +156,29 @@ export default function App() {
 
     window.addEventListener('tenant-branding-changed', loadBranding);
 
+    const handleUserProfileUpdated = (event) => {
+      const updated = event?.detail;
+      if (!updated) return;
+      setUser(prev => {
+        if (!prev) return prev;
+        const sameUid = updated.uid && prev.uid && updated.uid === prev.uid;
+        const sameEmail = updated.email && prev.email && updated.email.toLowerCase() === prev.email.toLowerCase();
+        if (!sameUid && !sameEmail) return prev;
+        const merged = { ...prev, ...updated };
+        try {
+          localStorage.setItem('nexa_custom_session', JSON.stringify(merged));
+        } catch (_) {}
+        return merged;
+      });
+    };
+    window.addEventListener('user-profile-updated', handleUserProfileUpdated);
+
     return () => {
       isMounted = false;
       clearTimeout(authTimer);
       unsubscribe();
       window.removeEventListener('tenant-branding-changed', loadBranding);
+      window.removeEventListener('user-profile-updated', handleUserProfileUpdated);
     };
   }, []);
 

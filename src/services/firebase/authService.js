@@ -53,6 +53,7 @@ const mergeCandidateUserDocs = (docsList, cleanEmail) => {
       if (k === 'name' && !isRealPersonName(v, cleanEmail) && isRealPersonName(merged.name, cleanEmail)) return;
       if (k === 'role' && !isExplicitRole(v) && isExplicitRole(merged.role)) return;
       if (k === 'allowedSectors' && Array.isArray(v) && v.length === 0 && Array.isArray(merged.allowedSectors) && merged.allowedSectors.length > 0) return;
+      if (k === 'moduleOverrides' && v && typeof v === 'object' && Object.keys(v).length === 0 && merged.moduleOverrides && Object.keys(merged.moduleOverrides).length > 0) return;
       merged[k] = v;
     });
   }
@@ -206,18 +207,22 @@ export const onAuthChange = (callback) => {
           if (customSession) {
             try {
               const parsedUser = JSON.parse(customSession);
-              if (parsedUser?.email && (!isRealPersonName(parsedUser.name, parsedUser.email) || !isExplicitRole(parsedUser.role))) {
-                const { getFirestore } = await import('firebase/firestore');
-                const db = getFirestore(app);
-                const refreshed = await resolveFirestoreUserProfile(
-                  db,
-                  parsedUser.uid || `session-${Date.now()}`,
-                  String(parsedUser.email).trim().toLowerCase(),
-                  parsedUser.name || ''
-                );
-                localStorage.setItem('nexa_custom_session', JSON.stringify(refreshed));
-                callback(refreshed);
-                return;
+              if (parsedUser?.email) {
+                try {
+                  const { getFirestore } = await import('firebase/firestore');
+                  const db = getFirestore(app);
+                  const refreshed = await resolveFirestoreUserProfile(
+                    db,
+                    parsedUser.uid || `session-${Date.now()}`,
+                    String(parsedUser.email).trim().toLowerCase(),
+                    parsedUser.name || ''
+                  );
+                  localStorage.setItem('nexa_custom_session', JSON.stringify(refreshed));
+                  callback(refreshed);
+                  return;
+                } catch (_) {
+                  // Mantém sessão local se offline
+                }
               }
               callback(parsedUser);
               return;
@@ -402,6 +407,7 @@ export const createUser = async (email, name, role, allowedSectors = [], primary
         name: name || 'Operador',
         role: role || 'reception',
         allowedSectors: allowedSectors || [],
+        moduleOverrides: extraData.moduleOverrides || {},
         primaryUnit: primaryUnit || 'betim',
         allowedUnits: allowedUnits || [primaryUnit || 'betim'],
         employeeId: extraData.employeeId || '',
@@ -445,6 +451,9 @@ export const createUser = async (email, name, role, allowedSectors = [], primary
             name: name || 'Operador',
             role: role || 'reception',
             allowedSectors: allowedSectors || [],
+            ...(extraData.moduleOverrides !== undefined
+              ? { moduleOverrides: extraData.moduleOverrides || {} }
+              : (existingUserDoc?.data()?.moduleOverrides ? { moduleOverrides: existingUserDoc.data().moduleOverrides } : {})),
             primaryUnit: primaryUnit || 'betim',
             allowedUnits: allowedUnits || [primaryUnit || 'betim'],
             employeeId: extraData.employeeId !== undefined ? extraData.employeeId : (existingUserDoc?.data()?.employeeId || ''),
@@ -781,14 +790,50 @@ export const updateUser = async (uid, userData) => {
     if (USE_MOCK) {
       return mockFirestore.updateUser(uid, userData);
     }
-    const { getFirestore, doc, setDoc } = await import('firebase/firestore');
+    const { getFirestore, doc, setDoc, updateDoc } = await import('firebase/firestore');
     const db = getFirestore(app);
-    return setDoc(doc(db, 'users', uid), {
+    const hasOverrides = Object.prototype.hasOwnProperty.call(userData, 'moduleOverrides');
+    await setDoc(doc(db, 'users', uid), {
       ...userData,
       uid,
       updatedAt: new Date().toISOString()
     }, { merge: true });
+    if (hasOverrides) {
+      await updateDoc(doc(db, 'users', uid), {
+        moduleOverrides: userData.moduleOverrides || {}
+      });
+    }
+    return true;
   };
+
+export const getUserByUid = async (uid, email = '') => {
+  if (USE_MOCK) {
+    const list = await getUsers();
+    return list.find(u => u.uid === uid || (email && (u.email || '').toLowerCase() === email.toLowerCase())) || null;
+  }
+  try {
+    const { getFirestore, doc, getDoc, collection, getDocs, query, where } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    if (uid) {
+      const snap = await getDoc(doc(db, 'users', uid));
+      if (snap.exists()) {
+        return { ...snap.data(), id: snap.id, uid: snap.id };
+      }
+    }
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (cleanEmail) {
+      const qSnap = await getDocs(query(collection(db, 'users'), where('email', '==', cleanEmail)));
+      if (!qSnap.empty) {
+        const d = qSnap.docs[0];
+        return { ...d.data(), id: d.id, uid: d.id };
+      }
+    }
+    return null;
+  } catch (err) {
+    console.warn('Aviso ao buscar usuário atualizado:', err.message);
+    return null;
+  }
+};
 
 export const getUserNotificationEmail = (user) => {
   if (!user) return '';

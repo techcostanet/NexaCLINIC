@@ -1,3 +1,16 @@
+## [v5.0.141] - 28 de Dezembro, 2026
+### Nex-Ai CLINIC (.CONFIG / Seletor de Portais) — Exceções Individuais de Módulos por Usuário
+- **Liberar ou Remover Módulos por Usuário (`moduleAccess.js`, `UserModuleOverridesGrid.jsx`, `ConfigPanel.jsx`):**
+  - Centralizada a regra de acesso dos **18 módulos** em `src/utils/moduleAccess.js` (`Assistencial`, `Médico`, `Recepção`, `Clínico`, `Estoque`, `Manutenção`, `Qualidade`, `RH`, `Financeiro`, `Faturamento`, `Agenda`, `Compras`, `Enfermagem`, `Reuso`, `Multidisciplinar`, `Comissões`, `SESMT` e `Configurações`).
+  - Em **`.CONFIG > Usuários`**, adicionada a coluna **`Módulos`** (pílulas `Padrão`, `+N` e `-M`), botão rápido **`Módulos`** com modal dedicado e grade integrada nos modais **`Novo`** e **`Editar`**, permitindo marcar módulos extras (**`Extra`**), remover módulos do perfil (**`Removido`**) ou voltar ao padrão (**`Restaurar`**).
+  - Trava de segurança impede o próprio administrador logado de remover `Configurações` de si mesmo.
+  - Adicionada a coluna **`Reuso`** na matriz da aba **`Perfis`** e aplicados rótulos concisos no modal de usuários (`Nome *`, `Novo`, `Senha`, `Salvar`).
+- **Persistência Atômica & Aplicação em Tempo Real (`authService.js`, `ModuleSelector.jsx`, `App.jsx`):**
+  - Persistido o campo `moduleOverrides` em `users/{uid}` usando `updateDoc` para substituir o mapa inteiro e garantir a remoção efetiva de chaves restauradas no Firestore.
+  - Atualização automática no seletor de portais via `getUserByUid`, refresh de sessão customizada no `onAuthChange` e evento `user-profile-updated` para refletir mudanças sem exigir novo login.
+- **Manual Atualizado (`moduleGuidesData.js`):**
+  - Documentadas as exceções de módulos por usuário em `Recursos`, `Tutorial` e `Dúvidas` do módulo `config`.
+
 ## [v5.0.140] - 24 de Dezembro, 2026
 ### Nex-Ai CLINIC (.MULTI > Nutrição / .BI / Cloud Functions) — Escore MIS Integrado (Kalantar-Zadeh et al., 2001), Exames LIS, PDF Oficial & Indicadores Automáticos
 - **Protocolo Escore MIS Completo & Conectado (`nutritionAnamnesisQuestions.js`, `NutritionAnamneseForm.jsx`):**

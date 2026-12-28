@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.141',
+      date: '28/12/2026',
+      title: 'Nex-Ai CLINIC (.CONFIG) — Exceções Individuais de Módulos por Usuário & Coluna Reuso',
+      description: 'Permite liberar módulos extras além do perfil ou remover módulos herdados do perfil para usuários específicos em .CONFIG > Usuários, com aplicação em tempo real e sem afetar os demais colaboradores.',
+      changes: [
+        { type: 'Módulos por Usuário', text: 'Nova coluna Módulos, botão rápido e grade nos modais Novo e Editar com status Perfil, Extra, Removido e botão Restaurar (trava de segurança impede admin de remover Configurações de si mesmo).' },
+        { type: 'Persistência & Tempo Real', text: 'Novo campo moduleOverrides salvo com substituição atômica no Firestore via updateDoc, refresh ao abrir o seletor de portais e sincronização imediata da sessão atual.' },
+        { type: 'Perfis & Manual', text: 'Adicionada a coluna Reuso na matriz da aba Perfis, aplicados rótulos concisos no modal de usuários e atualizado o manual do módulo .CONFIG.' }
+      ]
+    },
+    {
       version: 'v5.0.140',
       date: '24/12/2026',
       title: 'Nex-Ai CLINIC (.MULTI > Nutrição / .BI) — Escore MIS Automático, LIS, PDF Oficial & Indicadores',

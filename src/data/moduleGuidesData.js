@@ -3120,6 +3120,10 @@ export const MODULE_GUIDES = {
         desc: 'Matriz granular de permissões por perfil (Leitura, Escrita ou Sem Acesso) para todos os módulos do ecossistema Nex-Ai CLINIC.'
       },
       {
+        title: 'Exceções de Módulos por Usuário',
+        desc: 'Permite liberar módulos extras além do perfil ou remover módulos herdados do perfil para um usuário específico, sem alterar o perfil dos demais.'
+      },
+      {
         title: 'Gestão de Usuários, E-mail de Alertas & Senhas Provisórias',
         desc: 'Criação e manutenção de contas separando o Login de acesso do campo E-mail (utilizado para entrega real de avisos e notificações do sistema), com geração de senhas temporárias seguras e bloqueio instantâneo.'
       },
@@ -3212,6 +3216,16 @@ export const MODULE_GUIDES = {
         ]
       },
       {
+        title: 'Como Liberar ou Remover Módulos para um Usuário Específico',
+        steps: [
+          'Acesse Nex-Ai.CONFIG e abra a aba "Usuários".',
+          'Na linha do usuário desejado, clique no botão "Módulos" (ou diretamente na pílula da coluna "Módulos"). Você também encontra a mesma grade dentro de "Editar" e "Novo".',
+          'Marque um módulo bloqueado para liberá-lo como "Extra" ou desmarque um módulo do perfil para marcá-lo como "Removido".',
+          'Se desejar voltar ao padrão original do perfil, clique em "Restaurar".',
+          'Clique em "Salvar". O ajuste entra em vigor imediatamente para o usuário, sem afetar outros colaboradores do mesmo perfil.'
+        ]
+      },
+      {
         title: 'Como Configurar Alertas de Prazo de Pedidos de Compra (Dia 16 e Dia 18)',
         steps: [
           'Primeiro garanta que os usuários tenham um endereço válido preenchido no campo "E-mail" dentro de Nex-Ai.CONFIG > Usuários.',
@@ -3254,6 +3268,10 @@ export const MODULE_GUIDES = {
       {
         pergunta: 'Como controlar se um procedimento aparece nas Cirurgias do Nex-Ai.ASSIST ou apenas no Nex-Ai.MED?',
         resposta: 'No cadastro de procedimentos do T.I., basta marcar ou desmarcar a caixa "Cirurgias (Nex-Ai.ASSIST)" e "Médico (Nex-Ai.MED)". O sistema filtra dinamicamente as listas de cada módulo de acordo com essas marcações.'
+      },
+      {
+        pergunta: 'Liberar ou remover um módulo para um usuário altera o perfil de outros colaboradores?',
+        resposta: 'Não. As exceções de módulos ficam salvas exclusivamente na conta daquele usuário (marcadas como "Extra" ou "Removido"), mantendo intactas as permissões padrão do perfil para todos os demais colaboradores.'
       },
       {
         pergunta: 'O que acontece ao desativar um procedimento?',

@@ -11,6 +11,7 @@ import ThemeToggle from './common/ThemeToggle';
 import ChangePasswordModal from './common/ChangePasswordModal';
 import { shouldForcePasswordChange, checkPasswordExpiration } from '../utils/passwordPolicy';
 import { DEFAULT_USER_PROFILES } from '../services/firebase/authService';
+import { hasUserModuleAccess, normalizeUserRole as normalizeRoleKey, resolveUserProfileConfig } from '../utils/moduleAccess';
 
 export default function ModuleSelector({ user, onSelectModule }) {
   const [viewMode, setViewMode] = React.useState('grid'); // 'grid' (padrão), 'list', 'compact', 'expanded'
@@ -221,62 +222,47 @@ export default function ModuleSelector({ user, onSelectModule }) {
   ];
 
   const [profiles, setProfiles] = React.useState(DEFAULT_USER_PROFILES);
+  const [liveUser, setLiveUser] = React.useState(user);
 
   React.useEffect(() => {
-    const fetchProfiles = async () => {
+    setLiveUser(user);
+  }, [user]);
+
+  React.useEffect(() => {
+    let isMounted = true;
+    const fetchProfilesAndUser = async () => {
       try {
         const { dbService } = await import('../firebase');
         const list = await dbService.getUserProfiles();
-        if (list && list.length > 0) {
+        if (isMounted && list && list.length > 0) {
           setProfiles(list);
+        }
+        if (dbService.getUserByUid && (user?.uid || user?.email)) {
+          const freshUser = await dbService.getUserByUid(user.uid, user.email);
+          if (isMounted && freshUser) {
+            setLiveUser(prev => ({ ...(prev || {}), ...freshUser }));
+          }
         }
       } catch (err) {
         console.error('Erro ao carregar perfis RBAC:', err);
       }
     };
-    fetchProfiles();
-  }, []);
+    fetchProfilesAndUser();
+    return () => { isMounted = false; };
+  }, [user?.uid, user?.email]);
 
-  const userRole = user?.role || 'reception';
+  const effectiveUser = liveUser || user;
+  const userRole = effectiveUser?.role || 'reception';
   
   const isRhRole = userRole === 'rh' || userRole === 'hr';
-  const normalizedUserRole = isRhRole ? 'hr' : (userRole === 'receptionist' ? 'reception' : (userRole === 'professional' ? 'clinical' : userRole));
+  const normalizedUserRole = normalizeRoleKey(userRole);
 
   // Find current user profile configuration from stored RBAC profiles
-  const userProfileConfig = profiles.find((p) => p.id === userRole || p.id === normalizedUserRole || (isRhRole && (p.id === 'hr' || p.id === 'rh')));
+  const userProfileConfig = resolveUserProfileConfig(userRole, profiles);
 
-  const visibleModules = modules.filter((mod) => {
-    // Módulo de Manutenção (NexaSERVICE) é universal para todos os funcionários abrirem chamados
-    if (mod.id === 'maintenance') return true;
-
-    // Admin sempre visualiza todos os módulos
-    if (userRole === 'admin') return true;
-
-    // Map module IDs to RBAC permission keys
-    const permKey = mod.id === 'quality' ? 'index' : mod.id;
-
-    // Check dynamic RBAC matrix se disponível (Tem prioridade sobre legacy allowedSectors)
-    if (userProfileConfig && userProfileConfig.permissions && userProfileConfig.permissions[permKey] !== undefined) {
-      return userProfileConfig.permissions[permKey] !== 'none';
-    }
-
-    // Check specific sector restrictions on user object if present (e.g. allowedSectors: ['rh'])
-    if (user?.allowedSectors && Array.isArray(user.allowedSectors)) {
-      const modSector = mod.id === 'hr' ? 'rh' : mod.id === 'quality' ? 'qualidade' : mod.id === 'stock' ? 'estoque' : mod.id === 'purchasing' ? 'compras' : mod.id === 'clinical' ? 'medica' : mod.id === 'finance' ? 'faturamento' : mod.id === 'reception' ? 'recepcao' : mod.id;
-      if (user.allowedSectors.length > 0 && !user.allowedSectors.includes('all') && !user.allowedSectors.includes('admin')) {
-        if (isRhRole) {
-          return mod.id === 'hr' || mod.id === 'quality' || mod.id === 'maintenance';
-        }
-        return user.allowedSectors.includes(modSector);
-      }
-    }
-
-    if (isRhRole) {
-      return mod.id === 'hr' || mod.id === 'quality' || mod.id === 'maintenance';
-    }
-
-    return Array.isArray(mod.allowedRoles) ? (mod.allowedRoles.includes(userRole) || mod.allowedRoles.includes(normalizedUserRole)) : true;
-  });
+  const visibleModules = modules.filter((mod) => (
+    hasUserModuleAccess(effectiveUser, profiles, mod.id)
+  ));
 
   const filteredModules = visibleModules.filter((mod) => {
     if (!searchTerm.trim()) return true;

@@ -4,10 +4,12 @@ import {
   Settings, Users, Shield, Globe, Database, Key, Check, Plus, X, 
   Trash2, ShieldAlert, ShieldCheck, CheckCircle2, Copy, Download, Upload, Palette,
   ListFilter, Edit, Warehouse, KeyRound, RefreshCw, Clock, Mail, Activity, Calendar, Sparkles,
-  DollarSign, AlertTriangle, AlertCircle, FileText, Sliders, ShoppingCart
+  DollarSign, AlertTriangle, AlertCircle, FileText, Sliders, ShoppingCart, LayoutGrid
 } from 'lucide-react';
 import EmailSettingsTab from './config/EmailSettingsTab';
 import PurchasingSettingsTab from './config/PurchasingSettingsTab';
+import UserModuleOverridesGrid from './config/UserModuleOverridesGrid';
+import { sanitizeModuleOverridesForProfile, summarizeUserModuleOverrides } from '../utils/moduleAccess';
 import { getUserNotificationEmail } from '../services/firebase/authService';
 import ThemeToggle from './common/ThemeToggle';
 import { 
@@ -42,7 +44,7 @@ const FINANCE_BUTTONS_LIST = [
   { id: 'syncStockPayable', label: 'Sincronizar', desc: 'Botão de sincronização com o estoque no contas a pagar' },
 ];
 
-export default function ConfigPanel() {
+export default function ConfigPanel({ currentUser }) {
   const [activeTab, setActiveTab] = useState('branding'); // 'branding' | 'profiles' | 'users' | 'passwords' | 'locations' | 'categories' | 'email' | 'integrations' | 'logs' | 'schedules'
   
   // Data States
@@ -202,8 +204,12 @@ export default function ConfigPanel() {
     password: '',
     role: 'reception', // profileId
     employeeId: '',
-    status: 'active'
+    status: 'active',
+    moduleOverrides: {}
   });
+  const [showUserModulesModal, setShowUserModulesModal] = useState(false);
+  const [modulesModalUser, setModulesModalUser] = useState(null);
+  const [modulesModalOverrides, setModulesModalOverrides] = useState({});
 
   // Integration simulated keys
   const [apiKeys, setApiKeys] = useState([
@@ -615,7 +621,8 @@ export default function ConfigPanel() {
       primaryUnit: 'betim',
       allowedUnits: ['betim'],
       status: 'active',
-      mustChangePassword: passwordPolicyForm.forceChangeOnFirstLogin || false
+      mustChangePassword: passwordPolicyForm.forceChangeOnFirstLogin || false,
+      moduleOverrides: {}
     });
     setShowUserModal(true);
   };
@@ -637,9 +644,48 @@ export default function ConfigPanel() {
       primaryUnit: uUnit,
       allowedUnits: user.allowedUnits || (uUnit === 'all' ? ['all', 'betim', 'taguatinga'] : [uUnit]),
       status: user.status || 'active',
-      mustChangePassword: !!user.mustChangePassword
+      mustChangePassword: !!user.mustChangePassword,
+      moduleOverrides: user.moduleOverrides && typeof user.moduleOverrides === 'object' ? { ...user.moduleOverrides } : {}
     });
     setShowUserModal(true);
+  };
+
+  const handleOpenUserModules = (user) => {
+    setModulesModalUser(user);
+    setModulesModalOverrides(user?.moduleOverrides && typeof user.moduleOverrides === 'object' ? { ...user.moduleOverrides } : {});
+    setShowUserModulesModal(true);
+  };
+
+  const handleSaveUserModules = async () => {
+    if (!modulesModalUser) return;
+    setActionLoading(true);
+    try {
+      const targetUid = modulesModalUser.id || modulesModalUser.uid;
+      const cleanOverrides = sanitizeModuleOverridesForProfile(modulesModalOverrides, modulesModalUser, profiles);
+      await dbService.updateUser(targetUid, { moduleOverrides: cleanOverrides });
+
+      setUsersList(prev => prev.map(u => ((u.id || u.uid) === targetUid ? { ...u, moduleOverrides: cleanOverrides } : u)));
+
+      const summary = summarizeUserModuleOverrides({ ...modulesModalUser, moduleOverrides: cleanOverrides }, profiles);
+      logAudit(
+        'Personalização de Módulos',
+        `Usuário ${modulesModalUser.email}: ${summary.added.length} extra(s) [${summary.added.map(m => m.label).join(', ')}], ${summary.removed.length} removido(s) [${summary.removed.map(m => m.label).join(', ')}].`
+      );
+
+      if (currentUser && ((currentUser.uid && currentUser.uid === targetUid) || (currentUser.email && modulesModalUser.email && currentUser.email.toLowerCase() === modulesModalUser.email.toLowerCase()))) {
+        window.dispatchEvent(new CustomEvent('user-profile-updated', {
+          detail: { uid: targetUid, email: modulesModalUser.email, moduleOverrides: cleanOverrides }
+        }));
+      }
+
+      showAlert(`Módulos de "${modulesModalUser.name}" atualizados!`, 'success');
+      setShowUserModulesModal(false);
+    } catch (err) {
+      console.error(err);
+      showAlert('Erro ao salvar módulos do usuário.', 'danger');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const handleGenerateTempPassword = async (user) => {
@@ -695,7 +741,12 @@ export default function ConfigPanel() {
           setActionLoading(false);
           return;
         }
-        await dbService.updateUser(targetUid, {
+        const cleanOverrides = sanitizeModuleOverridesForProfile(
+          userForm.moduleOverrides || {},
+          { ...editingUser, role: userForm.role, moduleOverrides: {} },
+          profiles
+        );
+        const updatePayload = {
           name: userForm.name.trim(),
           email: cleanEmail,
           notificationEmail: cleanNotificationEmail,
@@ -704,8 +755,15 @@ export default function ConfigPanel() {
           primaryUnit: userForm.primaryUnit || 'betim',
           allowedUnits: allowedUnitsToSave,
           status: userForm.status || 'active',
-          mustChangePassword: !!userForm.mustChangePassword
-        });
+          mustChangePassword: !!userForm.mustChangePassword,
+          moduleOverrides: cleanOverrides
+        };
+        await dbService.updateUser(targetUid, updatePayload);
+        if (currentUser && ((currentUser.uid && currentUser.uid === targetUid) || (currentUser.email && currentUser.email.toLowerCase() === cleanEmail))) {
+          window.dispatchEvent(new CustomEvent('user-profile-updated', {
+            detail: { uid: targetUid, ...updatePayload }
+          }));
+        }
         if (userForm.password) {
           const identifier = targetUid || cleanEmail;
           await dbService.updateUserPassword(identifier, userForm.password);
@@ -715,6 +773,11 @@ export default function ConfigPanel() {
         setShowUserModal(false);
       } else {
         const tempPass = userForm.password || Math.random().toString(36).substring(2, 10);
+        const cleanOverrides = sanitizeModuleOverridesForProfile(
+          userForm.moduleOverrides || {},
+          { role: userForm.role },
+          profiles
+        );
         const res = await dbService.createUser(
           userForm.email,
           userForm.name,
@@ -727,6 +790,7 @@ export default function ConfigPanel() {
             employeeId: userForm.employeeId || '',
             status: userForm.status || 'active',
             password: tempPass,
+            moduleOverrides: cleanOverrides,
             mustChangePassword: userForm.mustChangePassword !== undefined
               ? !!userForm.mustChangePassword
               : (passwordPolicyForm.forceChangeOnFirstLogin || false)
@@ -1683,6 +1747,7 @@ export default function ConfigPanel() {
               { key: 'maintenance', label: 'Manutenção' },
               { key: 'purchasing', label: 'Compras' },
               { key: 'requisitions', label: 'Enfermagem' },
+              { key: 'reuse', label: 'Reuso' },
               { key: 'commissions', label: 'Comissões' },
               { key: 'apac', label: 'Faturamento' },
               { key: 'finance', label: 'Financeiro' },
@@ -1752,7 +1817,7 @@ export default function ConfigPanel() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                 <button onClick={handleOpenUserAdd} style={styles.addBtn}>
-                  <Plus size={16} /> Criar Conta de Usuário
+                  <Plus size={16} /> Novo
                 </button>
               </div>
 
@@ -1765,6 +1830,7 @@ export default function ConfigPanel() {
                       <th>E-mail</th>
                       <th>Filial</th>
                       <th>Perfil</th>
+                      <th>Módulos</th>
                       <th>Funcionário</th>
                       <th>Status</th>
                       <th>Ações</th>
@@ -1776,8 +1842,8 @@ export default function ConfigPanel() {
                       const userRoleKey = (user.role === 'rh') ? 'hr' : user.role;
                       const profile = profiles.find(p => p.id === user.role || p.id === userRoleKey || (user.role === 'hr' && p.id === 'rh'));
                       const uUnit = user.primaryUnit || (user.allowedUnits && user.allowedUnits.includes('taguatinga') && !user.allowedUnits.includes('betim') ? 'taguatinga' : (user.allowedUnits && user.allowedUnits.includes('all') ? 'all' : 'betim'));
-
                       const resolvedNotifEmail = getUserNotificationEmail(user);
+                      const modSummary = summarizeUserModuleOverrides(user, profiles);
 
                       return (
                         <tr key={user.uid}>
@@ -1819,6 +1885,62 @@ export default function ConfigPanel() {
                               {profile ? profile.name : (user.role === 'rh' || user.role === 'hr' ? 'Recursos Humanos (RH)' : user.role === 'commission' ? 'Comissão' : user.role === 'nursing' ? 'Enfermagem' : user.role === 'secretary' ? 'Secretaria' : user.role)}
                             </span>
                           </td>
+                          <td>
+                            <div
+                              onClick={() => handleOpenUserModules(user)}
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', cursor: 'pointer', flexWrap: 'wrap' }}
+                              title="Clique para ajustar módulos individuais"
+                            >
+                              {modSummary.added.length === 0 && modSummary.removed.length === 0 ? (
+                                <span style={{
+                                  padding: '0.18rem 0.5rem',
+                                  borderRadius: '12px',
+                                  fontSize: '0.72rem',
+                                  fontWeight: '600',
+                                  backgroundColor: '#f1f5f9',
+                                  color: '#64748b',
+                                  border: '1px solid #e2e8f0'
+                                }}>
+                                  Padrão
+                                </span>
+                              ) : (
+                                <>
+                                  {modSummary.added.length > 0 && (
+                                    <span
+                                      title={`Extras: ${modSummary.added.map(m => m.label).join(', ')}`}
+                                      style={{
+                                        padding: '0.18rem 0.45rem',
+                                        borderRadius: '12px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '700',
+                                        backgroundColor: '#ecfdf5',
+                                        color: '#047857',
+                                        border: '1px solid #a7f3d0'
+                                      }}
+                                    >
+                                      +{modSummary.added.length}
+                                    </span>
+                                  )}
+                                  {modSummary.removed.length > 0 && (
+                                    <span
+                                      title={`Removidos: ${modSummary.removed.map(m => m.label).join(', ')}`}
+                                      style={{
+                                        padding: '0.18rem 0.45rem',
+                                        borderRadius: '12px',
+                                        fontSize: '0.72rem',
+                                        fontWeight: '700',
+                                        backgroundColor: '#fff1f2',
+                                        color: '#be123c',
+                                        border: '1px solid #fecdd3'
+                                      }}
+                                    >
+                                      -{modSummary.removed.length}
+                                    </span>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </td>
                           <td>{emp ? emp.name : <span style={{ color: 'var(--text-muted)' }}>Nenhum</span>}</td>
                           <td>
                             <span style={{ 
@@ -1836,6 +1958,9 @@ export default function ConfigPanel() {
                             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                               <button onClick={() => handleOpenUserEdit(user)} style={styles.actionEditBtn}>
                                 Editar
+                              </button>
+                              <button onClick={() => handleOpenUserModules(user)} style={{ ...styles.actionEditBtn, color: '#7c3aed' }}>
+                                <LayoutGrid size={13} style={{ marginRight: '2px', verticalAlign: 'middle' }} /> Módulos
                               </button>
                               <button onClick={() => { handleOpenUserEdit(user); }} style={{ ...styles.actionEditBtn, color: 'var(--primary-color)' }}>
                                 <KeyRound size={13} style={{ marginRight: '2px', verticalAlign: 'middle' }} /> Senha
@@ -3477,7 +3602,7 @@ export default function ConfigPanel() {
       {/* User administration Modal */}
       {showUserModal && (
         <div style={styles.modalOverlay}>
-          <div style={styles.modalCard}>
+          <div style={{ ...styles.modalCard, maxWidth: '660px' }}>
             <div style={styles.modalHeader}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                 <div style={{
@@ -3513,7 +3638,7 @@ export default function ConfigPanel() {
                 </div>
               )}
               <div className="form-group" style={{ marginBottom: '0.75rem' }}>
-                <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>Nome Completo *</label>
+                <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>Nome *</label>
                 <input type="text" className="form-control" required placeholder="Nome e Sobrenome" value={userForm.name} onChange={e => setUserForm({ ...userForm, name: e.target.value })} style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#ffffff', color: 'var(--text-primary)', fontSize: '0.875rem' }} />
               </div>
               
@@ -3545,7 +3670,15 @@ export default function ConfigPanel() {
               
               <div className="form-group" style={{ marginBottom: '0.75rem' }}>
                 <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>Perfil *</label>
-                <select className="form-control" required value={userForm.role} onChange={e => setUserForm({ ...userForm, role: e.target.value })} style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#ffffff', color: 'var(--text-primary)', fontSize: '0.875rem' }}>
+                <select className="form-control" required value={userForm.role} onChange={e => {
+                  const nextRole = e.target.value;
+                  const sanitized = sanitizeModuleOverridesForProfile(
+                    userForm.moduleOverrides || {},
+                    editingUser ? { ...editingUser, role: nextRole, moduleOverrides: {} } : { role: nextRole },
+                    profiles
+                  );
+                  setUserForm({ ...userForm, role: nextRole, moduleOverrides: sanitized });
+                }} style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#ffffff', color: 'var(--text-primary)', fontSize: '0.875rem' }}>
                   {!profiles.some(p => p.id === userForm.role) && userForm.role && (
                     <option value={userForm.role}>{userForm.role}</option>
                   )}
@@ -3577,9 +3710,30 @@ export default function ConfigPanel() {
                 </select>
               </div>
 
+              <div className="form-group" style={{ marginBottom: '0.85rem' }}>
+                <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>
+                  Módulos
+                </label>
+                <UserModuleOverridesGrid
+                  compact
+                  userRole={userForm.role}
+                  userBase={editingUser ? { ...editingUser, role: userForm.role, moduleOverrides: {} } : { role: userForm.role }}
+                  profiles={profiles}
+                  overrides={userForm.moduleOverrides || {}}
+                  onChange={(nextOverrides) => setUserForm({ ...userForm, moduleOverrides: nextOverrides })}
+                  isEditingSelf={Boolean(
+                    editingUser && currentUser && (
+                      (currentUser.uid && currentUser.uid === (editingUser.id || editingUser.uid)) ||
+                      (currentUser.email && editingUser.email && currentUser.email.toLowerCase() === editingUser.email.toLowerCase())
+                    )
+                  )}
+                  themeColor={tenantSettings.themeColor || '#8b5cf6'}
+                />
+              </div>
+
               <div className="form-group" style={{ marginBottom: '0.75rem' }}>
                 <label style={{ fontSize: '0.8rem', fontWeight: '600', marginBottom: '0.35rem', display: 'block', color: 'var(--text-primary)' }}>
-                  {editingUser ? 'Senha (deixe em branco para manter a atual)' : 'Senha Inicial'}
+                  Senha
                 </label>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <input 
@@ -3652,13 +3806,92 @@ export default function ConfigPanel() {
               <div style={styles.modalFooter}>
                 <button type="button" onClick={() => setShowUserModal(false)} className="btn btn-secondary" style={{ padding: '0.55rem 1.25rem', borderRadius: '8px', fontWeight: '600', fontSize: '0.875rem', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" disabled={actionLoading} className="btn btn-primary" style={{ backgroundColor: tenantSettings.themeColor || '#ec4899', color: '#ffffff', padding: '0.55rem 1.25rem', borderRadius: '8px', fontWeight: '600', fontSize: '0.875rem', border: 'none', cursor: 'pointer' }}>
-                  {actionLoading ? 'Salvando...' : 'Gravar Acesso'}
+                  {actionLoading ? 'Salvando...' : 'Salvar'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* Quick Per-User Modules Modal */}
+      {showUserModulesModal && modulesModalUser && (() => {
+        const targetRoleKey = modulesModalUser.role === 'rh' ? 'hr' : modulesModalUser.role;
+        const targetProfile = profiles.find(p => p.id === modulesModalUser.role || p.id === targetRoleKey || (modulesModalUser.role === 'hr' && p.id === 'rh'));
+        const isSelf = Boolean(
+          currentUser && (
+            (currentUser.uid && currentUser.uid === (modulesModalUser.id || modulesModalUser.uid)) ||
+            (currentUser.email && modulesModalUser.email && currentUser.email.toLowerCase() === modulesModalUser.email.toLowerCase())
+          )
+        );
+        return (
+          <div style={styles.modalOverlay}>
+            <div style={{ ...styles.modalCard, maxWidth: '720px' }}>
+              <div style={styles.modalHeader}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <div style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '10px',
+                    backgroundColor: 'rgba(124, 58, 237, 0.12)',
+                    color: '#7c3aed',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    <LayoutGrid size={20} />
+                  </div>
+                  <div>
+                    <h2 style={{ fontSize: '1.1rem', fontWeight: '700', margin: 0, color: 'var(--text-primary)' }}>
+                      Módulos
+                    </h2>
+                    <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', margin: 0 }}>
+                      {modulesModalUser.name} • {targetProfile ? targetProfile.name : modulesModalUser.role}
+                    </p>
+                  </div>
+                </div>
+                <button onClick={() => setShowUserModulesModal(false)} style={styles.modalCloseBtn}><X size={20} /></button>
+              </div>
+
+              <div style={{ padding: '1.25rem', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                  Libere módulos extras além do perfil ou desmarque módulos herdados apenas para este usuário.
+                </p>
+                <UserModuleOverridesGrid
+                  userRole={modulesModalUser.role}
+                  userBase={{ ...modulesModalUser, moduleOverrides: {} }}
+                  profiles={profiles}
+                  overrides={modulesModalOverrides}
+                  onChange={setModulesModalOverrides}
+                  isEditingSelf={isSelf}
+                  themeColor={tenantSettings.themeColor || '#7c3aed'}
+                />
+              </div>
+
+              <div style={{ ...styles.modalFooter, padding: '1rem 1.25rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowUserModulesModal(false)}
+                  className="btn btn-secondary"
+                  style={{ padding: '0.55rem 1.25rem', borderRadius: '8px', fontWeight: '600', fontSize: '0.875rem', cursor: 'pointer' }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={handleSaveUserModules}
+                  className="btn btn-primary"
+                  style={{ backgroundColor: tenantSettings.themeColor || '#7c3aed', color: '#ffffff', padding: '0.55rem 1.25rem', borderRadius: '8px', fontWeight: '600', fontSize: '0.875rem', border: 'none', cursor: 'pointer' }}
+                >
+                  {actionLoading ? 'Salvando...' : 'Salvar'}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Stock Location Modal (Módulo T.I) */}
       {showLocationModal && (
