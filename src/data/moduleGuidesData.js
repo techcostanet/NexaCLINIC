@@ -1395,7 +1395,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Portal Público de T.I. (/ti) com E-mail Obrigatório & QR Code de Ativos',
-        desc: 'Rota pública ultra-simples para celular e PC (https://nexa-index.web.app/ti, sem login), exigindo e-mail para envio real das atualizações via SMTP, anexo de foto comprimida, vínculo automático por QR Code (/ti?ativo=PAT-001), aba Acompanhar e avaliação CSAT 1–5 estrelas (/ti?avaliar=...).'
+        desc: 'Rota pública ultra-simples para celular e PC (https://nexa-index.web.app/ti, sem login), exigindo e-mail para envio real das atualizações via SMTP, campo opcional Gestor para cópia automática de ciência, anexo de foto comprimida, vínculo automático por QR Code (/ti?ativo=PAT-001), aba Acompanhar e avaliação CSAT 1–5 estrelas (/ti?avaliar=...).'
       },
       {
         title: 'Ronda Diária com Abertura Automática de Chamado Crítico',
@@ -1557,7 +1557,7 @@ export const MODULE_GUIDES = {
         steps: [
           'Na aba "T.I.", clique no botão "Link" para visualizar o endereço https://nexa-index.web.app/ti e o QR Code.',
           'Clique em "Copiar", "WhatsApp" ou "Imprimir" (cartaz A4 pronto para colar nos setores).',
-          'No celular ou PC, o colaborador informa Nome, Setor, E-mail (obrigatório para receber atualizações), escolhe a Categoria e descreve o problema.',
+          'No celular ou PC, o colaborador informa Nome, Setor, E-mail (obrigatório para receber atualizações), opcionalmente o e-mail do Gestor (cópia para ciência de abertura e atualizações), escolhe a Categoria e descreve o problema.',
           'Se uma dica da Wiki aparecer, o botão "Resolveu" encerra sem abrir chamado; senão, basta tocar em "Enviar" para gerar o protocolo.'
         ]
       },

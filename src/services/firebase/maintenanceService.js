@@ -2984,6 +2984,8 @@ export const saveServiceOrder = async (orderData, updateNote = '', notifyEmail =
   const isNew = !orderData.id;
   const now = new Date().toISOString();
 
+  orderData.managerEmail = String(orderData.managerEmail || '').trim().toLowerCase() || '';
+
   if (isNew) {
     const dateStr = new Date().getFullYear();
     const count = getStoredOrders().length + 1;
@@ -3325,7 +3327,7 @@ export const enqueueITEmailNotification = async ({
   }
 };
 
-export const buildITTicketEmailHtml = (orderData, { isNew = false, updateNote = '', isResolved = false } = {}) => {
+export const buildITTicketEmailHtml = (orderData, { isNew = false, updateNote = '', isResolved = false, isManagerCopy = false } = {}) => {
   const code = orderData.code || 'TI';
   const trackUrl = `${IT_PORTAL_BASE_URL}/ti?protocolo=${encodeURIComponent(code)}`;
   const evalUrl = `${IT_PORTAL_BASE_URL}/ti?avaliar=${encodeURIComponent(code)}`;
@@ -3351,13 +3353,27 @@ export const buildITTicketEmailHtml = (orderData, { isNew = false, updateNote = 
     ? 'Recebemos sua solicitação e nossa equipe de T.I. já foi notificada.'
     : `O status do seu chamado foi atualizado para ${orderData.status}.`);
 
-  const csatBlock = isResolved && !orderData.csatRating ? `
+  const csatBlock = !isManagerCopy && isResolved && !orderData.csatRating ? `
     <div style="margin-top:18px;padding:16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;text-align:center;">
       <div style="font-size:14px;font-weight:700;color:#166534;margin-bottom:4px;">Como foi nosso atendimento?</div>
       <div style="font-size:12px;color:#15803d;margin-bottom:12px;">Leva apenas 5 segundos para avaliar com 1 a 5 estrelas.</div>
       <a href="${evalUrl}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:700;font-size:13px;">⭐ Avaliar Atendimento</a>
     </div>
   ` : '';
+
+  const managerBanner = isManagerCopy ? `
+    <div style="margin-bottom:14px;padding:10px 12px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;font-size:12px;color:#312e81;">
+      <strong>Cópia para ciência do gestor</strong> — Solicitante: <strong>${escapeHtmlIT(orderData.requesterName || 'Colaborador')}</strong> (${escapeHtmlIT(orderData.sector || 'Geral')}).
+    </div>
+  ` : '';
+
+  const managerRow = orderData.managerEmail
+    ? `<tr><td style="padding:5px 10px;color:#64748b;font-size:12px;">Gestor</td><td style="padding:5px 10px;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.managerEmail)}</td></tr>`
+    : '';
+
+  const greetingLine = isManagerCopy
+    ? `Olá, Gestor. ${escapeHtmlIT(noteText)}`
+    : `Olá, <strong>${escapeHtmlIT(orderData.requesterName || 'Colaborador')}</strong>. ${escapeHtmlIT(noteText)}`;
 
   const assetRow = orderData.assetCode
     ? `<tr><td style="padding:5px 0;color:#64748b;font-size:12px;">Ativo</td><td style="padding:5px 0;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.assetCode)} ${orderData.assetName ? '— ' + escapeHtmlIT(orderData.assetName) : ''}</td></tr>`
@@ -3377,11 +3393,12 @@ export const buildITTicketEmailHtml = (orderData, { isNew = false, updateNote = 
         <h2 style="margin:4px 0 0;font-size:18px;font-weight:700;">${heading}</h2>
       </div>
       <div style="padding:20px 22px;color:#334155;">
+        ${managerBanner}
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
           <span style="font-size:15px;font-weight:800;color:#1e293b;">${escapeHtmlIT(code)}</span>
           <span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:${sc.bg};color:${sc.text};">${escapeHtmlIT(orderData.status)}</span>
         </div>
-        <p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#334155;">Olá, <strong>${escapeHtmlIT(orderData.requesterName || 'Colaborador')}</strong>. ${escapeHtmlIT(noteText)}</p>
+        <p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#334155;">${greetingLine}</p>
         <table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;">
           <tbody>
             <tr><td style="padding:5px 10px;color:#64748b;font-size:12px;">Assunto</td><td style="padding:5px 10px;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.title)}</td></tr>
@@ -3389,6 +3406,7 @@ export const buildITTicketEmailHtml = (orderData, { isNew = false, updateNote = 
             <tr><td style="padding:5px 10px;color:#64748b;font-size:12px;">Categoria</td><td style="padding:5px 10px;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.category)}</td></tr>
             <tr><td style="padding:5px 10px;color:#64748b;font-size:12px;">Prioridade</td><td style="padding:5px 10px;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.priority)} (${orderData.slaHours || 24}h)</td></tr>
             <tr><td style="padding:5px 10px;color:#64748b;font-size:12px;">Técnico</td><td style="padding:5px 10px;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.assignedTechnician || 'Em atribuição')}</td></tr>
+            ${managerRow}
             ${assetRow}
           </tbody>
         </table>
@@ -3432,6 +3450,8 @@ const getITTeamAlertRecipients = async () => {
 export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail = true) => {
   const isNew = !orderData.id;
   const now = new Date().toISOString();
+
+  orderData.managerEmail = String(orderData.managerEmail || '').trim().toLowerCase() || '';
 
   if (isNew) {
     const dateStr = new Date().getFullYear();
@@ -3521,36 +3541,78 @@ export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail
 
   // Handle Automatic Real Email Notification (via Firestore 'mail' -> processMailQueue)
   const isResolved = ['Resolvida', 'Concluída'].includes(orderData.status);
-  if (notifyEmail && orderData.requesterEmail && orderData.origin !== 'internal') {
-    const subject = isResolved
-      ? `[Nex-Ai T.I.] Chamado ${orderData.code} Resolvido — Avalie o Atendimento`
-      : isNew
-        ? `[Nex-Ai T.I.] Chamado ${orderData.code} Aberto — ${orderData.title}`
-        : `[Nex-Ai T.I.] Chamado ${orderData.code} — ${orderData.status}`;
+  const reqEmailNorm = String(orderData.requesterEmail || '').trim().toLowerCase();
+  const mgrEmailNorm = String(orderData.managerEmail || '').trim().toLowerCase();
+  const isValidEmailIT = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+
+  if (notifyEmail && orderData.origin !== 'internal') {
     const noteForEmail = updateNote || (isNew
       ? 'Seu chamado de T.I. foi aberto e está na fila de atendimento.'
       : `Status atualizado para: ${orderData.status}`);
-    const notification = {
-      date: now,
-      recipientEmail: orderData.requesterEmail,
-      subject,
-      status: orderData.status,
-      title: orderData.title,
-      note: noteForEmail,
-      sent: true
-    };
-    orderData.emailNotifications = orderData.emailNotifications || [];
-    orderData.emailNotifications.unshift(notification);
 
-    const html = buildITTicketEmailHtml(orderData, { isNew, updateNote: noteForEmail, isResolved });
-    enqueueITEmailNotification({
-      to: orderData.requesterEmail,
-      subject,
-      html,
-      text: `${subject}\n${noteForEmail}\nAcompanhe em: ${IT_PORTAL_BASE_URL}/ti?protocolo=${encodeURIComponent(orderData.code)}`,
-      ticketCode: orderData.code,
-      eventType: isNew ? 'created' : isResolved ? 'resolved' : 'updated'
-    }).catch(() => {});
+    if (reqEmailNorm && isValidEmailIT(reqEmailNorm)) {
+      const subject = isResolved
+        ? `[Nex-Ai T.I.] Chamado ${orderData.code} Resolvido — Avalie o Atendimento`
+        : isNew
+          ? `[Nex-Ai T.I.] Chamado ${orderData.code} Aberto — ${orderData.title}`
+          : `[Nex-Ai T.I.] Chamado ${orderData.code} — ${orderData.status}`;
+      const notification = {
+        date: now,
+        recipientEmail: reqEmailNorm,
+        subject,
+        status: orderData.status,
+        title: orderData.title,
+        note: noteForEmail,
+        sent: true
+      };
+      orderData.emailNotifications = orderData.emailNotifications || [];
+      orderData.emailNotifications.unshift(notification);
+
+      const html = buildITTicketEmailHtml(orderData, { isNew, updateNote: noteForEmail, isResolved });
+      enqueueITEmailNotification({
+        to: reqEmailNorm,
+        subject,
+        html,
+        text: `${subject}\n${noteForEmail}\nAcompanhe em: ${IT_PORTAL_BASE_URL}/ti?protocolo=${encodeURIComponent(orderData.code)}`,
+        ticketCode: orderData.code,
+        eventType: isNew ? 'created' : isResolved ? 'resolved' : 'updated'
+      }).catch(() => {});
+    }
+
+    // Send dedicated CC notification to Manager email when provided and different from requester
+    if (mgrEmailNorm && isValidEmailIT(mgrEmailNorm) && mgrEmailNorm !== reqEmailNorm) {
+      const mgrSubject = `[Nex-Ai T.I.] [Gestor] Chamado ${orderData.code} — ${isNew ? 'Aberto' : orderData.status}`;
+      const mgrNote = updateNote || (isNew
+        ? `Chamado aberto por ${orderData.requesterName || 'Colaborador'} (${orderData.sector || 'Geral'}) e incluído para sua ciência.`
+        : `Status atualizado para: ${orderData.status}.`);
+      const mgrNotification = {
+        date: now,
+        recipientEmail: mgrEmailNorm,
+        subject: mgrSubject,
+        status: orderData.status,
+        title: orderData.title,
+        note: mgrNote,
+        role: 'manager',
+        sent: true
+      };
+      orderData.emailNotifications = orderData.emailNotifications || [];
+      orderData.emailNotifications.unshift(mgrNotification);
+
+      const mgrHtml = buildITTicketEmailHtml(orderData, {
+        isNew,
+        updateNote: mgrNote,
+        isResolved,
+        isManagerCopy: true
+      });
+      enqueueITEmailNotification({
+        to: mgrEmailNorm,
+        subject: mgrSubject,
+        html: mgrHtml,
+        text: `${mgrSubject}\n${mgrNote}\nAcompanhe em: ${IT_PORTAL_BASE_URL}/ti?protocolo=${encodeURIComponent(orderData.code)}`,
+        ticketCode: orderData.code,
+        eventType: isNew ? 'manager_created' : isResolved ? 'manager_resolved' : 'manager_updated'
+      }).catch(() => {});
+    }
   }
 
   // Notify T.I. team email on new public or critical tickets
@@ -4018,8 +4080,9 @@ export const lookupPublicITTickets = async ({ protocol = '', email = '' } = {}) 
     if (o.origin === 'internal') return false;
     const oCode = String(o.code || '').trim().toLowerCase();
     const oEmail = String(o.requesterEmail || '').trim().toLowerCase();
+    const oMgrEmail = String(o.managerEmail || '').trim().toLowerCase();
     if (cleanProtocol && (oCode === cleanProtocol || oCode.endsWith(cleanProtocol))) return true;
-    if (cleanEmail && oEmail === cleanEmail) return true;
+    if (cleanEmail && (oEmail === cleanEmail || oMgrEmail === cleanEmail)) return true;
     return false;
   });
 };
@@ -4186,6 +4249,8 @@ export const saveITWikiArticle = async (articleData) => {
 
   const { getFirestore, collection, doc, setDoc, addDoc } = await import('firebase/firestore');
   const db = getFirestore(app);
+  orderData.managerEmail = String(orderData.managerEmail || '').trim().toLowerCase() || '';
+
   if (isNew) {
     const ref = await addDoc(collection(db, 'it_wiki_articles'), payload);
     return { id: ref.id, ...payload };
@@ -4313,6 +4378,8 @@ export const saveITLicense = async (licenseData) => {
 
   const { getFirestore, collection, doc, setDoc, addDoc } = await import('firebase/firestore');
   const db = getFirestore(app);
+  orderData.managerEmail = String(orderData.managerEmail || '').trim().toLowerCase() || '';
+
   if (isNew) {
     const ref = await addDoc(collection(db, 'it_licenses'), payload);
     return { id: ref.id, ...payload };

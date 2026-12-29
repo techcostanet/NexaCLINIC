@@ -1,3 +1,10 @@
+## [v5.0.148] - 29 de Dezembro, 2026
+### Nex-Ai CLINIC (.SERVICE > T.I. / Portal `/ti`) — E-mail do Gestor em Cópia
+- **Cópia para Ciência do Gestor (`maintenanceService.js`, `ITPublicTicketPortal.jsx`, `ITServiceOrdersTab.jsx`, `ITEditModal.jsx`):**
+  - Adicionado campo opcional **`Gestor`** (e-mail) na abertura pelo portal público `/ti`, na abertura interna, no gerenciamento técnico e na edição do chamado.
+  - O gestor recebe automaticamente cópia dedicada por e-mail (fila SMTP `mail`) na abertura, atualizações de status, comentários da equipe de T.I. e encerramento, sem botão de avaliação CSAT (exclusivo do solicitante).
+  - Na aba **`Acompanhar`** do portal `/ti`, o gestor também pode consultar todos os chamados em que foi colocado em cópia buscando pelo próprio e-mail.
+
 ## [v5.0.147] - 29 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SERVICE > T.I. / Cloud Functions) — Portal Público `/ti`, E-mail SMTP Real, Alertas de Licenças, Wiki em Nuvem, CSAT & Relatórios
 - **Portal Público Ultra-Simples `/ti` (`ITPublicTicketPortal.jsx`, `App.jsx`, `firestore.rules`):**

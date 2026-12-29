@@ -60,6 +60,7 @@ export default function ITEditModal({
   const [origin, setOrigin] = useState('user');
   const [taskType, setTaskType] = useState('Preventiva');
   const [assetId, setAssetId] = useState('');
+  const [managerEmail, setManagerEmail] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -75,6 +76,7 @@ export default function ITEditModal({
       setOrigin(order.origin || 'user');
       setTaskType(order.taskType || 'Preventiva');
       setAssetId(order.assetId || '');
+      setManagerEmail(order.managerEmail || '');
     }
   }, [order, isOpen]);
 
@@ -109,6 +111,7 @@ export default function ITEditModal({
         assetId: selectedAsset ? selectedAsset.id : null,
         assetCode: selectedAsset ? selectedAsset.code : null,
         assetName: selectedAsset ? selectedAsset.name : null,
+        managerEmail: managerEmail.trim().toLowerCase(),
         lastUpdatedBy: currentUser?.name || 'Técnico T.I.'
       };
 
@@ -281,19 +284,31 @@ export default function ITEditModal({
               </div>
             </div>
 
-            {/* Optional Asset Linkage */}
-            <div>
-              <label style={styles.label}>Ativo</label>
-              <select
-                value={assetId}
-                onChange={(e) => setAssetId(e.target.value)}
-                style={styles.select}
-              >
-                <option value="">Nenhum</option>
-                {(assets || []).map(a => (
-                  <option key={a.id} value={a.id}>{a.code} — {a.name} ({a.sector})</option>
-                ))}
-              </select>
+            {/* Optional Asset & Manager Email */}
+            <div style={styles.row}>
+              <div style={styles.col}>
+                <label style={styles.label}>Ativo</label>
+                <select
+                  value={assetId}
+                  onChange={(e) => setAssetId(e.target.value)}
+                  style={styles.select}
+                >
+                  <option value="">Nenhum</option>
+                  {(assets || []).map(a => (
+                    <option key={a.id} value={a.id}>{a.code} — {a.name} ({a.sector})</option>
+                  ))}
+                </select>
+              </div>
+              <div style={styles.col}>
+                <label style={styles.label}>Gestor</label>
+                <input
+                  type="email"
+                  value={managerEmail}
+                  onChange={(e) => setManagerEmail(e.target.value)}
+                  placeholder="gestor@clinica.com.br (opcional)"
+                  style={styles.input}
+                />
+              </div>
             </div>
 
             {/* Description */}

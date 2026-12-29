@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.148',
+      date: '29/12/2026',
+      title: 'Nex-Ai CLINIC (.SERVICE > T.I.) — E-mail do Gestor em Cópia nos Chamados',
+      description: 'Permite informar um e-mail opcional de gestor na abertura, gestão ou edição de chamados de T.I. (portal /ti e painel interno) para ciência automática de todas as atualizações.',
+      changes: [
+        { type: 'Campo Gestor', text: 'Novo campo opcional Gestor no portal público /ti, na abertura interna, na gestão e na edição do chamado.' },
+        { type: 'Cópia Automática', text: 'Envia e-mail dedicado para o gestor na abertura, mudanças de status, comentários técnicos e encerramento, permitindo também consulta em Acompanhar pelo e-mail.' }
+      ]
+    },
+    {
       version: 'v5.0.147',
       date: '29/12/2026',
       title: 'Nex-Ai CLINIC (.SERVICE > T.I.) — Portal Público /ti, E-mail SMTP Real, Licenças, Wiki em Nuvem, CSAT & Relatórios',

@@ -124,6 +124,7 @@ export default function ITPublicTicketPortal({
   // Form state
   const [name, setName] = useState(savedProfile.name || '');
   const [email, setEmail] = useState(savedProfile.email || '');
+  const [managerEmail, setManagerEmail] = useState(savedProfile.managerEmail || '');
   const [sector, setSector] = useState(savedProfile.sector || 'Recepção');
   const [category, setCategory] = useState('Hardware');
   const [priority, setPriority] = useState('Média');
@@ -308,6 +309,7 @@ export default function ITPublicTicketPortal({
 
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
+    const cleanManagerEmail = managerEmail.trim().toLowerCase();
     const cleanDesc = description.trim();
 
     if (!cleanName) {
@@ -316,6 +318,10 @@ export default function ITPublicTicketPortal({
     }
     if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
       setFormError('Informe um e-mail válido para receber as atualizações do chamado.');
+      return;
+    }
+    if (cleanManagerEmail && !EMAIL_REGEX.test(cleanManagerEmail)) {
+      setFormError('Informe um e-mail válido para o gestor ou deixe em branco.');
       return;
     }
     if (!cleanDesc || cleanDesc.length < 5) {
@@ -327,6 +333,7 @@ export default function ITPublicTicketPortal({
       localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({
         name: cleanName,
         email: cleanEmail,
+        managerEmail: cleanManagerEmail,
         sector
       }));
     } catch {}
@@ -351,6 +358,7 @@ export default function ITPublicTicketPortal({
         origin: 'public',
         requesterName: cleanName,
         requesterEmail: cleanEmail,
+        managerEmail: cleanManagerEmail,
         requesterSector: sector,
         assetId: linkedAsset?.id || null,
         assetCode: linkedAsset?.code || null,
@@ -587,7 +595,10 @@ export default function ITPublicTicketPortal({
                 <div style={styles.emailHintBox}>
                   <Mail size={16} color="#4338ca" style={{ flexShrink: 0 }} />
                   <span>
-                    As atualizações serão enviadas para <strong>{createdTicket.requesterEmail}</strong>.
+                    As atualizações serão enviadas para <strong>{createdTicket.requesterEmail}</strong>
+                    {createdTicket.managerEmail ? (
+                      <> e cópia para o gestor <strong>{createdTicket.managerEmail}</strong></>
+                    ) : null}.
                   </span>
                 </div>
 
@@ -688,6 +699,19 @@ export default function ITPublicTicketPortal({
                     inputMode="email"
                   />
                   <div style={styles.helperText}>Obrigatório para você receber o andamento por e-mail.</div>
+                </div>
+
+                <div>
+                  <label style={styles.label}>Gestor</label>
+                  <input
+                    type="email"
+                    placeholder="gestor@clinica.com.br (opcional)"
+                    value={managerEmail}
+                    onChange={(e) => setManagerEmail(e.target.value)}
+                    style={styles.input}
+                    inputMode="email"
+                  />
+                  <div style={styles.helperText}>Opcional: recebe a abertura e todas as atualizações por e-mail.</div>
                 </div>
 
                 {/* Category chips */}

@@ -127,6 +127,7 @@ export default function ITServiceOrdersTab({
     description: '',
     requesterName: currentUser?.name || currentUser?.displayName || currentUser?.username || 'Colaborador',
     requesterEmail: currentUser?.email || '',
+    managerEmail: '',
     requesterSector: currentUser?.allowedSectors?.[0] || 'Geral',
     notifyEmail: true
   });
@@ -139,6 +140,7 @@ export default function ITServiceOrdersTab({
     solutionApplied: '',
     priority: 'Média',
     assetId: '',
+    managerEmail: '',
     totalCost: 0,
     partsUsed: [],
     updateNote: ''
@@ -577,9 +579,11 @@ export default function ITServiceOrdersTab({
       subcategory: 'Desktop',
       sector: currentUser?.allowedSectors?.[0] ? currentUser.allowedSectors[0].charAt(0).toUpperCase() + currentUser.allowedSectors[0].slice(1) : 'Recepção',
       priority: 'Média',
+      assetId: '',
       description: '',
       requesterName: currentUser?.name || currentUser?.displayName || currentUser?.username || 'Colaborador',
       requesterEmail: currentUser?.email || '',
+      managerEmail: '',
       requesterSector: currentUser?.allowedSectors?.[0] || 'Geral',
       notifyEmail: true
     });
@@ -601,6 +605,7 @@ export default function ITServiceOrdersTab({
 
       const payload = {
         ...form,
+        managerEmail: String(form.managerEmail || '').trim().toLowerCase(),
         assetId: selectedAsset ? selectedAsset.id : null,
         assetCode: selectedAsset ? selectedAsset.code : null,
         assetName: selectedAsset ? selectedAsset.name : null,
@@ -637,6 +642,7 @@ export default function ITServiceOrdersTab({
       solutionApplied: order.solutionApplied || '',
       priority: order.priority || 'Média',
       assetId: order.assetId || '',
+      managerEmail: order.managerEmail || '',
       totalCost: order.totalCost || 0,
       partsUsed: order.partsUsed || [],
       updateNote: ''
@@ -655,6 +661,7 @@ export default function ITServiceOrdersTab({
       const payload = {
         ...selectedOrder,
         ...manageForm,
+        managerEmail: String(manageForm.managerEmail || '').trim().toLowerCase(),
         assetId: selectedAsset ? selectedAsset.id : null,
         assetCode: selectedAsset ? selectedAsset.code : null,
         assetName: selectedAsset ? selectedAsset.name : null,
@@ -742,7 +749,11 @@ export default function ITServiceOrdersTab({
         timelineLogs: updatedLogs
       };
 
-      await dbService.saveITServiceOrder(payload, `Comentário adicionado: ${newComment.trim()}`, false);
+      await dbService.saveITServiceOrder(
+        payload,
+        `Comentário adicionado: ${newComment.trim()}`,
+        Boolean(isTechOrAdmin && selectedOrder.origin !== 'internal')
+      );
       setSelectedOrder(payload);
       setNewComment('');
       showAlert('Mensagem enviada com sucesso!', 'success');
@@ -960,6 +971,7 @@ export default function ITServiceOrdersTab({
           <div class="grid-item"><span class="label">Status:</span> <span class="value">${order.status}</span></div>
           <div class="grid-item"><span class="label">Solicitante:</span> <span class="value">${order.requesterName}</span></div>
           <div class="grid-item"><span class="label">E-mail:</span> <span class="value">${order.requesterEmail || 'N/A'}</span></div>
+          ${order.managerEmail ? `<div class="grid-item"><span class="label">Gestor:</span> <span class="value">${order.managerEmail}</span></div>` : ''}
           <div class="grid-item"><span class="label">Setor Afetado:</span> <span class="value">${order.sector}</span></div>
           <div class="grid-item"><span class="label">Unidade:</span> <span class="value">${order.unit || 'Betim'}</span></div>
           <div class="grid-item"><span class="label">Categoria:</span> <span class="value">${order.category} (${order.subcategory || 'Geral'})</span></div>
@@ -1956,18 +1968,30 @@ export default function ITServiceOrdersTab({
                 </div>
               </div>
 
-              <div>
-                <label style={styles.label}>Ativo</label>
-                <select
-                  value={form.assetId || ''}
-                  onChange={(e) => setForm({ ...form, assetId: e.target.value })}
-                  style={styles.select}
-                >
-                  <option value="">Nenhum</option>
-                  {itAssets.map(a => (
-                    <option key={a.id} value={a.id}>{a.code} — {a.name} ({a.sector})</option>
-                  ))}
-                </select>
+              <div style={styles.formRow}>
+                <div style={{ flex: 1 }}>
+                  <label style={styles.label}>Gestor</label>
+                  <input 
+                    type="email" 
+                    placeholder="gestor@clinica.com.br (opcional)"
+                    value={form.managerEmail || ''}
+                    onChange={(e) => setForm({ ...form, managerEmail: e.target.value })}
+                    style={styles.input}
+                  />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={styles.label}>Ativo</label>
+                  <select
+                    value={form.assetId || ''}
+                    onChange={(e) => setForm({ ...form, assetId: e.target.value })}
+                    style={styles.select}
+                  >
+                    <option value="">Nenhum</option>
+                    {itAssets.map(a => (
+                      <option key={a.id} value={a.id}>{a.code} — {a.name} ({a.sector})</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>
@@ -2057,6 +2081,9 @@ export default function ITServiceOrdersTab({
               <div style={styles.summaryItem}><span style={styles.summaryLbl}>Setor:</span> <span style={styles.summaryVal}>{selectedOrder.sector}</span></div>
               <div style={styles.summaryItem}><span style={styles.summaryLbl}>Categoria:</span> <span style={styles.summaryVal}>{selectedOrder.category} ({selectedOrder.subcategory})</span></div>
               <div style={styles.summaryItem}><span style={styles.summaryLbl}>Solicitante:</span> <span style={styles.summaryVal}>{selectedOrder.requesterName}</span></div>
+              {selectedOrder.managerEmail && (
+                <div style={styles.summaryItem}><span style={styles.summaryLbl}>Gestor:</span> <span style={styles.summaryVal}>{selectedOrder.managerEmail}</span></div>
+              )}
               <div style={styles.summaryItem}><span style={styles.summaryLbl}>Abertura:</span> <span style={styles.summaryVal}>{new Date(selectedOrder.openDate).toLocaleString('pt-BR')}</span></div>
               <div style={styles.summaryItem}><span style={styles.summaryLbl}>Prazo SLA:</span> <span style={{ ...styles.summaryVal, color: '#4f46e5', fontWeight: 700 }}>{selectedOrder.slaDeadline ? new Date(selectedOrder.slaDeadline).toLocaleString('pt-BR') : 'N/A'}</span></div>
             </div>
@@ -2136,18 +2163,30 @@ export default function ITServiceOrdersTab({
                   </div>
                 </div>
 
-                <div>
-                  <label style={styles.label}>Ativo</label>
-                  <select
-                    value={manageForm.assetId || ''}
-                    onChange={(e) => setManageForm({ ...manageForm, assetId: e.target.value })}
-                    style={styles.select}
-                  >
-                    <option value="">Nenhum</option>
-                    {itAssets.map(a => (
-                      <option key={a.id} value={a.id}>{a.code} — {a.name} ({a.sector})</option>
-                    ))}
-                  </select>
+                <div style={styles.formRow}>
+                  <div style={{ flex: 1 }}>
+                    <label style={styles.label}>Gestor</label>
+                    <input
+                      type="email"
+                      placeholder="gestor@clinica.com.br (opcional)"
+                      value={manageForm.managerEmail || ''}
+                      onChange={(e) => setManageForm({ ...manageForm, managerEmail: e.target.value })}
+                      style={styles.input}
+                    />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <label style={styles.label}>Ativo</label>
+                    <select
+                      value={manageForm.assetId || ''}
+                      onChange={(e) => setManageForm({ ...manageForm, assetId: e.target.value })}
+                      style={styles.select}
+                    >
+                      <option value="">Nenhum</option>
+                      {itAssets.map(a => (
+                        <option key={a.id} value={a.id}>{a.code} — {a.name} ({a.sector})</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div>
