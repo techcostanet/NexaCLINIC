@@ -46,7 +46,8 @@ export default function ITEditModal({
   onClose,
   order,
   onSave,
-  currentUser
+  currentUser,
+  assets = []
 }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -58,6 +59,7 @@ export default function ITEditModal({
   const [status, setStatus] = useState('Aberta');
   const [origin, setOrigin] = useState('user');
   const [taskType, setTaskType] = useState('Preventiva');
+  const [assetId, setAssetId] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -72,6 +74,7 @@ export default function ITEditModal({
       setStatus(order.status || 'Aberta');
       setOrigin(order.origin || 'user');
       setTaskType(order.taskType || 'Preventiva');
+      setAssetId(order.assetId || '');
     }
   }, [order, isOpen]);
 
@@ -90,6 +93,7 @@ export default function ITEditModal({
 
     setSaving(true);
     try {
+      const selectedAsset = (assets || []).find(a => a.id === assetId);
       const updatedOrder = {
         ...order,
         title: title.trim(),
@@ -102,6 +106,9 @@ export default function ITEditModal({
         status,
         origin,
         taskType: isInternal ? taskType : null,
+        assetId: selectedAsset ? selectedAsset.id : null,
+        assetCode: selectedAsset ? selectedAsset.code : null,
+        assetName: selectedAsset ? selectedAsset.name : null,
         lastUpdatedBy: currentUser?.name || 'Técnico T.I.'
       };
 
@@ -272,6 +279,21 @@ export default function ITEditModal({
                   style={styles.input}
                 />
               </div>
+            </div>
+
+            {/* Optional Asset Linkage */}
+            <div>
+              <label style={styles.label}>Ativo</label>
+              <select
+                value={assetId}
+                onChange={(e) => setAssetId(e.target.value)}
+                style={styles.select}
+              >
+                <option value="">Nenhum</option>
+                {(assets || []).map(a => (
+                  <option key={a.id} value={a.id}>{a.code} — {a.name} ({a.sector})</option>
+                ))}
+              </select>
             </div>
 
             {/* Description */}

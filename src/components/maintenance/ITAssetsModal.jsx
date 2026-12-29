@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   X, Plus, Search, Filter, HardDrive, QrCode, Printer, 
-  Trash2, Edit, Check, Laptop, Wifi, Server, Cpu, ShieldCheck
+  Trash2, Edit, Check, Laptop, Wifi, Server, Cpu, ShieldCheck, History, AlertTriangle
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import { dbService } from '../../firebase';
 import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
 
@@ -45,8 +46,9 @@ const CLINIC_SECTORS = [
   ])).sort((a, b) => a.localeCompare(b, 'pt-BR'))
 ];
 
-export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
+export default function ITAssetsModal({ isOpen, onClose, currentUser, orders = [] }) {
   const [assets, setAssets] = useState([]);
+  const [localOrders, setLocalOrders] = useState(orders || []);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('Todos');
@@ -57,6 +59,8 @@ export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
   const [selectedAsset, setSelectedAsset] = useState(null);
   const [showQrModal, setShowQrModal] = useState(false);
   const [qrAsset, setQrAsset] = useState(null);
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [historyAsset, setHistoryAsset] = useState(null);
 
   const [form, setForm] = useState({
     code: '',
@@ -76,8 +80,31 @@ export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
   useEffect(() => {
     if (isOpen) {
       loadAssets();
+      if (orders && orders.length > 0) {
+        setLocalOrders(orders);
+      } else if (dbService.getITServiceOrders) {
+        dbService.getITServiceOrders().then(list => setLocalOrders(list || [])).catch(() => {});
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, orders]);
+
+  const assetStatsMap = useMemo(() => {
+    const map = {};
+    (localOrders || []).forEach(o => {
+      const codeKey = String(o.assetCode || '').trim().toLowerCase();
+      const idKey = o.assetId || '';
+      if (!codeKey && !idKey) return;
+      const target = assets.find(a =>
+        (idKey && a.id === idKey) ||
+        (codeKey && String(a.code || '').trim().toLowerCase() === codeKey)
+      );
+      const mapKey = target ? target.id : (idKey || codeKey);
+      if (!map[mapKey]) map[mapKey] = { tickets: [], totalCost: 0 };
+      map[mapKey].tickets.push(o);
+      map[mapKey].totalCost += Number(o.totalCost || 0);
+    });
+    return map;
+  }, [assets, localOrders]);
 
   const loadAssets = async () => {
     setLoading(true);
@@ -187,17 +214,34 @@ export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
     }
   };
 
-  const handleOpenQr = (asset) => {
-    setQrAsset(asset);
-    setShowQrModal(true);
+  const getAssetPortalUrl = (asset) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://nexa-index.web.app';
+    return `${origin}/ti?ativo=${encodeURIComponent(asset.code || '')}`;
   };
 
-  const handlePrintLabel = (asset) => {
+  const handleOpenQr = async (asset) => {
+    setQrAsset(asset);
+    setQrDataUrl('');
+    setShowQrModal(true);
+    try {
+      const url = getAssetPortalUrl(asset);
+      const dataUrl = await QRCode.toDataURL(url, { width: 220, margin: 1 });
+      setQrDataUrl(dataUrl);
+    } catch (err) {
+      console.error('Erro ao gerar QR Code do ativo:', err);
+    }
+  };
+
+  const handlePrintLabel = async (asset) => {
     const printWin = window.open('', '_blank');
     if (!printWin) return;
 
-    const qrData = encodeURIComponent(`https://nexa.techcosta.net/ti/assets/${asset.code}`);
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${qrData}&margin=4`;
+    let qrSrc = '';
+    try {
+      qrSrc = await QRCode.toDataURL(getAssetPortalUrl(asset), { width: 180, margin: 1 });
+    } catch (err) {
+      console.error('Erro ao gerar QR Code para impressão:', err);
+    }
 
     const html = `
       <!DOCTYPE html>
@@ -229,12 +273,13 @@ export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
         </style>
       </head>
       <body>
-        <img class="qr-img" src="${qrUrl}" alt="QR" />
+        <img class="qr-img" src="${qrSrc}" alt="QR" />
         <div class="info">
           <div class="brand">Nex-Ai CLINIC • T.I.</div>
           <div class="code">${asset.code}</div>
           <div class="name">${asset.name}</div>
           <div class="sub">${asset.sector}</div>
+          <div class="sub" style="color:#4338ca;font-weight:bold;">Aponte para abrir chamado</div>
           ${asset.ipAddress ? `<div class="ip">IP: ${asset.ipAddress}</div>` : ''}
         </div>
         <script>
@@ -316,6 +361,7 @@ export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
                 <th style={styles.th}>Equipamento</th>
                 <th style={styles.th}>Tipo</th>
                 <th style={styles.th}>Setor</th>
+                <th style={styles.th}>Chamados</th>
                 <th style={styles.th}>IP</th>
                 <th style={styles.th}>Status</th>
                 <th style={{ ...styles.th, textAlign: 'center' }}>Ações</th>
@@ -324,16 +370,26 @@ export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" style={styles.emptyTd}>Carregando ativos de T.I...</td>
+                  <td colSpan="8" style={styles.emptyTd}>Carregando ativos de T.I...</td>
                 </tr>
               ) : filteredAssets.length === 0 ? (
                 <tr>
-                  <td colSpan="7" style={styles.emptyTd}>Nenhum equipamento cadastrado com os filtros selecionados.</td>
+                  <td colSpan="8" style={styles.emptyTd}>Nenhum equipamento cadastrado com os filtros selecionados.</td>
                 </tr>
               ) : (
-                filteredAssets.map(asset => (
+                filteredAssets.map(asset => {
+                  const stat = assetStatsMap[asset.id] || { tickets: [], totalCost: 0 };
+                  const isVillain = stat.tickets.length >= 3;
+                  return (
                   <tr key={asset.id} style={styles.tr}>
-                    <td style={styles.tdBold}>{asset.code}</td>
+                    <td style={styles.tdBold}>
+                      <div>{asset.code}</div>
+                      {isVillain && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '2px', background: '#fee2e2', color: '#b91c1c', border: '1px solid #fca5a5', borderRadius: '4px', padding: '1px 5px', fontSize: '9px', fontWeight: 800 }}>
+                          <AlertTriangle size={9} /> Vilão
+                        </span>
+                      )}
+                    </td>
                     <td style={styles.td}>
                       <div style={{ fontWeight: 600, color: '#1e293b' }}>{asset.name}</div>
                       <div style={{ fontSize: '11px', color: '#64748b' }}>
@@ -346,6 +402,33 @@ export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
                     <td style={styles.td}>
                       <span style={styles.badgeSector}>{asset.sector}</span>
                       {asset.location && <span style={{ fontSize: '10px', color: '#94a3b8', display: 'block' }}>{asset.location}</span>}
+                    </td>
+                    <td style={styles.td}>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryAsset(asset)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          background: isVillain ? '#fef2f2' : '#f8fafc',
+                          border: `1px solid ${isVillain ? '#fca5a5' : '#cbd5e1'}`,
+                          color: isVillain ? '#b91c1c' : '#334155',
+                          borderRadius: '6px',
+                          padding: '3px 7px',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                        title="Ver histórico de chamados"
+                      >
+                        <History size={12} /> {stat.tickets.length}
+                      </button>
+                      {stat.totalCost > 0 && (
+                        <div style={{ fontSize: '10px', color: '#64748b', marginTop: '2px' }}>
+                          {stat.totalCost.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                        </div>
+                      )}
                     </td>
                     <td style={styles.td}>
                       <code style={styles.codeIp}>{asset.ipAddress || '—'}</code>
@@ -397,7 +480,8 @@ export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -577,21 +661,75 @@ export default function ITAssetsModal({ isOpen, onClose, currentUser }) {
               </div>
 
               <div style={{ padding: '16px', background: '#f8fafc', borderRadius: '10px', margin: '14px 0', border: '1px solid #e2e8f0' }}>
-                <img 
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`https://nexa.techcosta.net/ti/assets/${qrAsset.code}`)}&margin=4`} 
-                  alt="QR Code" 
-                  style={{ width: '160px', height: '160px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
-                />
+                {qrDataUrl ? (
+                  <img 
+                    src={qrDataUrl} 
+                    alt="QR Code" 
+                    style={{ width: '160px', height: '160px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff' }}
+                  />
+                ) : (
+                  <div style={{ width: '160px', height: '160px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: '12px' }}>
+                    Gerando QR...
+                  </div>
+                )}
                 <div style={{ fontWeight: 800, fontSize: '16px', color: '#0f172a', marginTop: '10px' }}>{qrAsset.code}</div>
                 <div style={{ fontWeight: 600, fontSize: '13px', color: '#4338ca' }}>{qrAsset.name}</div>
                 <div style={{ fontSize: '11px', color: '#64748b' }}>{qrAsset.sector} {qrAsset.ipAddress ? `• IP: ${qrAsset.ipAddress}` : ''}</div>
+                <div style={{ fontSize: '10px', color: '#4f46e5', marginTop: '6px', wordBreak: 'break-all' }}>{getAssetPortalUrl(qrAsset)}</div>
               </div>
 
               <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
                 <button type="button" onClick={() => setShowQrModal(false)} style={styles.btnSecondary}>Fechar</button>
                 <button type="button" onClick={() => handlePrintLabel(qrAsset)} style={styles.btnPrimary}>
-                  <Printer size={15} /> Imprimir Etiqueta
+                  <Printer size={15} /> Imprimir
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal: Asset Ticket History */}
+        {historyAsset && (
+          <div style={styles.subModalOverlay}>
+            <div style={{ ...styles.subModal, maxWidth: '580px' }}>
+              <div style={styles.subHeader}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
+                    Histórico — {historyAsset.code}
+                  </h3>
+                  <div style={{ fontSize: '12px', color: '#64748b' }}>{historyAsset.name} • {historyAsset.sector}</div>
+                </div>
+                <button type="button" onClick={() => setHistoryAsset(null)} style={styles.closeBtn}><X size={16} /></button>
+              </div>
+              {(() => {
+                const stat = assetStatsMap[historyAsset.id] || { tickets: [], totalCost: 0 };
+                if (stat.tickets.length === 0) {
+                  return <div style={{ padding: '24px', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>Nenhum chamado vinculado a este ativo.</div>;
+                }
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '360px', overflowY: 'auto' }}>
+                    <div style={{ fontSize: '12px', color: '#475569', background: '#f8fafc', padding: '8px 10px', borderRadius: '8px', border: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Total: <strong>{stat.tickets.length} chamado(s)</strong></span>
+                      <span>Custo: <strong>{stat.totalCost.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong></span>
+                    </div>
+                    {stat.tickets.map(t => (
+                      <div key={t.id} style={{ border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px', fontSize: '12px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, color: '#0f172a' }}>
+                          <span style={{ color: '#4338ca' }}>{t.code}</span>
+                          <span>{t.status}</span>
+                        </div>
+                        <div style={{ color: '#1e293b', marginTop: '2px', fontWeight: 600 }}>{t.title}</div>
+                        <div style={{ color: '#64748b', fontSize: '11px', marginTop: '2px' }}>
+                          {new Date(t.openDate).toLocaleDateString('pt-BR')} • {t.assignedTechnician || 'Sem técnico'}
+                          {Number(t.totalCost || 0) > 0 ? ` • ${Number(t.totalCost).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '12px' }}>
+                <button type="button" onClick={() => setHistoryAsset(null)} style={styles.btnSecondary}>Fechar</button>
               </div>
             </div>
           </div>

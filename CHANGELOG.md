@@ -1,3 +1,20 @@
+## [v5.0.147] - 29 de Dezembro, 2026
+### Nex-Ai CLINIC (.SERVICE > T.I. / Cloud Functions) — Portal Público `/ti`, E-mail SMTP Real, Alertas de Licenças, Wiki em Nuvem, CSAT & Relatórios
+- **Portal Público Ultra-Simples `/ti` (`ITPublicTicketPortal.jsx`, `App.jsx`, `firestore.rules`):**
+  - Rota pública sem login/senha (`https://nexa-index.web.app/ti`, também `/suporte` e `/chamado-ti`) otimizada para celular e PC, exigindo **e-mail obrigatório** para envio automático de todas as atualizações.
+  - Auto-lembrança de Nome/E-mail/Setor no dispositivo, chips grandes de categoria e urgência, anexo de foto comprimida (`compressImage`), auto-preenchimento via QR Code de ativo (`/ti?ativo=PAT-001`) e aba **`Acompanhar`** por protocolo ou e-mail.
+- **Notificações Reais SMTP + CSAT 1–5 Estrelas (`maintenanceService.js`, `ITServiceOrdersTab.jsx`):**
+  - Envio real via fila **`mail`** (`processMailQueue`) na abertura, atualização (inclusive movimentação no Kanban), alerta para a equipe em chamados públicos/críticos e encerramento com link direto de avaliação **`/ti?avaliar=TI-...`**.
+  - Exibição de foto anexada, avaliação CSAT (estrelas + comentário) e vínculo com ativo (`Ativo`) no chamado.
+- **Ronda Diária Inteligente, Ativos "Vilão" & Wiki em Nuvem (`ITDailyRoundModal.jsx`, `ITAssetsModal.jsx`, `ITWikiModal.jsx`):**
+  - Itens marcados como **`Falha`** na Ronda Diária abrem automaticamente chamado **`Crítico` (SLA 2h)** e disparam e-mail urgente.
+  - QR Code de ativos corrigido (biblioteca local `qrcode` apontando para `/ti?ativo=...`), contador de chamados/custo por equipamento, badge **`Vilão`** (≥ 3 chamados) e histórico clicável.
+  - Wiki migrada para **`it_wiki_articles`** com edição em nuvem (`Novo`, `Editar`, `Excluir`) e sugestão automática de autoajuda com registro de deflexões (`it_wiki_deflections`) no portal `/ti`.
+- **Controle de Licenças/Vencimentos & Relatório Executivo (`ITLicensesModal.jsx`, `ITReportsModal.jsx`, `functions/index.js`):**
+  - Nova gestão de Certificados A1/A3, Licenças, Domínios e Garantias (`it_licenses`) com Cloud Function agendada **`scheduledItLicenseExpiryAlerts`** (diariamente às 08:00 BRT, alertas automáticos 30d/7d/vencidos) e disparo manual (`sendItLicenseAlertsNow`).
+  - Novo modal **`Relatórios`** com SLA, TMR, CSAT, deflexões, setores, categorias, ativos críticos e exportação **Excel (.xlsx)** e **PDF A4**.
+  - Novo modal **`Link`** com QR Code, cópia, WhatsApp e cartaz A4 imprimível para os setores.
+
 ## [v5.0.146] - 29 de Dezembro, 2026
 ### Nex-Ai CLINIC (.MULTI > Nutrição / Cloud Functions) — Ficha de Anamnese Nutricional – TRS (`/trs`) & Sub-abas Reorganizadas
 - **Reorganização das Sub-abas de Nutrição (`MultiNutritionTab.jsx`):**

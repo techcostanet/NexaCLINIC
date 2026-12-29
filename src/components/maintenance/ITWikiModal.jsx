@@ -1,31 +1,108 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, Search, BookOpen, ChevronRight, ChevronDown, 
-  Printer, Wifi, QrCode, ShieldCheck, CheckCircle2, Copy, Check
+  Printer, Wifi, QrCode, ShieldCheck, CheckCircle2, Copy, Check, Plus, Edit, Trash2
 } from 'lucide-react';
 import { INITIAL_IT_WIKI_ARTICLES } from '../../services/firebase/maintenanceService';
+import { dbService } from '../../firebase';
 
 const CATEGORIES = ['Todos', 'Impressoras', 'Rede', 'Periféricos', 'Sistemas'];
 
-export default function ITWikiModal({ isOpen, onClose }) {
+export default function ITWikiModal({ isOpen, onClose, isTechOrAdmin = false }) {
+  const [articles, setArticles] = useState(INITIAL_IT_WIKI_ARTICLES);
+  const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCat, setSelectedCat] = useState('Todos');
   const [expandedArticleId, setExpandedArticleId] = useState(INITIAL_IT_WIKI_ARTICLES[0]?.id || null);
   const [copiedId, setCopiedId] = useState(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editingArt, setEditingArt] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ title: '', category: 'Impressoras', summary: '', stepsText: '' });
+
+  useEffect(() => {
+    if (!isOpen) return;
+    loadArticles();
+  }, [isOpen]);
+
+  const loadArticles = async () => {
+    setLoading(true);
+    try {
+      if (dbService.getITWikiArticlesAsync) {
+        const list = await dbService.getITWikiArticlesAsync();
+        setArticles(list || []);
+        if (list?.length && !expandedArticleId) setExpandedArticleId(list[0].id);
+      }
+    } catch (err) {
+      console.warn('Erro ao carregar Wiki:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   if (!isOpen) return null;
 
-  const filteredArticles = INITIAL_IT_WIKI_ARTICLES.filter(art => {
+  const filteredArticles = articles.filter(art => {
     const term = searchTerm.toLowerCase();
     const matchSearch = 
       !term ||
-      art.title.toLowerCase().includes(term) ||
-      art.summary.toLowerCase().includes(term) ||
-      art.steps.some(s => s.toLowerCase().includes(term));
+      (art.title || '').toLowerCase().includes(term) ||
+      (art.summary || '').toLowerCase().includes(term) ||
+      (art.steps || []).some(s => String(s).toLowerCase().includes(term));
 
     const matchCat = selectedCat === 'Todos' || art.category === selectedCat;
     return matchSearch && matchCat;
   });
+
+  const handleOpenNew = () => {
+    setEditingArt(null);
+    setForm({ title: '', category: 'Impressoras', summary: '', stepsText: '' });
+    setIsEditing(true);
+  };
+
+  const handleOpenEdit = (art) => {
+    setEditingArt(art);
+    setForm({
+      title: art.title || '',
+      category: art.category || 'Sistemas',
+      summary: art.summary || '',
+      stepsText: (art.steps || []).join('\n')
+    });
+    setIsEditing(true);
+  };
+
+  const handleSaveArticle = async (e) => {
+    e.preventDefault();
+    if (!form.title.trim()) return;
+    setSaving(true);
+    try {
+      const steps = form.stepsText.split('\n').map(s => s.trim()).filter(Boolean);
+      await dbService.saveITWikiArticle({
+        ...(editingArt ? { id: editingArt.id } : {}),
+        title: form.title.trim(),
+        category: form.category,
+        summary: form.summary.trim(),
+        steps
+      });
+      setIsEditing(false);
+      setEditingArt(null);
+      await loadArticles();
+    } catch (err) {
+      console.error('Erro ao salvar artigo Wiki:', err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteArticle = async (art) => {
+    if (!window.confirm(`Excluir o procedimento "${art.title}"?`)) return;
+    try {
+      await dbService.deleteITWikiArticle(art.id);
+      await loadArticles();
+    } catch (err) {
+      console.error('Erro ao excluir artigo Wiki:', err);
+    }
+  };
 
   const getCatIcon = (cat) => {
     switch (cat) {
@@ -58,10 +135,66 @@ export default function ITWikiModal({ isOpen, onClose }) {
               <p style={styles.subtitle}>Procedimentos operacionais padrão e soluções técnicas rápidas</p>
             </div>
           </div>
-          <button type="button" onClick={onClose} style={styles.closeBtn}>
-            <X size={18} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            {isTechOrAdmin && (
+              <button
+                type="button"
+                onClick={handleOpenNew}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: '#059669', color: '#fff', border: 'none', borderRadius: '8px', padding: '7px 12px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+              >
+                <Plus size={14} /> Novo
+              </button>
+            )}
+            <button type="button" onClick={onClose} style={styles.closeBtn}>
+              <X size={18} />
+            </button>
+          </div>
         </div>
+
+        {/* Inline Cloud Editor */}
+        {isEditing && (
+          <form onSubmit={handleSaveArticle} style={{ background: '#f0fdf4', border: '1px solid #a7f3d0', borderRadius: '10px', padding: '14px', marginBottom: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ fontSize: '13px', fontWeight: 700, color: '#065f46' }}>{editingArt ? 'Editar' : 'Novo'}</div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                required
+                placeholder="Título do procedimento"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                style={{ flex: 2, minWidth: '200px', padding: '8px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+              />
+              <select
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                style={{ flex: 1, minWidth: '130px', padding: '8px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+              >
+                {CATEGORIES.filter(c => c !== 'Todos').map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <input
+              type="text"
+              placeholder="Resumo curto (ex: Quando a luz vermelha piscar...)"
+              value={form.summary}
+              onChange={(e) => setForm({ ...form, summary: e.target.value })}
+              style={{ padding: '8px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+            />
+            <textarea
+              rows="4"
+              required
+              placeholder="Passos (um passo por linha)"
+              value={form.stepsText}
+              onChange={(e) => setForm({ ...form, stepsText: e.target.value })}
+              style={{ padding: '8px 10px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13px', fontFamily: 'inherit' }}
+            />
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <button type="button" onClick={() => setIsEditing(false)} style={styles.btnSecondary}>Cancelar</button>
+              <button type="submit" disabled={saving} style={{ background: '#059669', color: '#fff', border: 'none', borderRadius: '8px', padding: '7px 14px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>
+                {saving ? 'Salvando...' : 'Salvar'}
+              </button>
+            </div>
+          </form>
+        )}
 
         {/* Search & Categories */}
         <div style={styles.filterBar}>
@@ -98,7 +231,9 @@ export default function ITWikiModal({ isOpen, onClose }) {
 
         {/* Articles List */}
         <div style={styles.articlesList}>
-          {filteredArticles.length === 0 ? (
+          {loading ? (
+            <div style={styles.emptyBox}>Carregando procedimentos...</div>
+          ) : filteredArticles.length === 0 ? (
             <div style={styles.emptyBox}>
               Nenhum procedimento encontrado com o termo pesquisado.
             </div>
@@ -131,18 +266,30 @@ export default function ITWikiModal({ isOpen, onClose }) {
 
                   {isExpanded && (
                     <div style={styles.articleBody}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px', flexWrap: 'wrap' }}>
                         <span style={{ fontSize: '11px', fontWeight: 700, color: '#047857', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
                           Passo a Passo
                         </span>
-                        <button 
-                          type="button"
-                          onClick={() => handleCopySteps(art)}
-                          style={styles.copyBtn}
-                        >
-                          {copiedId === art.id ? <Check size={13} color="#059669" /> : <Copy size={13} />}
-                          {copiedId === art.id ? 'Copiado' : 'Copiar'}
-                        </button>
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          {isTechOrAdmin && (
+                            <>
+                              <button type="button" onClick={() => handleOpenEdit(art)} style={styles.copyBtn}>
+                                <Edit size={13} /> Editar
+                              </button>
+                              <button type="button" onClick={() => handleDeleteArticle(art)} style={{ ...styles.copyBtn, color: '#b91c1c', borderColor: '#fecaca', background: '#fef2f2' }}>
+                                <Trash2 size={13} /> Excluir
+                              </button>
+                            </>
+                          )}
+                          <button 
+                            type="button"
+                            onClick={() => handleCopySteps(art)}
+                            style={styles.copyBtn}
+                          >
+                            {copiedId === art.id ? <Check size={13} color="#059669" /> : <Copy size={13} />}
+                            {copiedId === art.id ? 'Copiado' : 'Copiar'}
+                          </button>
+                        </div>
                       </div>
 
                       <div style={styles.stepsContainer}>

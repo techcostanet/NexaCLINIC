@@ -3272,6 +3272,163 @@ export const getITServiceOrders = async () => {
   }
 };
 
+// ==========================================
+// T.I. REAL EMAIL DELIVERY (SMTP via 'mail' queue)
+// ==========================================
+const IT_PORTAL_BASE_URL = 'https://nexa-index.web.app';
+
+const escapeHtmlIT = (str) =>
+  String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+export const enqueueITEmailNotification = async ({
+  to,
+  subject,
+  html,
+  text = '',
+  ticketCode = '',
+  eventType = 'update'
+}) => {
+  const recipients = Array.isArray(to)
+    ? Array.from(new Set(to.map(e => String(e || '').trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))))
+    : String(to || '').split(/[;,]/).map(e => e.trim().toLowerCase()).filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+
+  if (recipients.length === 0) return { queued: false, reason: 'no_valid_recipient' };
+  if (USE_MOCK) {
+    console.log('📧 [MOCK Mail T.I.]:', { to: recipients, subject });
+    return { queued: true, mock: true };
+  }
+  try {
+    const { getFirestore, collection, addDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await addDoc(collection(db, 'mail'), {
+      to: recipients.length === 1 ? recipients[0] : recipients,
+      message: {
+        subject,
+        text: text || subject,
+        html
+      },
+      metadata: {
+        module: 'it_service',
+        ticketCode,
+        eventType,
+        createdAt: new Date().toISOString()
+      }
+    });
+    return { queued: true, recipients };
+  } catch (err) {
+    console.warn('Erro ao enfileirar e-mail de T.I. na coleção mail:', err);
+    return { queued: false, error: err?.message || String(err) };
+  }
+};
+
+export const buildITTicketEmailHtml = (orderData, { isNew = false, updateNote = '', isResolved = false } = {}) => {
+  const code = orderData.code || 'TI';
+  const trackUrl = `${IT_PORTAL_BASE_URL}/ti?protocolo=${encodeURIComponent(code)}`;
+  const evalUrl = `${IT_PORTAL_BASE_URL}/ti?avaliar=${encodeURIComponent(code)}`;
+
+  const statusColors = {
+    'Aberta': { bg: '#e0f2fe', text: '#0369a1' },
+    'Em Triagem': { bg: '#ede9fe', text: '#6d28d9' },
+    'Em Atendimento': { bg: '#e0e7ff', text: '#4338ca' },
+    'Aguardando Usuário': { bg: '#fef3c7', text: '#b45309' },
+    'Aguardando Peça': { bg: '#ffedd5', text: '#c2410c' },
+    'Resolvida': { bg: '#dcfce7', text: '#15803d' },
+    'Concluída': { bg: '#dcfce7', text: '#15803d' },
+    'Cancelada': { bg: '#fee2e2', text: '#991b1b' }
+  };
+  const sc = statusColors[orderData.status] || { bg: '#f1f5f9', text: '#334155' };
+  const heading = isNew
+    ? 'Chamado Registrado com Sucesso'
+    : isResolved
+      ? 'Seu Chamado foi Resolvido'
+      : 'Atualização do seu Chamado';
+
+  const noteText = updateNote || (isNew
+    ? 'Recebemos sua solicitação e nossa equipe de T.I. já foi notificada.'
+    : `O status do seu chamado foi atualizado para ${orderData.status}.`);
+
+  const csatBlock = isResolved && !orderData.csatRating ? `
+    <div style="margin-top:18px;padding:16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;text-align:center;">
+      <div style="font-size:14px;font-weight:700;color:#166534;margin-bottom:4px;">Como foi nosso atendimento?</div>
+      <div style="font-size:12px;color:#15803d;margin-bottom:12px;">Leva apenas 5 segundos para avaliar com 1 a 5 estrelas.</div>
+      <a href="${evalUrl}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:700;font-size:13px;">⭐ Avaliar Atendimento</a>
+    </div>
+  ` : '';
+
+  const assetRow = orderData.assetCode
+    ? `<tr><td style="padding:5px 0;color:#64748b;font-size:12px;">Ativo</td><td style="padding:5px 0;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.assetCode)} ${orderData.assetName ? '— ' + escapeHtmlIT(orderData.assetName) : ''}</td></tr>`
+    : '';
+
+  const solutionBlock = (orderData.diagnostic || orderData.solutionApplied) ? `
+    <div style="margin-top:14px;padding:12px 14px;background:#f8fafc;border-left:4px solid #4f46e5;border-radius:6px;font-size:12px;color:#334155;">
+      ${orderData.diagnostic ? `<div style="margin-bottom:4px;"><strong>Diagnóstico:</strong> ${escapeHtmlIT(orderData.diagnostic)}</div>` : ''}
+      ${orderData.solutionApplied ? `<div><strong>Solução:</strong> ${escapeHtmlIT(orderData.solutionApplied)}</div>` : ''}
+    </div>
+  ` : '';
+
+  return `
+    <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#312e81,#4f46e5);padding:18px 22px;color:#ffffff;">
+        <div style="font-size:11px;letter-spacing:0.8px;text-transform:uppercase;opacity:0.85;">Nex-Ai CLINIC • Suporte T.I.</div>
+        <h2 style="margin:4px 0 0;font-size:18px;font-weight:700;">${heading}</h2>
+      </div>
+      <div style="padding:20px 22px;color:#334155;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <span style="font-size:15px;font-weight:800;color:#1e293b;">${escapeHtmlIT(code)}</span>
+          <span style="display:inline-block;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;background:${sc.bg};color:${sc.text};">${escapeHtmlIT(orderData.status)}</span>
+        </div>
+        <p style="margin:0 0 14px;font-size:13px;line-height:1.5;color:#334155;">Olá, <strong>${escapeHtmlIT(orderData.requesterName || 'Colaborador')}</strong>. ${escapeHtmlIT(noteText)}</p>
+        <table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px;">
+          <tbody>
+            <tr><td style="padding:5px 10px;color:#64748b;font-size:12px;">Assunto</td><td style="padding:5px 10px;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.title)}</td></tr>
+            <tr><td style="padding:5px 10px;color:#64748b;font-size:12px;">Setor</td><td style="padding:5px 10px;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.sector)}</td></tr>
+            <tr><td style="padding:5px 10px;color:#64748b;font-size:12px;">Categoria</td><td style="padding:5px 10px;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.category)}</td></tr>
+            <tr><td style="padding:5px 10px;color:#64748b;font-size:12px;">Prioridade</td><td style="padding:5px 10px;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.priority)} (${orderData.slaHours || 24}h)</td></tr>
+            <tr><td style="padding:5px 10px;color:#64748b;font-size:12px;">Técnico</td><td style="padding:5px 10px;color:#0f172a;font-size:12px;font-weight:600;text-align:right;">${escapeHtmlIT(orderData.assignedTechnician || 'Em atribuição')}</td></tr>
+            ${assetRow}
+          </tbody>
+        </table>
+        ${solutionBlock}
+        ${csatBlock}
+        <div style="margin-top:18px;text-align:center;">
+          <a href="${trackUrl}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:600;font-size:13px;">Acompanhar Chamado</a>
+        </div>
+        <p style="margin:16px 0 0;font-size:11px;color:#94a3b8;text-align:center;">Mensagem automática — não responda este e-mail.</p>
+      </div>
+    </div>
+  `;
+};
+
+const getITTeamAlertRecipients = async () => {
+  if (USE_MOCK) return [];
+  try {
+    const { getFirestore, doc, getDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const snap = await getDoc(doc(db, 'settings', 'email'));
+    if (!snap.exists()) return [];
+    const cfg = snap.data() || {};
+    const list = [cfg.itEmail, cfg.adminEmail, cfg.replyToEmail, cfg.senderEmail, cfg.smtpUser]
+      .filter(Boolean)
+      .flatMap(v => String(v).split(/[;,]/))
+      .map(e => e.trim().toLowerCase())
+      .filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    // Prefer dedicated itEmail/adminEmail first if present
+    const preferred = [cfg.itEmail, cfg.adminEmail]
+      .filter(Boolean)
+      .flatMap(v => String(v).split(/[;,]/))
+      .map(e => e.trim().toLowerCase())
+      .filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+    return Array.from(new Set(preferred.length > 0 ? preferred : list));
+  } catch (err) {
+    console.warn('Erro ao ler settings/email para alerta T.I.:', err);
+    return [];
+  }
+};
+
 export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail = true) => {
   const isNew = !orderData.id;
   const now = new Date().toISOString();
@@ -3309,20 +3466,31 @@ export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail
     orderData.category = orderData.category || 'Hardware';
     orderData.subcategory = orderData.subcategory || 'Geral';
     orderData.sector = orderData.sector || 'Geral';
-    orderData.origin = orderData.origin || 'user'; // 'user' | 'internal'
+    orderData.origin = orderData.origin || 'user'; // 'user' | 'public' | 'internal'
     orderData.taskType = orderData.taskType || (orderData.origin === 'internal' ? 'Preventiva' : null);
     if (orderData.origin === 'internal') {
       orderData.requesterName = orderData.requesterName || 'Equipe T.I.';
       orderData.requesterSector = orderData.requesterSector || 'T.I.';
     }
+    orderData.assetId = orderData.assetId || null;
+    orderData.assetCode = orderData.assetCode || null;
+    orderData.assetName = orderData.assetName || null;
+    orderData.attachmentDataUrl = orderData.attachmentDataUrl || null;
+    orderData.attachmentName = orderData.attachmentName || null;
+    orderData.roundId = orderData.roundId || null;
+    orderData.csatRating = orderData.csatRating || null;
+    orderData.csatComment = orderData.csatComment || null;
+    orderData.csatRatedAt = orderData.csatRatedAt || null;
     orderData.slaHours = SLA_HOURS_MAP[orderData.priority] || 24;
     orderData.slaDeadline = orderData.slaDeadline || calculateSlaDeadline(orderData.priority, orderData.openDate);
     orderData.partsUsed = orderData.partsUsed || [];
     orderData.laborCost = Number(orderData.laborCost || 0);
     orderData.totalCost = Number(orderData.totalCost || 0);
-    const initialNote = orderData.origin === 'internal'
+    const initialNote = updateNote || (orderData.origin === 'internal'
       ? 'Tarefa interna proativa cadastrada pela equipe de T.I.'
-      : 'Chamado de T.I. aberto no sistema.';
+      : orderData.origin === 'public'
+        ? 'Chamado aberto pelo portal público /ti.'
+        : 'Chamado de T.I. aberto no sistema.');
     orderData.timelineLogs = [
       {
         id: `log-${Date.now()}`,
@@ -3351,20 +3519,62 @@ export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail
     }
   }
 
-  // Handle Automatic Email Notification
+  // Handle Automatic Real Email Notification (via Firestore 'mail' -> processMailQueue)
+  const isResolved = ['Resolvida', 'Concluída'].includes(orderData.status);
   if (notifyEmail && orderData.requesterEmail && orderData.origin !== 'internal') {
+    const subject = isResolved
+      ? `[Nex-Ai T.I.] Chamado ${orderData.code} Resolvido — Avalie o Atendimento`
+      : isNew
+        ? `[Nex-Ai T.I.] Chamado ${orderData.code} Aberto — ${orderData.title}`
+        : `[Nex-Ai T.I.] Chamado ${orderData.code} — ${orderData.status}`;
+    const noteForEmail = updateNote || (isNew
+      ? 'Seu chamado de T.I. foi aberto e está na fila de atendimento.'
+      : `Status atualizado para: ${orderData.status}`);
     const notification = {
       date: now,
       recipientEmail: orderData.requesterEmail,
-      subject: `[NexaT.I.] Chamado ${orderData.code} - ${orderData.status}`,
+      subject,
       status: orderData.status,
       title: orderData.title,
-      note: updateNote || (isNew ? 'Seu chamado de T.I. foi aberto e está na fila de atendimento.' : `Status atualizado para: ${orderData.status}`),
+      note: noteForEmail,
       sent: true
     };
     orderData.emailNotifications = orderData.emailNotifications || [];
     orderData.emailNotifications.unshift(notification);
-    console.log(`📧 [Notificação T.I. para ${orderData.requesterEmail}]:`, notification.subject, notification.note);
+
+    const html = buildITTicketEmailHtml(orderData, { isNew, updateNote: noteForEmail, isResolved });
+    enqueueITEmailNotification({
+      to: orderData.requesterEmail,
+      subject,
+      html,
+      text: `${subject}\n${noteForEmail}\nAcompanhe em: ${IT_PORTAL_BASE_URL}/ti?protocolo=${encodeURIComponent(orderData.code)}`,
+      ticketCode: orderData.code,
+      eventType: isNew ? 'created' : isResolved ? 'resolved' : 'updated'
+    }).catch(() => {});
+  }
+
+  // Notify T.I. team email on new public or critical tickets
+  if (isNew && (orderData.origin === 'public' || orderData.priority === 'Crítico')) {
+    getITTeamAlertRecipients().then((teamEmails) => {
+      const reqEmailLower = String(orderData.requesterEmail || '').trim().toLowerCase();
+      const targets = teamEmails.filter(e => e !== reqEmailLower);
+      if (targets.length === 0) return;
+      const prefix = orderData.priority === 'Crítico' ? '🚨 CRÍTICO' : '📩 Novo';
+      const subject = `[Nex-Ai T.I.] ${prefix}: ${orderData.code} — ${orderData.title}`;
+      const html = buildITTicketEmailHtml(orderData, {
+        isNew: true,
+        updateNote: `Novo chamado (${orderData.origin === 'public' ? 'Portal /ti' : orderData.origin}) aberto por ${orderData.requesterName} (${orderData.sector}).`,
+        isResolved: false
+      });
+      enqueueITEmailNotification({
+        to: targets,
+        subject,
+        html,
+        text: `${subject}\nSetor: ${orderData.sector}\nPrioridade: ${orderData.priority}`,
+        ticketCode: orderData.code,
+        eventType: 'team_alert'
+      }).catch(() => {});
+    }).catch(() => {});
   }
 
   if (USE_MOCK) {
@@ -3786,6 +3996,348 @@ export const INITIAL_IT_WIKI_ARTICLES = [
 
 export const getITWikiArticles = () => {
   return INITIAL_IT_WIKI_ARTICLES;
+};
+
+// ==========================================
+// T.I. PORTAL PÚBLICO (/ti), CSAT, ATIVOS POR CÓDIGO & RONDA ALERTA
+// ==========================================
+export const getITAssetByCode = async (assetCode) => {
+  const normalized = String(assetCode || '').trim().toLowerCase();
+  if (!normalized) return null;
+  const assets = await getITAssets();
+  return (assets || []).find(a => String(a.code || '').trim().toLowerCase() === normalized) || null;
+};
+
+export const lookupPublicITTickets = async ({ protocol = '', email = '' } = {}) => {
+  const cleanProtocol = String(protocol || '').trim().toLowerCase();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanProtocol && !cleanEmail) return [];
+
+  const all = await getITServiceOrders();
+  return (all || []).filter(o => {
+    if (o.origin === 'internal') return false;
+    const oCode = String(o.code || '').trim().toLowerCase();
+    const oEmail = String(o.requesterEmail || '').trim().toLowerCase();
+    if (cleanProtocol && (oCode === cleanProtocol || oCode.endsWith(cleanProtocol))) return true;
+    if (cleanEmail && oEmail === cleanEmail) return true;
+    return false;
+  });
+};
+
+export const submitITTicketCsat = async (orderId, { rating, comment = '' }) => {
+  const cleanRating = Math.min(5, Math.max(1, Math.round(Number(rating) || 0)));
+  const cleanComment = String(comment || '').trim();
+  const now = new Date().toISOString();
+
+  const existingList = getStoredITOrders();
+  const existing = existingList.find(o => o.id === orderId) || {};
+  const newLog = {
+    id: `csat-${Date.now()}`,
+    date: now,
+    author: existing.requesterName || 'Solicitante',
+    status: existing.status || 'Resolvida',
+    type: 'csat',
+    note: `⭐ Avaliação do atendimento: ${cleanRating}/5${cleanComment ? ` — "${cleanComment}"` : ''}`
+  };
+
+  if (USE_MOCK) {
+    const updated = existingList.map(o => o.id === orderId
+      ? {
+          ...o,
+          csatRating: cleanRating,
+          csatComment: cleanComment,
+          csatRatedAt: now,
+          updatedAt: now,
+          timelineLogs: [newLog, ...(o.timelineLogs || [])]
+        }
+      : o
+    );
+    saveStoredITOrders(updated);
+    return updated.find(o => o.id === orderId);
+  }
+
+  const { getFirestore, doc, getDoc, setDoc } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  const ref = doc(db, 'it_service_orders', orderId);
+  const snap = await getDoc(ref);
+  const currentData = snap.exists() ? (snap.data() || {}) : existing;
+  const updatedLogs = [newLog, ...(currentData.timelineLogs || [])];
+  const patch = {
+    csatRating: cleanRating,
+    csatComment: cleanComment,
+    csatRatedAt: now,
+    updatedAt: now,
+    timelineLogs: updatedLogs
+  };
+  await setDoc(ref, patch, { merge: true });
+  return { id: orderId, ...currentData, ...patch };
+};
+
+export const sendITDailyRoundFailureAlert = async ({ roundData, openedTickets = [] }) => {
+  const targets = await getITTeamAlertRecipients();
+  if (targets.length === 0) return { queued: false, reason: 'no_recipients' };
+
+  const ticketRows = openedTickets.map(t => `
+    <tr>
+      <td style="padding:7px 10px;border-bottom:1px solid #fecaca;font-weight:700;color:#b91c1c;">${escapeHtmlIT(t.code)}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid #fecaca;color:#0f172a;">${escapeHtmlIT(t.title)}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid #fecaca;color:#b91c1c;font-weight:600;">Crítico (2h)</td>
+    </tr>
+  `).join('');
+
+  const subject = `[ALERTA CRÍTICO T.I.] ${openedTickets.length} falha(s) na Ronda Diária`;
+  const html = `
+    <div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #fecaca;border-radius:10px;overflow:hidden;">
+      <div style="background:#dc2626;padding:18px 22px;color:#ffffff;">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.8px;opacity:0.9;">Nex-Ai CLINIC • Ronda Diária de T.I.</div>
+        <h2 style="margin:4px 0 0;font-size:18px;">Falha Crítica Detectada</h2>
+      </div>
+      <div style="padding:18px 22px;color:#334155;font-size:13px;">
+        <p style="margin:0 0 12px;">A ronda realizada por <strong>${escapeHtmlIT(roundData.technician || 'Equipe T.I.')}</strong> registrou <strong>${openedTickets.length}</strong> falha(s) e abriu automaticamente chamados críticos (SLA 2h):</p>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead>
+            <tr style="background:#fef2f2;color:#991b1b;text-align:left;">
+              <th style="padding:6px 10px;border-bottom:1px solid #fca5a5;">Protocolo</th>
+              <th style="padding:6px 10px;border-bottom:1px solid #fca5a5;">Item</th>
+              <th style="padding:6px 10px;border-bottom:1px solid #fca5a5;">SLA</th>
+            </tr>
+          </thead>
+          <tbody>${ticketRows}</tbody>
+        </table>
+        ${roundData.notes ? `<p style="margin:12px 0 0;font-size:12px;color:#475569;"><strong>Observações:</strong> ${escapeHtmlIT(roundData.notes)}</p>` : ''}
+      </div>
+    </div>
+  `;
+
+  return enqueueITEmailNotification({
+    to: targets,
+    subject,
+    html,
+    text: `${subject} — ${openedTickets.map(t => `${t.code}: ${t.title}`).join('; ')}`,
+    eventType: 'round_failure'
+  });
+};
+
+// ==========================================
+// T.I. WIKI EM NUVEM (FIRESTORE) & DEFLEXÕES
+// ==========================================
+const LOCAL_STORAGE_IT_WIKI_KEY = 'nexa_it_wiki_articles';
+
+const getStoredITWiki = () => {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_IT_WIKI_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    }
+  } catch {}
+  return INITIAL_IT_WIKI_ARTICLES;
+};
+
+const saveStoredITWiki = (items) => {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_IT_WIKI_KEY, JSON.stringify(items));
+  } catch {}
+};
+
+export const getITWikiArticlesAsync = async () => {
+  if (USE_MOCK) return getStoredITWiki();
+  try {
+    const { getFirestore, collection, getDocs, doc, setDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const snap = await getDocs(collection(db, 'it_wiki_articles'));
+    if (snap.empty) {
+      const now = new Date().toISOString();
+      for (const art of INITIAL_IT_WIKI_ARTICLES) {
+        await setDoc(doc(db, 'it_wiki_articles', art.id), { ...art, createdAt: now, updatedAt: now }, { merge: true });
+      }
+      saveStoredITWiki(INITIAL_IT_WIKI_ARTICLES);
+      return INITIAL_IT_WIKI_ARTICLES;
+    }
+    const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    items.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR'));
+    saveStoredITWiki(items);
+    return items;
+  } catch (err) {
+    console.warn('Erro ao carregar it_wiki_articles do Firestore:', err);
+    return getStoredITWiki();
+  }
+};
+
+export const saveITWikiArticle = async (articleData) => {
+  const now = new Date().toISOString();
+  const isNew = !articleData.id;
+  const payload = {
+    title: String(articleData.title || '').trim(),
+    category: String(articleData.category || 'Sistemas').trim(),
+    summary: String(articleData.summary || '').trim(),
+    steps: Array.isArray(articleData.steps) ? articleData.steps.map(s => String(s || '').trim()).filter(Boolean) : [],
+    updatedAt: now,
+    ...(isNew ? { createdAt: now } : {})
+  };
+
+  if (USE_MOCK) {
+    const list = getStoredITWiki();
+    const saved = { id: articleData.id || `wiki-${Date.now()}`, ...payload };
+    const next = isNew ? [saved, ...list] : list.map(a => a.id === saved.id ? { ...a, ...saved } : a);
+    saveStoredITWiki(next);
+    return saved;
+  }
+
+  const { getFirestore, collection, doc, setDoc, addDoc } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  if (isNew) {
+    const ref = await addDoc(collection(db, 'it_wiki_articles'), payload);
+    return { id: ref.id, ...payload };
+  }
+  await setDoc(doc(db, 'it_wiki_articles', articleData.id), payload, { merge: true });
+  return { id: articleData.id, ...payload };
+};
+
+export const deleteITWikiArticle = async (id) => {
+  if (!id) return { success: false };
+  if (USE_MOCK) {
+    saveStoredITWiki(getStoredITWiki().filter(a => a.id !== id));
+    return { success: true, id };
+  }
+  const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  await deleteDoc(doc(db, 'it_wiki_articles', id));
+  return { success: true, id };
+};
+
+export const recordITWikiDeflection = async ({ articleId, articleTitle, category, sector = '', requesterEmail = '' }) => {
+  const payload = {
+    articleId: articleId || '',
+    articleTitle: articleTitle || '',
+    category: category || '',
+    sector: sector || '',
+    requesterEmail: requesterEmail || '',
+    createdAt: new Date().toISOString()
+  };
+  if (USE_MOCK) return { id: `def-${Date.now()}`, ...payload };
+  try {
+    const { getFirestore, collection, addDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const ref = await addDoc(collection(db, 'it_wiki_deflections'), payload);
+    return { id: ref.id, ...payload };
+  } catch (err) {
+    console.warn('Erro ao registrar deflexão Wiki:', err);
+    return null;
+  }
+};
+
+export const getITWikiDeflections = async () => {
+  if (USE_MOCK) return [];
+  try {
+    const { getFirestore, collection, getDocs } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const snap = await getDocs(collection(db, 'it_wiki_deflections'));
+    const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    return items;
+  } catch (err) {
+    console.warn('Erro ao buscar deflexões Wiki:', err);
+    return [];
+  }
+};
+
+// ==========================================
+// T.I. CONTROLE DE VENCIMENTOS (CERTIFICADOS, LICENÇAS, DOMÍNIOS E GARANTIAS)
+// ==========================================
+const LOCAL_STORAGE_IT_LICENSES_KEY = 'nexa_it_licenses';
+
+const getStoredITLicenses = () => {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_IT_LICENSES_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveStoredITLicenses = (items) => {
+  try {
+    localStorage.setItem(LOCAL_STORAGE_IT_LICENSES_KEY, JSON.stringify(items));
+  } catch {}
+};
+
+export const getITLicenses = async () => {
+  if (USE_MOCK) return getStoredITLicenses();
+  try {
+    const { getFirestore, collection, getDocs } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const snap = await getDocs(collection(db, 'it_licenses'));
+    const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    items.sort((a, b) => String(a.expiryDate || '9999-12-31').localeCompare(String(b.expiryDate || '9999-12-31')));
+    saveStoredITLicenses(items);
+    return items;
+  } catch (err) {
+    console.warn('Erro ao carregar it_licenses:', err);
+    return getStoredITLicenses();
+  }
+};
+
+export const saveITLicense = async (licenseData) => {
+  const now = new Date().toISOString();
+  const isNew = !licenseData.id;
+  const payload = {
+    name: String(licenseData.name || '').trim(),
+    type: String(licenseData.type || 'Licença').trim(),
+    vendor: String(licenseData.vendor || '').trim(),
+    identifier: String(licenseData.identifier || '').trim(),
+    expiryDate: String(licenseData.expiryDate || '').slice(0, 10),
+    cost: Number(licenseData.cost || 0),
+    responsible: String(licenseData.responsible || '').trim(),
+    notifyEmail: String(licenseData.notifyEmail || '').trim(),
+    status: String(licenseData.status || 'Ativo').trim(),
+    notes: String(licenseData.notes || '').trim(),
+    updatedAt: now,
+    ...(isNew ? { createdAt: now } : {})
+  };
+
+  // Reset notification flags if expiry date changed
+  if (!isNew && licenseData.previousExpiryDate && licenseData.previousExpiryDate !== payload.expiryDate) {
+    payload.notified30ForExpiry = null;
+    payload.notified7ForExpiry = null;
+    payload.notifiedExpiredAt = null;
+  }
+
+  if (USE_MOCK) {
+    const list = getStoredITLicenses();
+    const saved = { id: licenseData.id || `lic-${Date.now()}`, ...payload };
+    const next = isNew ? [saved, ...list] : list.map(i => i.id === saved.id ? { ...i, ...saved } : i);
+    saveStoredITLicenses(next);
+    return saved;
+  }
+
+  const { getFirestore, collection, doc, setDoc, addDoc } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  if (isNew) {
+    const ref = await addDoc(collection(db, 'it_licenses'), payload);
+    return { id: ref.id, ...payload };
+  }
+  await setDoc(doc(db, 'it_licenses', licenseData.id), payload, { merge: true });
+  return { id: licenseData.id, ...payload };
+};
+
+export const deleteITLicense = async (id) => {
+  if (!id) return { success: false };
+  if (USE_MOCK) {
+    saveStoredITLicenses(getStoredITLicenses().filter(i => i.id !== id));
+    return { success: true, id };
+  }
+  const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  await deleteDoc(doc(db, 'it_licenses', id));
+  return { success: true, id };
+};
+
+export const triggerItLicenseAlertsNow = async (payload = {}) => {
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  const fn = httpsCallable(getFunctions(app), 'sendItLicenseAlertsNow');
+  const result = await fn(payload);
+  return result?.data;
 };
 
 // ==========================================

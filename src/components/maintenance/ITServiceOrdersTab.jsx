@@ -8,14 +8,17 @@ import {
   List, LayoutGrid, User, Eye, Printer, ShieldCheck, HelpCircle,
   MessageSquare, Send, ArrowRight, Gauge, CheckSquare, Zap, Tag,
   ArrowUpDown, ArrowUp, ArrowDown, Wrench, BookOpen, Kanban, Play,
-  Pause, RotateCcw, ArrowRightCircle
+  Pause, RotateCcw, ArrowRightCircle, KeyRound, Share2, Star, ExternalLink, Copy
 } from 'lucide-react';
+import QRCode from 'qrcode';
 import ITNewTaskModal from './ITNewTaskModal';
 import ITDailyRoundModal from './ITDailyRoundModal';
 import ITAssetsModal from './ITAssetsModal';
 import ITWikiModal from './ITWikiModal';
 import ITEditModal from './ITEditModal';
 import ITUrgencyModal from './ITUrgencyModal';
+import ITLicensesModal from './ITLicensesModal';
+import ITReportsModal from './ITReportsModal';
 import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
 
 const IT_CATEGORIES = [
@@ -89,6 +92,13 @@ export default function ITServiceOrdersTab({
   const [showDailyRoundModal, setShowDailyRoundModal] = useState(false);
   const [showAssetsModal, setShowAssetsModal] = useState(false);
   const [showWikiModal, setShowWikiModal] = useState(false);
+  const [showLicensesModal, setShowLicensesModal] = useState(false);
+  const [showReportsModal, setShowReportsModal] = useState(false);
+  const [showLinkModal, setShowLinkModal] = useState(false);
+  const [portalQrDataUrl, setPortalQrDataUrl] = useState('');
+  const [copiedPortalLink, setCopiedPortalLink] = useState(false);
+  const [itAssets, setItAssets] = useState([]);
+  const [itLicenses, setItLicenses] = useState([]);
   const [showManageModal, setShowManageModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [orderToEdit, setOrderToEdit] = useState(null);
@@ -113,6 +123,7 @@ export default function ITServiceOrdersTab({
     subcategory: 'Desktop',
     sector: currentUser?.allowedSectors?.[0] ? currentUser.allowedSectors[0].charAt(0).toUpperCase() + currentUser.allowedSectors[0].slice(1) : 'Recepção',
     priority: 'Média',
+    assetId: '',
     description: '',
     requesterName: currentUser?.name || currentUser?.displayName || currentUser?.username || 'Colaborador',
     requesterEmail: currentUser?.email || '',
@@ -127,6 +138,7 @@ export default function ITServiceOrdersTab({
     diagnostic: '',
     solutionApplied: '',
     priority: 'Média',
+    assetId: '',
     totalCost: 0,
     partsUsed: [],
     updateNote: ''
@@ -159,6 +171,80 @@ export default function ITServiceOrdersTab({
       if (typeof unsub === 'function') unsub();
     };
   }, []);
+
+  const loadItAssetsAndLicenses = async () => {
+    try {
+      const [assetsData, licData] = await Promise.all([
+        dbService.getITAssets ? dbService.getITAssets() : Promise.resolve([]),
+        dbService.getITLicenses ? dbService.getITLicenses() : Promise.resolve([])
+      ]);
+      setItAssets(assetsData || []);
+      setItLicenses(licData || []);
+    } catch {}
+  };
+
+  useEffect(() => {
+    loadItAssetsAndLicenses();
+  }, []);
+
+  const licenseAlertCount = useMemo(() => {
+    const now = new Date();
+    const todayMs = Date.parse(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}T00:00:00Z`);
+    return (itLicenses || []).filter(it => {
+      if (it.status === 'Cancelado' || !it.expiryDate) return false;
+      const expMs = Date.parse(`${String(it.expiryDate).slice(0, 10)}T00:00:00Z`);
+      if (Number.isNaN(expMs)) return false;
+      const days = Math.round((expMs - todayMs) / 86400000);
+      return days <= 30;
+    }).length;
+  }, [itLicenses]);
+
+  const publicPortalUrl = `${typeof window !== 'undefined' ? window.location.origin : 'https://nexa-index.web.app'}/ti`;
+
+  const handleOpenLinkModal = async () => {
+    setShowLinkModal(true);
+    setCopiedPortalLink(false);
+    try {
+      const dataUrl = await QRCode.toDataURL(publicPortalUrl, { width: 260, margin: 1 });
+      setPortalQrDataUrl(dataUrl);
+    } catch (err) {
+      console.error('Erro ao gerar QR Code do portal /ti:', err);
+    }
+  };
+
+  const handlePrintPortalPoster = async () => {
+    const win = window.open('', '_blank');
+    if (!win) return;
+    let qrSrc = portalQrDataUrl;
+    if (!qrSrc) {
+      qrSrc = await QRCode.toDataURL(publicPortalUrl, { width: 320, margin: 1 }).catch(() => '');
+    }
+    win.document.open();
+    win.document.write(`
+      <!DOCTYPE html>
+      <html><head><meta charset="utf-8"><title>Cartaz Suporte T.I.</title>
+      <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; text-align: center; padding: 48px 32px; color: #0f172a; }
+        .card { max-width: 520px; margin: 0 auto; border: 3px solid #4f46e5; border-radius: 24px; padding: 36px 28px; }
+        h1 { font-size: 28px; color: #312e81; margin: 0 0 8px; }
+        p { font-size: 16px; color: #475569; margin: 0 0 24px; }
+        img { width: 280px; height: 280px; border: 1px solid #cbd5e1; border-radius: 16px; padding: 8px; }
+        .url { margin-top: 20px; font-size: 18px; font-weight: 800; color: #4f46e5; }
+        .hint { margin-top: 12px; font-size: 13px; color: #64748b; }
+      </style></head>
+      <body>
+        <div class="card">
+          <h1>Precisa de Suporte T.I.?</h1>
+          <p>Aponte a câmera do celular para abrir seu chamado em segundos.</p>
+          <img src="${qrSrc}" alt="QR Code Suporte T.I." />
+          <div class="url">${publicPortalUrl}</div>
+          <div class="hint">Receba todas as atualizações direto no seu e-mail.</div>
+        </div>
+        <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 350); };</script>
+      </body></html>
+    `);
+    win.document.close();
+  };
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -511,9 +597,13 @@ export default function ITServiceOrdersTab({
     try {
       const targetUnitId = activeUnitId === 'all' ? 'betim' : activeUnitId;
       const targetUnit = targetUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim';
+      const selectedAsset = itAssets.find(a => a.id === form.assetId);
 
       const payload = {
         ...form,
+        assetId: selectedAsset ? selectedAsset.id : null,
+        assetCode: selectedAsset ? selectedAsset.code : null,
+        assetName: selectedAsset ? selectedAsset.name : null,
         requesterId: currentUser?.uid || currentUser?.id || '',
         requesterUsername: currentUser?.username || '',
         requesterName: form.requesterName?.trim() || currentUser?.name || currentUser?.displayName || 'Colaborador',
@@ -546,6 +636,7 @@ export default function ITServiceOrdersTab({
       diagnostic: order.diagnostic || '',
       solutionApplied: order.solutionApplied || '',
       priority: order.priority || 'Média',
+      assetId: order.assetId || '',
       totalCost: order.totalCost || 0,
       partsUsed: order.partsUsed || [],
       updateNote: ''
@@ -560,9 +651,13 @@ export default function ITServiceOrdersTab({
     if (!selectedOrder) return;
 
     try {
+      const selectedAsset = itAssets.find(a => a.id === manageForm.assetId);
       const payload = {
         ...selectedOrder,
         ...manageForm,
+        assetId: selectedAsset ? selectedAsset.id : null,
+        assetCode: selectedAsset ? selectedAsset.code : null,
+        assetName: selectedAsset ? selectedAsset.name : null,
         lastUpdatedBy: currentUser?.name || 'Técnico T.I.'
       };
 
@@ -605,7 +700,7 @@ export default function ITServiceOrdersTab({
         payload.completionDate = now;
       }
 
-      await dbService.saveITServiceOrder(payload, `Status alterado para ${nextStatus}`, false);
+      await dbService.saveITServiceOrder(payload, `Status alterado para ${nextStatus}`, order.origin !== 'internal');
       showAlert(`Status de ${order.code} alterado para ${nextStatus}!`, 'success');
       fetchOrders();
     } catch (err) {
@@ -1107,7 +1202,7 @@ export default function ITServiceOrdersTab({
                 style={styles.btnPurple}
                 title="Cadastrar ação interna da equipe de T.I."
               >
-                <Wrench size={15} /> Tarefa T.I.
+                <Wrench size={15} /> Tarefa
               </button>
 
               <button 
@@ -1116,7 +1211,7 @@ export default function ITServiceOrdersTab({
                 style={styles.btnSky}
                 title="Checklist matinal de rotina de infraestrutura"
               >
-                <ShieldCheck size={15} /> Ronda Diária
+                <ShieldCheck size={15} /> Ronda
               </button>
 
               <button 
@@ -1125,7 +1220,39 @@ export default function ITServiceOrdersTab({
                 style={styles.btnIndigo}
                 title="Controle patrimonial e etiquetas com QR Code"
               >
-                <HardDrive size={15} /> Inventário
+                <HardDrive size={15} /> Ativos
+              </button>
+
+              <button 
+                type="button"
+                onClick={() => setShowLicensesModal(true)} 
+                style={{ ...styles.btnSky, background: '#d97706', position: 'relative' }}
+                title="Certificados digitais, licenças, domínios e garantias"
+              >
+                <KeyRound size={15} /> Licenças
+                {licenseAlertCount > 0 && (
+                  <span style={{ background: '#fee2e2', color: '#991b1b', fontSize: '10px', fontWeight: 800, borderRadius: '999px', padding: '1px 6px', marginLeft: '2px' }}>
+                    {licenseAlertCount}
+                  </span>
+                )}
+              </button>
+
+              <button 
+                type="button"
+                onClick={() => setShowReportsModal(true)} 
+                style={{ ...styles.btnSky, background: '#0369a1' }}
+                title="Relatório executivo mensal de T.I."
+              >
+                <BarChart3 size={15} /> Relatórios
+              </button>
+
+              <button 
+                type="button"
+                onClick={handleOpenLinkModal} 
+                style={{ ...styles.btnIndigo, background: '#312e81' }}
+                title="Link público e QR Code para abertura de chamados (/ti)"
+              >
+                <Share2 size={15} /> Link
               </button>
             </>
           )}
@@ -1278,7 +1405,19 @@ export default function ITServiceOrdersTab({
                         </div>
                       </td>
                       <td style={styles.td}>
-                        <div style={{ fontWeight: 600, color: '#1e293b' }}>{order.title}</div>
+                        <div style={{ fontWeight: 600, color: '#1e293b', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                          <span>{order.title}</span>
+                          {order.assetCode && (
+                            <span style={{ fontSize: '10px', fontWeight: 700, background: '#eef2ff', color: '#4338ca', border: '1px solid #c7d2fe', borderRadius: '4px', padding: '0 4px' }}>
+                              {order.assetCode}
+                            </span>
+                          )}
+                          {order.csatRating && (
+                            <span style={{ fontSize: '10px', fontWeight: 700, background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', borderRadius: '4px', padding: '0 4px' }} title={order.csatComment || 'Avaliação do solicitante'}>
+                              ⭐ {order.csatRating}
+                            </span>
+                          )}
+                        </div>
                         <div style={{ fontSize: '11px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '280px' }}>
                           {order.description}
                         </div>
@@ -1400,6 +1539,16 @@ export default function ITServiceOrdersTab({
                       <span style={{ ...styles.badge, backgroundColor: pStyle.bg, color: pStyle.text, borderColor: pStyle.border }}>
                         {order.priority}
                       </span>
+                      {order.assetCode && (
+                        <span style={{ fontSize: '10px', fontWeight: 700, background: '#eef2ff', color: '#4338ca', border: '1px solid #c7d2fe', borderRadius: '4px', padding: '1px 5px' }}>
+                          {order.assetCode}
+                        </span>
+                      )}
+                      {order.csatRating && (
+                        <span style={{ fontSize: '10px', fontWeight: 700, background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', borderRadius: '4px', padding: '1px 5px' }}>
+                          ⭐ {order.csatRating}
+                        </span>
+                      )}
                     </div>
                     <span style={{ ...styles.badge, backgroundColor: sla.bg, color: sla.color, borderColor: sla.border, fontWeight: 700 }}>
                       {sla.badgeText || sla.label}
@@ -1808,6 +1957,20 @@ export default function ITServiceOrdersTab({
               </div>
 
               <div>
+                <label style={styles.label}>Ativo</label>
+                <select
+                  value={form.assetId || ''}
+                  onChange={(e) => setForm({ ...form, assetId: e.target.value })}
+                  style={styles.select}
+                >
+                  <option value="">Nenhum</option>
+                  {itAssets.map(a => (
+                    <option key={a.id} value={a.id}>{a.code} — {a.name} ({a.sector})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
                 <label style={styles.label}>Descrição</label>
                 <textarea 
                   rows="4"
@@ -1824,7 +1987,7 @@ export default function ITServiceOrdersTab({
                   Cancelar
                 </button>
                 <button type="submit" style={styles.btnPrimary}>
-                  <Check size={16} /> Abrir Chamado
+                  <Check size={16} /> Abrir
                 </button>
               </div>
             </form>
@@ -1899,8 +2062,31 @@ export default function ITServiceOrdersTab({
             </div>
 
             <div style={styles.problemBox}>
-              <div style={{ fontWeight: 700, color: '#1e1b4b', marginBottom: '4px' }}>Descrição do Problema</div>
+              <div style={{ fontWeight: 700, color: '#1e1b4b', marginBottom: '4px' }}>Descrição</div>
               <div style={{ color: '#334155', fontSize: '13px', lineHeight: 1.5 }}>{selectedOrder.description}</div>
+              {selectedOrder.assetCode && (
+                <div style={{ marginTop: '8px', fontSize: '12px', color: '#4338ca', fontWeight: 600 }}>
+                  Ativo: {selectedOrder.assetCode} {selectedOrder.assetName ? `— ${selectedOrder.assetName}` : ''}
+                </div>
+              )}
+              {selectedOrder.attachmentDataUrl && (
+                <div style={{ marginTop: '10px' }}>
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>Foto</div>
+                  <a href={selectedOrder.attachmentDataUrl} target="_blank" rel="noreferrer">
+                    <img
+                      src={selectedOrder.attachmentDataUrl}
+                      alt={selectedOrder.attachmentName || 'Anexo'}
+                      style={{ maxWidth: '220px', maxHeight: '160px', borderRadius: '8px', border: '1px solid #cbd5e1', cursor: 'pointer' }}
+                    />
+                  </a>
+                </div>
+              )}
+              {selectedOrder.csatRating && (
+                <div style={{ marginTop: '10px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '8px 12px', fontSize: '12px', color: '#166534' }}>
+                  <strong>Avaliação:</strong> ⭐ {selectedOrder.csatRating}/5
+                  {selectedOrder.csatComment ? <div style={{ marginTop: '2px', fontStyle: 'italic' }}>"{selectedOrder.csatComment}"</div> : null}
+                </div>
+              )}
             </div>
 
             {/* If Admin / Tech -> Technical Form */}
@@ -1951,6 +2137,20 @@ export default function ITServiceOrdersTab({
                 </div>
 
                 <div>
+                  <label style={styles.label}>Ativo</label>
+                  <select
+                    value={manageForm.assetId || ''}
+                    onChange={(e) => setManageForm({ ...manageForm, assetId: e.target.value })}
+                    style={styles.select}
+                  >
+                    <option value="">Nenhum</option>
+                    {itAssets.map(a => (
+                      <option key={a.id} value={a.id}>{a.code} — {a.name} ({a.sector})</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
                   <label style={styles.label}>Diagnóstico</label>
                   <textarea 
                     rows="2"
@@ -1977,14 +2177,14 @@ export default function ITServiceOrdersTab({
                     Fechar
                   </button>
                   <button type="submit" style={styles.btnPrimary}>
-                    <Check size={16} /> Salvar Alterações
+                    <Check size={16} /> Salvar
                   </button>
                 </div>
               </form>
             ) : (
               <div style={styles.userViewDetails}>
                 <div style={styles.diagnosticCard}>
-                  <div style={{ fontWeight: 700, color: '#065f46', marginBottom: '4px' }}>Parecer Técnico & Solução</div>
+                  <div style={{ fontWeight: 700, color: '#065f46', marginBottom: '4px' }}>Parecer</div>
                   <div style={{ fontSize: '13px', color: '#1e293b', marginBottom: '4px' }}>
                     <strong>Técnico:</strong> {selectedOrder.assignedTechnician || 'Em triagem técnica'}
                   </div>
@@ -2002,7 +2202,7 @@ export default function ITServiceOrdersTab({
             <div style={styles.timelineSection}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                 <h4 style={styles.timelineTitle}>
-                  <MessageSquare size={16} /> Histórico & Interações
+                  <MessageSquare size={16} /> Histórico
                 </h4>
                 {!['Resolvida', 'Cancelada', 'Concluída'].includes(selectedOrder.status) && (
                   <button 
@@ -2096,6 +2296,7 @@ export default function ITServiceOrdersTab({
         order={orderToEdit}
         onSave={handleSaveEdit}
         currentUser={currentUser}
+        assets={itAssets}
       />
 
       {/* MODAL: COBRANÇA DE AGILIDADE */}
@@ -2159,21 +2360,115 @@ export default function ITServiceOrdersTab({
         isOpen={showDailyRoundModal}
         onClose={() => setShowDailyRoundModal(false)}
         currentUser={currentUser}
-        onRoundSaved={() => showAlert('Ronda matinal de T.I. registrada com sucesso!', 'success')}
+        onRoundSaved={(savedRound) => {
+          const opened = savedRound?.autoOpenedTickets || [];
+          if (opened.length > 0) {
+            showAlert(`Ronda salva! ${opened.length} chamado(s) crítico(s) aberto(s): ${opened.map(t => t.code).join(', ')}`, 'danger');
+            fetchOrders();
+          } else {
+            showAlert('Ronda matinal de T.I. registrada com sucesso!', 'success');
+          }
+        }}
       />
 
       {/* MODAL: INVENTÁRIO DE ATIVOS T.I. */}
       <ITAssetsModal
         isOpen={showAssetsModal}
-        onClose={() => setShowAssetsModal(false)}
+        onClose={() => {
+          setShowAssetsModal(false);
+          loadItAssetsAndLicenses();
+        }}
         currentUser={currentUser}
+        orders={orders}
       />
 
       {/* MODAL: BASE DE CONHECIMENTO (WIKI T.I.) */}
       <ITWikiModal
         isOpen={showWikiModal}
         onClose={() => setShowWikiModal(false)}
+        isTechOrAdmin={isTechOrAdmin}
       />
+
+      {/* MODAL: LICENÇAS & VENCIMENTOS DE T.I. */}
+      <ITLicensesModal
+        isOpen={showLicensesModal}
+        onClose={() => setShowLicensesModal(false)}
+        onChanged={loadItAssetsAndLicenses}
+      />
+
+      {/* MODAL: RELATÓRIO EXECUTIVO MENSAL DE T.I. */}
+      <ITReportsModal
+        isOpen={showReportsModal}
+        onClose={() => setShowReportsModal(false)}
+        orders={unitFilteredOrders}
+        assets={itAssets}
+      />
+
+      {/* MODAL: COMPARTILHAR LINK PÚBLICO /ti */}
+      {showLinkModal && (
+        <div style={styles.modalOverlay}>
+          <div style={{ ...styles.modalContent, maxWidth: '460px', textAlign: 'center' }}>
+            <div style={styles.modalHeader}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={styles.modalIconBox}><Share2 size={20} color="#4f46e5" /></div>
+                <div style={{ textAlign: 'left' }}>
+                  <h2 style={styles.modalTitle}>Portal Público</h2>
+                  <p style={styles.modalSubtitle}>Link sem login para abertura de chamados</p>
+                </div>
+              </div>
+              <button onClick={() => setShowLinkModal(false)} style={styles.closeBtn}><X size={18} /></button>
+            </div>
+
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', marginBottom: '14px' }}>
+              {portalQrDataUrl ? (
+                <img src={portalQrDataUrl} alt="QR Code Portal T.I." style={{ width: '190px', height: '190px', borderRadius: '10px', border: '1px solid #cbd5e1', background: '#fff' }} />
+              ) : (
+                <div style={{ width: '190px', height: '190px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: '12px' }}>Gerando QR...</div>
+              )}
+              <div style={{ marginTop: '10px', fontSize: '14px', fontWeight: 800, color: '#4338ca', wordBreak: 'break-all' }}>
+                {publicPortalUrl}
+              </div>
+              <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>
+                Funciona no celular e PC. Exige e-mail para enviar atualizações.
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(publicPortalUrl);
+                  setCopiedPortalLink(true);
+                  setTimeout(() => setCopiedPortalLink(false), 2200);
+                }}
+                style={styles.btnPrimary}
+              >
+                {copiedPortalLink ? <Check size={15} /> : <Copy size={15} />}
+                {copiedPortalLink ? 'Copiado' : 'Copiar'}
+              </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(`Precisa de suporte T.I.? Abra seu chamado aqui: ${publicPortalUrl}`)}`}
+                target="_blank"
+                rel="noreferrer"
+                style={{ ...styles.btnEmerald, textDecoration: 'none', justifyContent: 'center' }}
+              >
+                <Send size={15} /> WhatsApp
+              </a>
+              <a
+                href={publicPortalUrl}
+                target="_blank"
+                rel="noreferrer"
+                style={{ ...styles.btnSecondary, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+              >
+                <ExternalLink size={15} /> Abrir
+              </a>
+              <button type="button" onClick={handlePrintPortalPoster} style={styles.btnIndigo}>
+                <Printer size={15} /> Imprimir
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

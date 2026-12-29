@@ -1804,5 +1804,243 @@ exports.sendFinanceWeeklyBackupNow = functions.https.onCall(async (data) => {
   }
 });
 
+// =========================================================================
+// T.I. (.SERVICE) — ALERTAS AUTOMÁTICOS DE VENCIMENTO (CERTIFICADOS/LICENÇAS)
+// =========================================================================
+
+function calcDaysUntilIso(expiryDateStr, todayIso) {
+  if (!expiryDateStr || !/^\d{4}-\d{2}-\d{2}/.test(String(expiryDateStr))) return null;
+  const clean = String(expiryDateStr).slice(0, 10);
+  const expMs = Date.parse(`${clean}T00:00:00Z`);
+  const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
+  if (Number.isNaN(expMs) || Number.isNaN(todayMs)) return null;
+  return Math.round((expMs - todayMs) / 86400000);
+}
+
+function escapeHtmlBasic(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatIsoToBr(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}/.test(String(dateStr))) return dateStr || '-';
+  const [y, m, d] = String(dateStr).slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+async function executeItLicenseExpiryAlerts({
+  isTest = false,
+  testRecipientEmail = '',
+  forceResend = false,
+  triggerSource = 'scheduled'
+} = {}) {
+  const { dateIso: todayIso } = getSaoPauloDateParts(new Date());
+  const nowIso = new Date().toISOString();
+
+  const snap = await db.collection('it_licenses').get();
+  const expired = [];
+  const critical7 = [];
+  const warning30 = [];
+
+  snap.docs.forEach((docSnap) => {
+    const item = { id: docSnap.id, ...docSnap.data() };
+    if (item.status === 'Cancelado' || !item.expiryDate) return;
+
+    const daysRemaining = calcDaysUntilIso(item.expiryDate, todayIso);
+    if (daysRemaining === null || daysRemaining > 30) return;
+
+    const enriched = { ...item, daysRemaining };
+
+    if (daysRemaining < 0) {
+      const lastNotifiedMs = item.notifiedExpiredAt ? Date.parse(item.notifiedExpiredAt) : 0;
+      const daysSinceLast = lastNotifiedMs ? (Date.now() - lastNotifiedMs) / 86400000 : 999;
+      if (isTest || forceResend || daysSinceLast >= 7) {
+        expired.push(enriched);
+      }
+    } else if (daysRemaining <= 7) {
+      if (isTest || forceResend || item.notified7ForExpiry !== item.expiryDate) {
+        critical7.push(enriched);
+      }
+    } else {
+      if (isTest || forceResend || item.notified30ForExpiry !== item.expiryDate) {
+        warning30.push(enriched);
+      }
+    }
+  });
+
+  const counts = {
+    expired: expired.length,
+    critical7: critical7.length,
+    warning30: warning30.length,
+    total: expired.length + critical7.length + warning30.length
+  };
+
+  if (counts.total === 0) {
+    return { sent: false, reason: 'no_items', counts, itemsCount: 0, recipients: [] };
+  }
+
+  const emailSnap = await db.doc('settings/email').get();
+  const emailCfg = emailSnap.exists ? (emailSnap.data() || {}) : {};
+
+  const recipientSet = new Set();
+  if (isTest && testRecipientEmail) {
+    recipientSet.add(testRecipientEmail.trim().toLowerCase());
+  } else {
+    [...expired, ...critical7, ...warning30].forEach((it) => {
+      if (it.notifyEmail) {
+        String(it.notifyEmail).split(/[;,]/).map((e) => e.trim().toLowerCase()).filter(Boolean).forEach((e) => recipientSet.add(e));
+      }
+      if (it.responsibleEmail) {
+        String(it.responsibleEmail).split(/[;,]/).map((e) => e.trim().toLowerCase()).filter(Boolean).forEach((e) => recipientSet.add(e));
+      }
+    });
+    if (emailCfg.itEmail) recipientSet.add(String(emailCfg.itEmail).trim().toLowerCase());
+    if (emailCfg.adminEmail) recipientSet.add(String(emailCfg.adminEmail).trim().toLowerCase());
+    if (recipientSet.size === 0) {
+      const fallback = emailCfg.replyToEmail || emailCfg.senderEmail || emailCfg.smtpUser;
+      if (fallback) recipientSet.add(String(fallback).trim().toLowerCase());
+    }
+  }
+
+  const recipients = Array.from(recipientSet).filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  if (recipients.length === 0) {
+    return { sent: false, reason: 'no_recipients', counts, itemsCount: counts.total, recipients: [] };
+  }
+
+  const renderSection = (title, badgeColor, bgTint, list) => {
+    if (!list.length) return '';
+    const rows = list
+      .sort((a, b) => a.daysRemaining - b.daysRemaining)
+      .map((it) => {
+        const prazo = it.daysRemaining < 0
+          ? `Vencido há ${Math.abs(it.daysRemaining)}d`
+          : it.daysRemaining === 0
+            ? 'Vence HOJE'
+            : `${it.daysRemaining} dia(s)`;
+        return `
+          <tr>
+            <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#0f172a;">${escapeHtmlBasic(it.name)}</td>
+            <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#475569;">${escapeHtmlBasic(it.type || 'Licença')}</td>
+            <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#475569;">${escapeHtmlBasic(it.vendor || '-')}</td>
+            <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a;white-space:nowrap;">${formatIsoToBr(it.expiryDate)}</td>
+            <td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:${badgeColor};font-weight:700;white-space:nowrap;">${prazo}</td>
+          </tr>
+        `;
+      }).join('');
+
+    return `
+      <div style="margin-top:18px;">
+        <div style="background:${bgTint};border-left:4px solid ${badgeColor};padding:8px 12px;font-weight:700;color:${badgeColor};font-size:13px;border-radius:4px;">
+          ${title} (${list.length})
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px;">
+          <thead>
+            <tr style="background:#f8fafc;color:#64748b;text-align:left;">
+              <th style="padding:6px 10px;border-bottom:1px solid #cbd5e1;">Item</th>
+              <th style="padding:6px 10px;border-bottom:1px solid #cbd5e1;">Tipo</th>
+              <th style="padding:6px 10px;border-bottom:1px solid #cbd5e1;">Fornecedor</th>
+              <th style="padding:6px 10px;border-bottom:1px solid #cbd5e1;">Vencimento</th>
+              <th style="padding:6px 10px;border-bottom:1px solid #cbd5e1;">Prazo</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  };
+
+  const subjectPrefix = isTest ? '[TESTE] ' : '';
+  const subject = `${subjectPrefix}[Nex-Ai T.I.] Alerta de Vencimentos — ${counts.total} item(ns) (${counts.expired} vencido(s), ${counts.critical7} ≤7d, ${counts.warning30} ≤30d)`;
+
+  const html = `
+    <div style="font-family:Segoe UI,Arial,sans-serif;max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);padding:20px 24px;color:#ffffff;">
+        <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;opacity:0.85;">Nex-Ai CLINIC • Tecnologia da Informação</div>
+        <h2 style="margin:6px 0 0;font-size:18px;">Alerta de Vencimentos de Licenças e Certificados</h2>
+      </div>
+      <div style="padding:20px 24px;color:#334155;font-size:13px;line-height:1.5;">
+        <p style="margin:0 0 10px;">Foram identificados <strong>${counts.total}</strong> item(ns) vencido(s) ou próximos do vencimento em <strong>${formatIsoToBr(todayIso)}</strong>:</p>
+        ${renderSection('Vencidos', '#b91c1c', '#fef2f2', expired)}
+        ${renderSection('Crítico (até 7 dias)', '#c2410c', '#fff7ed', critical7)}
+        ${renderSection('Atenção (8 a 30 dias)', '#b45309', '#fffbeb', warning30)}
+        <div style="margin-top:22px;text-align:center;">
+          <a href="https://nexa-index.web.app" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:600;font-size:13px;">Acessar Nex-Ai CLINIC</a>
+        </div>
+        <p style="margin:18px 0 0;font-size:11px;color:#94a3b8;text-align:center;">Envio automático do módulo .SERVICE &gt; T.I. (${triggerSource}).</p>
+      </div>
+    </div>
+  `;
+
+  const { transporter, settings } = await getTransporter('Nex-Ai CLINIC — T.I.');
+  const senderAddress = settings.senderEmail || settings.smtpUser;
+
+  await transporter.sendMail({
+    from: `"${settings.senderName || 'Nex-Ai CLINIC — T.I.'}" <${senderAddress}>`,
+    to: recipients.join(', '),
+    subject,
+    html,
+    ...(settings.replyToEmail ? { replyTo: settings.replyToEmail } : {})
+  });
+
+  if (!isTest) {
+    const batch = db.batch();
+    expired.forEach((it) => {
+      batch.set(db.doc(`it_licenses/${it.id}`), { notifiedExpiredAt: nowIso }, { merge: true });
+    });
+    critical7.forEach((it) => {
+      batch.set(db.doc(`it_licenses/${it.id}`), { notified7ForExpiry: it.expiryDate }, { merge: true });
+    });
+    warning30.forEach((it) => {
+      batch.set(db.doc(`it_licenses/${it.id}`), { notified30ForExpiry: it.expiryDate }, { merge: true });
+    });
+    await batch.commit();
+  }
+
+  await db.collection('email_logs').add({
+    module: 'it_licenses',
+    subject,
+    recipients: recipients.join(', '),
+    status: 'SUCCESS',
+    triggerSource,
+    isTest,
+    counts,
+    createdAt: admin.firestore.FieldValue.serverTimestamp()
+  }).catch(() => {});
+
+  return { sent: true, recipients, counts, itemsCount: counts.total };
+}
+
+exports.scheduledItLicenseExpiryAlerts = functions.pubsub
+  .schedule('0 8 * * *')
+  .timeZone('America/Sao_Paulo')
+  .onRun(async () => {
+    try {
+      const res = await executeItLicenseExpiryAlerts({ isTest: false, forceResend: false, triggerSource: 'scheduled' });
+      console.log('[scheduledItLicenseExpiryAlerts] Resultado:', res);
+      return res;
+    } catch (err) {
+      console.error('[scheduledItLicenseExpiryAlerts] Erro:', err);
+      return null;
+    }
+  });
+
+exports.sendItLicenseAlertsNow = functions.https.onCall(async (data) => {
+  try {
+    return await executeItLicenseExpiryAlerts({
+      isTest: Boolean(data?.isTest),
+      testRecipientEmail: String(data?.testRecipientEmail || '').trim(),
+      forceResend: Boolean(data?.forceResend),
+      triggerSource: data?.isTest ? 'manual_test' : 'manual'
+    });
+  } catch (err) {
+    console.error('[sendItLicenseAlertsNow] Erro:', err);
+    if (err instanceof functions.https.HttpsError) throw err;
+    throw new functions.https.HttpsError('internal', err.message || 'Erro ao enviar alertas de vencimento de T.I.');
+  }
+});
+
 
 

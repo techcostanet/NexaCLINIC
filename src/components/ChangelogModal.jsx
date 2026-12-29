@@ -6,6 +6,18 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.147',
+      date: '29/12/2026',
+      title: 'Nex-Ai CLINIC (.SERVICE > T.I.) — Portal Público /ti, E-mail SMTP Real, Licenças, Wiki em Nuvem, CSAT & Relatórios',
+      description: 'Evolução completa da aba T.I. com portal público simples para celular e PC (/ti) exigindo e-mail obrigatório para atualizações, alertas automáticos de vencimentos, abertura automática de chamado crítico na ronda, Wiki em nuvem com autoajuda, CSAT 1–5 estrelas e relatório executivo.',
+      changes: [
+        { type: 'Portal Público (/ti)', text: 'Abertura rápida sem login com e-mail obrigatório, QR Code de ativos (/ti?ativo=...), anexo de foto comprimida, autoajuda Wiki e aba Acompanhar.' },
+        { type: 'E-mail Real + CSAT', text: 'Entrega real via SMTP (fila mail) em abertura, atualização, Kanban e encerramento com link direto de avaliação 1–5 estrelas (/ti?avaliar=...).' },
+        { type: 'Ronda, Ativos & Wiki', text: 'Falha na Ronda abre chamado Crítico (2h) + e-mail; QR de ativos corrigido com histórico e selo Vilão; Wiki editável em nuvem (it_wiki_articles).' },
+        { type: 'Licenças & Relatórios', text: 'Controle de Certificados/Licenças/Domínios/Garantias com alerta diário (30d/7d) e Relatório Executivo mensal em Excel (.xlsx) e PDF A4.' }
+      ]
+    },
+    {
       version: 'v5.0.146',
       date: '29/12/2026',
       title: 'Nex-Ai CLINIC (.MULTI > Nutrição) — Nova Ficha TRS (/trs) & Sub-abas Reorganizadas',

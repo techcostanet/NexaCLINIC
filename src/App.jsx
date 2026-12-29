@@ -28,6 +28,7 @@ import NutritionTrsPublicPortal from './components/multi/NutritionTrsPublicPorta
 import PsychologyAnamnesePublicPortal from './components/multi/PsychologyAnamnesePublicPortal';
 import SupplierQuotePortal from './components/purchasing/SupplierQuotePortal';
 import MachineTicketPortal from './components/maintenance/MachineTicketPortal';
+import ITPublicTicketPortal from './components/maintenance/ITPublicTicketPortal';
 import TvCallPanel from './components/tv/TvCallPanel';
 import EmployeeTrainingPortal from './components/training/EmployeeTrainingPortal';
 import CertificateVerifyPortal from './components/training/CertificateVerifyPortal';
@@ -52,6 +53,17 @@ export default function App() {
 
   const quoteToken = urlParams.get('token') || urlParams.get('cotacao');
   const qrMachineId = urlParams.get('chamado_equipamento') || urlParams.get('eq') || urlParams.get('chamado');
+  const isITPortalPath =
+    pathname === '/ti' || pathname.startsWith('/ti/') ||
+    pathname === '/suporte' || pathname.startsWith('/suporte/') ||
+    pathname === '/chamado-ti' || pathname.startsWith('/chamado-ti') ||
+    hash === '#ti' || hash.startsWith('#ti') || hash.includes('suporte-ti');
+  const itPortalAsset = isITPortalPath
+    ? (urlParams.get('ativo') || urlParams.get('ti_ativo') || '')
+    : (urlParams.get('ti_ativo') || '');
+  const itPortalProtocol = urlParams.get('protocolo') || '';
+  const itPortalEval = urlParams.get('avaliar') || '';
+  const isITPublicPortal = isITPortalPath || urlParams.has('chamado_ti') || urlParams.has('ti_ativo') || Boolean(itPortalEval);
   const trainingId = urlParams.get('treinamento') || urlParams.get('training') || 
     (pathname.startsWith('/treinamento/') ? pathname.split('/')[2] : null);
   const certificateId = urlParams.get('certificado') || urlParams.get('cert') || 
@@ -215,6 +227,22 @@ export default function App() {
           window.location.href = window.location.origin;
         }}
       />
+    );
+  }
+
+  // Se o link acessado for do portal público de chamados de T.I. (/ti, /suporte, ?avaliar=...)
+  if (isITPublicPortal) {
+    return (
+      <ErrorBoundary>
+        <ITPublicTicketPortal
+          initialAssetCode={itPortalAsset}
+          initialProtocol={itPortalProtocol}
+          initialEvalCode={itPortalEval}
+          onExitPortal={() => {
+            window.location.href = window.location.origin;
+          }}
+        />
+      </ErrorBoundary>
     );
   }
 

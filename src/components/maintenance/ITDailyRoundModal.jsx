@@ -86,11 +86,53 @@ export default function ITDailyRoundModal({ isOpen, onClose, currentUser, onRoun
           : 'Ronda identificou falha crítica com atuação imediata necessária.'
       };
 
+      let savedRound = roundPayload;
       if (dbService.saveITDailyRound) {
-        await dbService.saveITDailyRound(roundPayload);
+        savedRound = await dbService.saveITDailyRound(roundPayload);
       }
+
+      // Auto-open Critical (SLA 2h) ticket for each failed item + send urgent SMTP alert
+      const failedItems = ROUND_ITEMS.filter(it => itemsStatus[it.id] === 'falha');
+      const autoOpenedTickets = [];
+      if (failedItems.length > 0 && dbService.saveITServiceOrder) {
+        for (const item of failedItems) {
+          try {
+            const ticketPayload = {
+              title: `Falha na Ronda: ${item.label}`,
+              description: `Falha crítica identificada durante a Ronda Diária de T.I. (${new Date().toLocaleString('pt-BR')}) no item "${item.label}" (${item.sub}).${notes.trim() ? `\n\nObservações da ronda: ${notes.trim()}` : ''}`,
+              category: item.id.includes('internet') ? 'Rede' : item.id.includes('zebra') || item.id.includes('barcode') ? 'Impressoras' : item.id.includes('server') || item.id.includes('Backup') ? 'Servidores' : 'Hardware',
+              subcategory: item.label,
+              sector: 'Sala de Servidores',
+              priority: 'Crítico',
+              origin: 'internal',
+              taskType: 'Corretiva',
+              requesterName: technician.trim() || 'Ronda T.I.',
+              requesterSector: 'T.I.',
+              roundId: savedRound?.id || null,
+              unitId: 'betim',
+              unit: 'Betim',
+              status: 'Aberta'
+            };
+            const created = await dbService.saveITServiceOrder(
+              ticketPayload,
+              `Aberto automaticamente pela Ronda Diária (${item.label}: Falha).`,
+              false
+            );
+            if (created) autoOpenedTickets.push(created);
+          } catch (tErr) {
+            console.warn('Erro ao abrir chamado automático da ronda:', tErr);
+          }
+        }
+        if (autoOpenedTickets.length > 0 && dbService.sendITDailyRoundFailureAlert) {
+          dbService.sendITDailyRoundFailureAlert({
+            roundData: roundPayload,
+            openedTickets: autoOpenedTickets
+          }).catch(() => {});
+        }
+      }
+
       if (typeof onRoundSaved === 'function') {
-        onRoundSaved(roundPayload);
+        onRoundSaved({ ...roundPayload, autoOpenedTickets });
       }
       onClose();
     } catch (err) {
@@ -173,6 +215,12 @@ export default function ITDailyRoundModal({ isOpen, onClose, currentUser, onRoun
             </div>
 
             {/* Checklist items */}
+            {overall === 'Crítico' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#fef2f2', border: '1px solid #fca5a5', color: '#991b1b', padding: '9px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 600 }}>
+                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                <span>Cada item em <strong>Falha</strong> abrirá automaticamente um chamado <strong>Crítico (SLA 2h)</strong> e enviará alerta por e-mail.</span>
+              </div>
+            )}
             <div style={styles.itemsList}>
               {ROUND_ITEMS.map((item) => {
                 const ItemIcon = item.icon;

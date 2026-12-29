@@ -1392,6 +1392,26 @@ export const MODULE_GUIDES = {
       {
         title: 'Bloqueio Automático & Assinatura Digital em Tela',
         desc: 'Ao finalizar um checklist com resultado "Não liberado", o ativo passa automaticamente para status "Em Manutenção" e dispara alerta por e-mail para Enfermagem, SESMT e Manutenção/T.I.; inclui assinatura touch/mouse do Técnico e Responsável exportada no PDF A4.'
+      },
+      {
+        title: 'Portal Público de T.I. (/ti) com E-mail Obrigatório & QR Code de Ativos',
+        desc: 'Rota pública ultra-simples para celular e PC (https://nexa-index.web.app/ti, sem login), exigindo e-mail para envio real das atualizações via SMTP, anexo de foto comprimida, vínculo automático por QR Code (/ti?ativo=PAT-001), aba Acompanhar e avaliação CSAT 1–5 estrelas (/ti?avaliar=...).'
+      },
+      {
+        title: 'Ronda Diária com Abertura Automática de Chamado Crítico',
+        desc: 'Qualquer item marcado como "Falha" na Ronda Diária abre automaticamente um chamado Crítico (SLA 2h) e dispara alerta urgente por e-mail para a equipe de T.I.'
+      },
+      {
+        title: 'Controle de Licenças, Certificados & Vencimentos (30d/7d)',
+        desc: 'Gestão de Certificados A1/A3, licenças de software, domínios e garantias (it_licenses) com alerta automático diário às 08:00 BRT em 30 dias, 7 dias e vencidos, além de botão manual Alertar.'
+      },
+      {
+        title: 'Wiki em Nuvem com Deflexão de Chamados',
+        desc: 'Procedimentos editáveis em nuvem (it_wiki_articles) sugeridos automaticamente no portal /ti enquanto o colaborador digita o problema, contabilizando resoluções imediatas (it_wiki_deflections).'
+      },
+      {
+        title: 'Equipamento Vilão, CSAT & Relatório Executivo Mensal',
+        desc: 'Vínculo de chamados aos ativos com badge Vilão (≥ 3 chamados) e custo acumulado, avaliação CSAT de 1 a 5 estrelas por e-mail ao resolver e exportação mensal em Excel (.xlsx) e PDF A4.'
       }
     ],
     tutorial: [
@@ -1531,9 +1551,34 @@ export const MODULE_GUIDES = {
           'Selecione o Resultado ("Liberado" ou "Não liberado"), colha as assinaturas digitais na tela (Técnico e Responsável) e clique em "Salvar".',
           'Use "Imprimir" para emitir o laudo A4 oficial DIALIZE completo com todas as marcações, fotos e assinaturas.'
         ]
+      },
+      {
+        title: 'Como Compartilhar e Usar o Portal Público de T.I. (/ti)',
+        steps: [
+          'Na aba "T.I.", clique no botão "Link" para visualizar o endereço https://nexa-index.web.app/ti e o QR Code.',
+          'Clique em "Copiar", "WhatsApp" ou "Imprimir" (cartaz A4 pronto para colar nos setores).',
+          'No celular ou PC, o colaborador informa Nome, Setor, E-mail (obrigatório para receber atualizações), escolhe a Categoria e descreve o problema.',
+          'Se uma dica da Wiki aparecer, o botão "Resolveu" encerra sem abrir chamado; senão, basta tocar em "Enviar" para gerar o protocolo.'
+        ]
+      },
+      {
+        title: 'Como Gerenciar Licenças, Certificados e Relatórios Executivos de T.I.',
+        steps: [
+          'Clique em "Licenças" para cadastrar Certificados A1/A3, licenças, domínios e garantias com data de vencimento e e-mail de alerta.',
+          'O sistema dispara e-mails automaticamente às 08:00 BRT quando faltar 30 dias, 7 dias ou estiver vencido; use "Alertar" para disparo imediato.',
+          'Clique em "Relatórios", escolha o mês e exporte o resumo executivo (SLA, TMR, CSAT, deflexões, setores, categorias e ativos críticos) em Excel ou PDF.'
+        ]
       }
     ],
     duvidas: [
+      {
+        pergunta: 'Precisa de login e senha para abrir chamado de T.I. em /ti?',
+        resposta: 'Não. O portal https://nexa-index.web.app/ti é público e otimizado para celular e PC. Apenas o e-mail é obrigatório para que o sistema envie automaticamente o protocolo, atualizações de status e o link de avaliação ao concluir.'
+      },
+      {
+        pergunta: 'O que acontece quando marco um item como Falha na Ronda Diária de T.I.?',
+        resposta: 'Ao salvar a ronda, o sistema abre automaticamente um chamado Crítico (SLA 2h) para cada item com Falha e dispara um alerta urgente por e-mail para a equipe de T.I.'
+      },
       {
         pergunta: 'Por que o sistema não deixa concluir uma OS Preventiva de Osmose sem foto?',
         resposta: 'Por determinação técnica da Engenharia Clínica, as prevenções mensais das Osmoses Reversas (Fixa e Portátil) exigem comprovação fotográfica obrigatória. Preencha o Checklist anexando pelo menos 1 foto para liberar o salvamento e o encerramento automático da OS.'

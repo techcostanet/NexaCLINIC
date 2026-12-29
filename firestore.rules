@@ -215,9 +215,24 @@ service cloud.firestore {
       allow read: if true; 
       allow write: if isAuthenticated() || true; 
     }
-    match /it_service_orders/{id} { allow read, write: if isAuthenticated(); }
+    match /it_service_orders/{id} {
+      allow read, create, update: if true;
+      allow delete: if isAuthenticated();
+    }
     match /it_daily_rounds/{id} { allow read, write: if isAuthenticated(); }
-    match /it_assets/{id} { allow read, write: if isAuthenticated(); }
+    match /it_assets/{id} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+    match /it_wiki_articles/{id} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+    match /it_wiki_deflections/{id} {
+      allow read, create: if true;
+      allow update, delete: if isAuthenticated();
+    }
+    match /it_licenses/{id} { allow read, write: if isAuthenticated(); }
     match /maintenance_checklists/{id} { allow read, write: if isAuthenticated() || true; }
     match /maintenance_preventive_runs/{id} { allow read, write: if isAuthenticated() || true; }
 
