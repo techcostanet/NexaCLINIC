@@ -1,3 +1,12 @@
+## [v5.0.145] - 29 de Dezembro, 2026
+### Nex-Ai CLINIC (.CONFIG > Financeiro / Cloud Functions) — Backup Semanal Automático em Excel via SMTP (`financeiro@dialize.com.br`)
+- **Agendamento Semanal & Geração em Memória (`functions/financeBackup.js`, `functions/index.js`, `functions/package.json`):**
+  - Adicionada biblioteca `xlsx` em `functions/` e criado job dedicado **`scheduledFinanceWeeklyBackup`** (`America/Sao_Paulo`, padrão toda **segunda-feira às 08:00**, com proteção de idempotência em `settings/finance_backup_dispatch`).
+  - Gera em memória (sem custo de Storage) até **3 planilhas Excel (.xlsx)** separadas e formatadas (`Contas_a_Pagar`, `Contas_a_Receber` e `Acordos` com saldo calculado) e envia pelo **SMTP existente** (`settings/email`) para **`financeiro@dialize.com.br`**.
+  - **Resumo Executivo no corpo do e-mail:** cards HTML responsivos com atrasados, vencimentos dos próximos 7 dias (Pagar e Receber), total em aberto e saldo de acordos ativos.
+- **Painel `.CONFIG > Financeiro > Backup` (`FinanceBackupSettingsCard.jsx`, `ConfigPanel.jsx`, `systemService.js`):**
+  - Novo card **`Backup`** permitindo ativar/pausar, ajustar **`Dia`**, **`Horário`**, **`Escopo`** (`Completa` ou `Atual` = ano corrente + em aberto), selecionar planilhas (**`Pagar`**, **`Receber`**, **`Acordos`**, **`Resumo`**), gerenciar **`Destinatários`**, disparar **`Enviar`** ou **`Testar`** sob demanda e consultar o **`Histórico`** de envios.
+
 ## [v5.0.144] - 28 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE) — Integração `Acordos` ↔ `Contas a Pagar`, CNPJ/Centro & 34 Parcelas NIPRO
 - **Geração & Sincronização Bidirecional (`financialService.js`, `FinancePanel.jsx`):**

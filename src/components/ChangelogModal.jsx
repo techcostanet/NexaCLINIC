@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.145',
+      date: '29/12/2026',
+      title: 'Nex-Ai CLINIC (.CONFIG > Financeiro) — Backup Semanal Automático em Excel via E-mail',
+      description: 'Agendamento automático toda segunda-feira às 08:00 enviando as planilhas Excel de Contas a Pagar, Contas a Receber e Acordos para financeiro@dialize.com.br usando o SMTP já configurado no sistema.',
+      changes: [
+        { type: '3 Planilhas + Resumo', text: 'Gera em memória Contas_a_Pagar.xlsx, Contas_a_Receber.xlsx e Acordos.xlsx (sem custo de Storage) com resumo executivo no corpo do e-mail.' },
+        { type: 'Painel em .CONFIG', text: 'Novo card Backup em .CONFIG > Financeiro com Dia, Horário, Escopo (Completa ou Atual), Destinatários, seleção de planilhas, botões Testar/Enviar e Histórico.' }
+      ]
+    },
+    {
       version: 'v5.0.144',
       date: '28/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE) — Integração Acordos ↔ Pagar, CNPJ/Centro & 34 Parcelas NIPRO',

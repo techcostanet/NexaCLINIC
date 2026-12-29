@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import EmailSettingsTab from './config/EmailSettingsTab';
 import PurchasingSettingsTab from './config/PurchasingSettingsTab';
+import FinanceBackupSettingsCard from './config/FinanceBackupSettingsCard';
 import UserModuleOverridesGrid from './config/UserModuleOverridesGrid';
 import { sanitizeModuleOverridesForProfile, summarizeUserModuleOverrides } from '../utils/moduleAccess';
 import { getUserNotificationEmail } from '../services/firebase/authService';
@@ -165,6 +166,7 @@ export default function ConfigPanel({ currentUser }) {
     }
   });
   const [testingEmail, setTestingEmail] = useState(false);
+  const [sendingFinanceBackup, setSendingFinanceBackup] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [emailLogsList, setEmailLogsList] = useState([]);
   
@@ -1387,6 +1389,57 @@ export default function ConfigPanel({ currentUser }) {
       showAlert(`Falha no disparo de aviso de compras: ${err.message || 'Erro desconhecido.'}`, 'danger');
     } finally {
       setTestingPurchasingAlert(false);
+    }
+  };
+
+  const handleSaveFinanceWeeklyBackup = async (backupConfig) => {
+    setActionLoading(true);
+    try {
+      const nextPayload = {
+        ...tenantSettings,
+        passwordPolicy: passwordPolicyForm,
+        financeWeeklyBackup: backupConfig
+      };
+      setTenantSettings(nextPayload);
+      await dbService.saveTenantSettings(nextPayload);
+      showAlert('Configurações de backup semanal financeiro salvas na nuvem!', 'success');
+      logAudit(
+        'Configuração Financeiro',
+        `Backup semanal (${backupConfig.enabled !== false ? 'Ativo' : 'Pausado'}): dia ${backupConfig.dayOfWeek} às ${String(backupConfig.sendHour).padStart(2, '0')}:00, escopo ${backupConfig.scope}, destino ${backupConfig.recipients}.`
+      );
+    } catch (err) {
+      console.error(err);
+      showAlert('Erro ao salvar configurações de backup financeiro.', 'danger');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleTriggerFinanceWeeklyBackup = async ({ testRecipientEmail, isTest, configOverride }) => {
+    setSendingFinanceBackup(true);
+    try {
+      const result = await dbService.triggerFinanceWeeklyBackup({
+        testRecipientEmail,
+        isTest,
+        configOverride
+      });
+      const filesSummary = (result?.files || []).map(f => `${f.filename} (${f.rows})`).join(', ');
+      const sender = result?.senderEmail || emailSettings?.senderEmail || 'integracao@dialize.com.br';
+      showAlert(
+        `${isTest ? 'Teste enviado' : 'Backup enviado'} via ${sender}: ${filesSummary || 'planilhas anexadas'}.`,
+        'success'
+      );
+      logAudit('Backup Financeiro', `Disparo (${isTest ? 'Teste' : 'Manual'}) via ${sender} para ${(result?.recipients || []).join(', ')}: ${filesSummary}.`);
+      const [logs, updatedSettings] = await Promise.all([
+        dbService.getEmailLogs ? dbService.getEmailLogs() : Promise.resolve(null),
+        dbService.getTenantSettings ? dbService.getTenantSettings() : Promise.resolve(null)
+      ]);
+      if (logs) setEmailLogsList(logs);
+      if (updatedSettings) setTenantSettings(prev => ({ ...prev, ...updatedSettings }));
+    } catch (err) {
+      showAlert(`Falha no envio do backup financeiro: ${err.message || 'Erro desconhecido.'}`, 'danger');
+    } finally {
+      setSendingFinanceBackup(false);
     }
   };
 
@@ -3812,6 +3865,19 @@ export default function ConfigPanel({ currentUser }) {
                   </button>
                 </div>
               </div>
+
+              {/* Card: Backup Semanal Automático por E-mail */}
+              <FinanceBackupSettingsCard
+                tenantSettings={tenantSettings}
+                setTenantSettings={setTenantSettings}
+                usersList={usersList}
+                emailSettings={emailSettings}
+                emailLogs={emailLogsList}
+                actionLoading={actionLoading}
+                sendingBackup={sendingFinanceBackup}
+                onSaveConfig={handleSaveFinanceWeeklyBackup}
+                onTriggerBackup={handleTriggerFinanceWeeklyBackup}
+              />
             </div>
           )}
 

@@ -158,6 +158,18 @@ export const DEFAULT_PURCHASING_DEADLINE_ALERTS = {
   extraEmails: ''
 };
 
+export const DEFAULT_FINANCE_WEEKLY_BACKUP = {
+  enabled: true,
+  dayOfWeek: 1, // 1 = Segunda-feira
+  sendHour: 8,  // 08:00 America/Sao_Paulo
+  recipients: 'financeiro@dialize.com.br',
+  includePayable: true,
+  includeReceivable: true,
+  includeAgreements: true,
+  scope: 'all', // 'all' | 'current_year_and_open'
+  includeSummaryInBody: true
+};
+
 export const DEFAULT_EMAIL_SETTINGS = {
   enabled: true,
   senderName: 'Nex-Ai CLINIC — Notificações Automáticas',
@@ -586,6 +598,38 @@ export const triggerPurchasingDeadlineAlerts = async ({
     return json?.result || { success: true };
   } catch (err) {
     console.error('Erro ao acionar sendPurchasingDeadlineAlertsNow:', err);
+    throw err;
+  }
+};
+
+/**
+ * Aciona na Cloud Function o envio imediato (ou teste) do backup semanal em Excel
+ * do módulo Financeiro (Pagar, Receber e Acordos) usando o SMTP configurado em settings/email.
+ */
+export const triggerFinanceWeeklyBackup = async ({
+  testRecipientEmail = '',
+  isTest = false,
+  configOverride = null
+} = {}) => {
+  const payload = {
+    testRecipientEmail: (testRecipientEmail || '').trim(),
+    isTest: Boolean(isTest || testRecipientEmail),
+    ...(configOverride ? { configOverride } : {})
+  };
+
+  try {
+    const res = await fetch('https://us-central1-nexa-index.cloudfunctions.net/sendFinanceWeeklyBackupNow', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: payload })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json?.error) {
+      throw new Error(json?.error?.message || `HTTP ${res.status}`);
+    }
+    return json?.result || { success: true };
+  } catch (err) {
+    console.error('Erro ao acionar sendFinanceWeeklyBackupNow:', err);
     throw err;
   }
 };

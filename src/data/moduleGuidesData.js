@@ -9,6 +9,10 @@ export const MODULE_GUIDES = {
     color: '#10b981',
     recursos: [
       {
+        title: 'Backup Semanal Automático por E-mail (.xlsx)',
+        desc: 'Toda segunda-feira às 08:00 (configurável em .CONFIG > Financeiro > Backup), o sistema envia via SMTP para financeiro@dialize.com.br as planilhas Excel de Contas a Pagar, Contas a Receber e Acordos acompanhadas de resumo executivo semanal.'
+      },
+      {
         title: 'Contas a Pagar',
         desc: 'Lançamento e controle de despesas hospitalares, fixação de centros de custo, anexos de notas fiscais e alertas de vencimento.'
       },
@@ -3083,6 +3087,10 @@ export const MODULE_GUIDES = {
     subtitle: 'Nex-Ai.CONFIG — Governança SaaS, Segurança & Procedimentos',
     color: '#8b5cf6',
     recursos: [
+      {
+        title: 'Backup Semanal do Financeiro (.CONFIG > Financeiro > Backup)',
+        desc: 'Agendamento automático (padrão toda segunda-feira às 08:00, fuso Brasília) enviando planilhas .xlsx de Contas a Pagar, Contas a Receber e Acordos pelo SMTP configurado em settings/email (pré-configurado para financeiro@dialize.com.br), com resumo executivo no corpo, filtro de escopo (Completa ou Atual), disparo manual/teste e histórico de envios.'
+      },
       {
         title: 'Política de Complexidade de Senhas Personalizável',
         desc: 'Parametrização por clínica do nível de segurança das senhas dos usuários: níveis Simples (4+ dígitos livres), Padrão (6+ caracteres com letras e números), Forte (8+ caracteres com maiúsculas) e Rigoroso (8+ caracteres com símbolos LGPD), com simulador interativo em tempo real.'

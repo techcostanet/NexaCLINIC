@@ -17,7 +17,8 @@
     "firebase-functions": "^7.4.0",
     "imapflow": "^2.3.0",
     "mailparser": "^3.9.37",
-    "nodemailer": "^6.9.13"
+    "nodemailer": "^6.9.13",
+    "xlsx": "^0.18.5"
   },
   "private": true
 }

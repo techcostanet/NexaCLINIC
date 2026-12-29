@@ -2,6 +2,13 @@ const functions = require('firebase-functions/v1');
 const admin = require('firebase-admin');
 const nodemailer = require('nodemailer');
 const { syncTitanEmailsToFirestore } = require('./assistSync');
+const {
+  DEFAULT_FINANCE_WEEKLY_BACKUP,
+  parseRecipientEmails,
+  computeFinanceWeeklySummary,
+  buildFinanceExcelBuffers,
+  buildFinanceBackupEmail
+} = require('./financeBackup');
 
 if (admin.apps.length === 0) {
   admin.initializeApp();
@@ -1530,6 +1537,267 @@ exports.lookupPatientByCpfForNutrition = functions.https.onCall(async (data) => 
 
 exports.lookupPatientByCpfForPsychology = functions.https.onCall(async (data) => {
   return lookupPatientByCpfInCollection(data, 'multi_psychology_anamnesis');
+});
+
+// ============================================================
+// Backup Semanal Automático do Módulo Financeiro (.FINANCE)
+// Toda segunda-feira às 08:00 (America/Sao_Paulo) via SMTP existente
+// ============================================================
+
+function getSaoPauloDateParts(date = new Date()) {
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    weekday: 'short',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    hour12: false
+  });
+  const parts = Object.fromEntries(formatter.formatToParts(date).map(p => [p.type, p.value]));
+  const weekdayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const dateIso = `${parts.year}-${parts.month}-${parts.day}`;
+  const dateBr = `${parts.day}/${parts.month}/${parts.year}`;
+  const hour = parseInt(parts.hour, 10) % 24;
+  const dayOfWeek = weekdayMap[parts.weekday] ?? date.getUTCDay();
+  return { dateIso, dateBr, hour, dayOfWeek };
+}
+
+async function executeFinanceWeeklyBackup({
+  isTest = false,
+  testRecipientEmail = '',
+  configOverride = null,
+  triggerSource = 'scheduled'
+} = {}) {
+  const tenantSnap = await db.doc('tenant_settings/main').get();
+  const tenantData = tenantSnap.exists ? (tenantSnap.data() || {}) : {};
+  const savedCfg = tenantData.financeWeeklyBackup || {};
+  const cfg = {
+    ...DEFAULT_FINANCE_WEEKLY_BACKUP,
+    ...savedCfg,
+    ...(configOverride && typeof configOverride === 'object' ? configOverride : {})
+  };
+
+  if (cfg.includePayable === false && cfg.includeReceivable === false && cfg.includeAgreements === false) {
+    throw new functions.https.HttpsError(
+      'invalid-argument',
+      'Selecione ao menos uma planilha (Pagar, Receber ou Acordos) para enviar.'
+    );
+  }
+
+  const recipients = (isTest && testRecipientEmail)
+    ? parseRecipientEmails(testRecipientEmail)
+    : parseRecipientEmails(cfg.recipients);
+
+  if (recipients.length === 0) {
+    throw new functions.https.HttpsError(
+      'invalid-argument',
+      'Informe ao menos um e-mail destinatário válido.'
+    );
+  }
+
+  const { dateIso, dateBr } = getSaoPauloDateParts(new Date());
+
+  const [payablesSnap, receivablesSnap, agreementsSnap, costCentersSnap] = await Promise.all([
+    db.collection('accounts_payable').get(),
+    db.collection('accounts_receivable').get(),
+    db.collection('agreements').get(),
+    db.collection('cost_centers').get().catch(() => ({ docs: [] }))
+  ]);
+
+  const payables = payablesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const receivables = receivablesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const agreements = agreementsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const costCentersMap = {};
+  (costCentersSnap.docs || []).forEach((d) => {
+    const data = d.data() || {};
+    costCentersMap[d.id] = data.name || data.label || d.id;
+  });
+
+  const summary = computeFinanceWeeklySummary({
+    payables,
+    receivables,
+    agreements,
+    referenceDateStr: dateIso
+  });
+
+  const { attachments, meta } = buildFinanceExcelBuffers({
+    payables,
+    receivables,
+    agreements,
+    costCentersMap,
+    config: cfg,
+    dateIso
+  });
+
+  const { subject, textBody, htmlBody, scopeLabel } = buildFinanceBackupEmail({
+    summary,
+    meta,
+    config: cfg,
+    dateBr,
+    isTest
+  });
+
+  const { transporter, settings } = await getTransporter('Nex-Ai CLINIC — Financeiro');
+  const senderAddress = settings.senderEmail || settings.smtpUser;
+  const senderName = settings.senderName || 'Nex-Ai CLINIC — Financeiro';
+  const sentAt = new Date().toISOString();
+  const countsSummary = meta.map(m => `${m.label}: ${m.rows}`).join(' | ');
+  const countsObj = meta.reduce((acc, m) => ({ ...acc, [m.key]: m.rows }), {});
+
+  try {
+    const info = await transporter.sendMail({
+      from: `"${senderName}" <${senderAddress}>`,
+      to: recipients.join(', '),
+      replyTo: settings.replyToEmail || senderAddress,
+      subject,
+      text: textBody,
+      html: htmlBody,
+      attachments
+    });
+
+    await db.collection('email_logs').add({
+      to: recipients.join(', '),
+      subject,
+      moduleSource: 'Financeiro (.FINANCE)',
+      sentAt,
+      status: isTest ? 'Teste Enviado' : 'Enviado',
+      preview: `${countsSummary} • Escopo: ${scopeLabel}`,
+      attachments: meta.map(m => ({ filename: m.filename, rows: m.rows })),
+      counts: countsObj,
+      scope: cfg.scope,
+      triggerSource
+    });
+
+    await db.doc('tenant_settings/main').set({
+      financeWeeklyBackupLastRun: {
+        sentAt,
+        status: isTest ? 'Teste Enviado' : 'Enviado',
+        recipients: recipients.join(', '),
+        senderEmail: senderAddress,
+        counts: countsObj,
+        files: meta.map(m => ({ filename: m.filename, rows: m.rows })),
+        scope: cfg.scope,
+        triggerSource,
+        isTest
+      }
+    }, { merge: true }).catch(() => {});
+
+    return {
+      success: true,
+      sentAt,
+      senderEmail: senderAddress,
+      recipients,
+      counts: countsObj,
+      files: meta.map(m => ({ filename: m.filename, rows: m.rows })),
+      summary,
+      messageId: info.messageId
+    };
+  } catch (sendErr) {
+    console.error('[FinanceWeeklyBackup] Erro no envio SMTP:', sendErr);
+    await db.collection('email_logs').add({
+      to: recipients.join(', '),
+      subject,
+      moduleSource: 'Financeiro (.FINANCE)',
+      sentAt,
+      status: `Erro: ${sendErr.message}`,
+      preview: `${countsSummary} • Escopo: ${scopeLabel}`,
+      triggerSource
+    }).catch(() => {});
+
+    await db.doc('tenant_settings/main').set({
+      financeWeeklyBackupLastRun: {
+        sentAt,
+        status: `Erro: ${sendErr.message}`,
+        recipients: recipients.join(', '),
+        senderEmail: senderAddress,
+        counts: countsObj,
+        scope: cfg.scope,
+        triggerSource,
+        isTest
+      }
+    }, { merge: true }).catch(() => {});
+
+    throw new functions.https.HttpsError('internal', `Falha no envio SMTP: ${sendErr.message}`);
+  }
+}
+
+exports.scheduledFinanceWeeklyBackup = functions.pubsub
+  .schedule('0 * * * *')
+  .timeZone('America/Sao_Paulo')
+  .onRun(async () => {
+    try {
+      const { dateIso, hour, dayOfWeek } = getSaoPauloDateParts(new Date());
+      const tenantSnap = await db.doc('tenant_settings/main').get();
+      const tenantData = tenantSnap.exists ? (tenantSnap.data() || {}) : {};
+      const cfg = {
+        ...DEFAULT_FINANCE_WEEKLY_BACKUP,
+        ...(tenantData.financeWeeklyBackup || {})
+      };
+
+      if (cfg.enabled === false) return null;
+
+      const targetDay = Number.isFinite(Number(cfg.dayOfWeek)) ? Number(cfg.dayOfWeek) : 1;
+      const targetHour = Number.isFinite(Number(cfg.sendHour)) ? Number(cfg.sendHour) : 8;
+
+      if (dayOfWeek !== targetDay || hour !== targetHour) {
+        return null;
+      }
+
+      const dispatchRef = db.doc('settings/finance_backup_dispatch');
+      const dispatchSnap = await dispatchRef.get();
+      if (dispatchSnap.exists && dispatchSnap.data()?.lastSentDate === dateIso) {
+        return null;
+      }
+
+      await dispatchRef.set({
+        lastSentDate: dateIso,
+        startedAt: new Date().toISOString()
+      }, { merge: true });
+
+      const result = await executeFinanceWeeklyBackup({
+        isTest: false,
+        triggerSource: 'scheduled'
+      });
+
+      await dispatchRef.set({
+        lastSentDate: dateIso,
+        completedAt: new Date().toISOString(),
+        recipients: result.recipients.join(', '),
+        counts: result.counts
+      }, { merge: true });
+
+      console.log(`[FinanceWeeklyBackup] Agendamento concluído para ${result.recipients.join(', ')}`, result.counts);
+      return result;
+    } catch (err) {
+      console.error('[scheduledFinanceWeeklyBackup] Erro:', err);
+      return null;
+    }
+  });
+
+exports.sendFinanceWeeklyBackupNow = functions.https.onCall(async (data) => {
+  try {
+    const isTest = Boolean(data?.isTest || data?.testRecipientEmail);
+    const testRecipientEmail = String(data?.testRecipientEmail || '').trim();
+    const configOverride = data?.configOverride && typeof data.configOverride === 'object'
+      ? data.configOverride
+      : null;
+
+    if (isTest && !testRecipientEmail) {
+      throw new functions.https.HttpsError('invalid-argument', 'Informe um e-mail de destino para o teste.');
+    }
+
+    return await executeFinanceWeeklyBackup({
+      isTest,
+      testRecipientEmail,
+      configOverride,
+      triggerSource: isTest ? 'manual_test' : 'manual'
+    });
+  } catch (err) {
+    console.error('[sendFinanceWeeklyBackupNow] Erro:', err);
+    if (err instanceof functions.https.HttpsError) throw err;
+    throw new functions.https.HttpsError('internal', err.message || 'Erro ao enviar backup semanal financeiro.');
+  }
 });
 
 
