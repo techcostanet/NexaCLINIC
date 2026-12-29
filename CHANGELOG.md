@@ -1,3 +1,11 @@
+## [v5.0.149] - 29 de Dezembro, 2026
+### Nex-Ai CLINIC (.SERVICE > T.I. / Portal `/ti`) — Redesign Corporativo Responsivo, Login por E-mail & 9 Categorias
+- **Redesign Responsivo PC & Celular (`ITPublicTicketPortal.css`, `ITPublicTicketPortal.jsx`):**
+  - Layout profissional em estilo SaaS corporativo (slate/branco/azul), com workspace de **2 colunas no PC** (`Novo Chamado` + `Chamados`) e empilhamento fluido no celular.
+  - **Tela de login apenas com e-mail** (sem senha): usuário entra com seu e-mail para abrir novos chamados e visualizar automaticamente todos os chamados abertos por ele ou em que está como gestor.
+  - **Formulário simplificado:** removidos campo `Nome` (gerado automaticamente do e-mail), bloco `Dica rápida`, anexo `Foto` e aba `Acompanhar`.
+  - **9 categorias em grade 3×3:** adicionadas **`E-mail`**, **`Telefonia`** e **`Segurança`** às 6 anteriores (`Computador`, `Internet`, `Impressora`, `Sistema`, `Acesso`, `Outro`).
+
 ## [v5.0.148] - 29 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SERVICE > T.I. / Portal `/ti`) — E-mail do Gestor em Cópia
 - **Cópia para Ciência do Gestor (`maintenanceService.js`, `ITPublicTicketPortal.jsx`, `ITServiceOrdersTab.jsx`, `ITEditModal.jsx`):**

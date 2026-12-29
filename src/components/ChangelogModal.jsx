@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.149',
+      date: '29/12/2026',
+      title: 'Nex-Ai CLINIC (.SERVICE > T.I.) — Redesign Responsivo do Portal /ti & Login por E-mail',
+      description: 'Novo visual corporativo responsivo para PC e celular no portal /ti, com login exclusivo por e-mail, visão unificada dos chamados e 9 categorias.',
+      changes: [
+        { type: 'Visual & Responsividade', text: 'Novo design corporativo com 2 colunas no PC (Novo Chamado + Chamados) e adaptação completa ao celular.' },
+        { type: 'Login por E-mail', text: 'Acesso simples apenas com e-mail (sem senha) para abrir chamados e visualizar os abertos ou em cópia como gestor.' },
+        { type: 'Formulário Enxuto', text: 'Removidos Nome, Dica rápida, Foto e aba Acompanhar; adicionadas 3 categorias (E-mail, Telefonia e Segurança).' }
+      ]
+    },
+    {
       version: 'v5.0.148',
       date: '29/12/2026',
       title: 'Nex-Ai CLINIC (.SERVICE > T.I.) — E-mail do Gestor em Cópia nos Chamados',

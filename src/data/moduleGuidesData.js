@@ -1394,8 +1394,8 @@ export const MODULE_GUIDES = {
         desc: 'Ao finalizar um checklist com resultado "Não liberado", o ativo passa automaticamente para status "Em Manutenção" e dispara alerta por e-mail para Enfermagem, SESMT e Manutenção/T.I.; inclui assinatura touch/mouse do Técnico e Responsável exportada no PDF A4.'
       },
       {
-        title: 'Portal Público de T.I. (/ti) com E-mail Obrigatório & QR Code de Ativos',
-        desc: 'Rota pública ultra-simples para celular e PC (https://nexa-index.web.app/ti, sem login), exigindo e-mail para envio real das atualizações via SMTP, campo opcional Gestor para cópia automática de ciência, anexo de foto comprimida, vínculo automático por QR Code (/ti?ativo=PAT-001), aba Acompanhar e avaliação CSAT 1–5 estrelas (/ti?avaliar=...).'
+        title: 'Portal Público de T.I. (/ti) com Login por E-mail & QR Code de Ativos',
+        desc: 'Portal corporativo responsivo para PC e celular (https://nexa-index.web.app/ti, acesso apenas por e-mail sem senha), com painel unificado de abertura e chamados abertos/em cópia, 9 categorias, campo opcional Gestor, vínculo automático por QR Code (/ti?ativo=PAT-001) e avaliação CSAT 1–5 estrelas (/ti?avaliar=...).'
       },
       {
         title: 'Ronda Diária com Abertura Automática de Chamado Crítico',
@@ -1557,8 +1557,8 @@ export const MODULE_GUIDES = {
         steps: [
           'Na aba "T.I.", clique no botão "Link" para visualizar o endereço https://nexa-index.web.app/ti e o QR Code.',
           'Clique em "Copiar", "WhatsApp" ou "Imprimir" (cartaz A4 pronto para colar nos setores).',
-          'No celular ou PC, o colaborador informa Nome, Setor, E-mail (obrigatório para receber atualizações), opcionalmente o e-mail do Gestor (cópia para ciência de abertura e atualizações), escolhe a Categoria e descreve o problema.',
-          'Se uma dica da Wiki aparecer, o botão "Resolveu" encerra sem abrir chamado; senão, basta tocar em "Enviar" para gerar o protocolo.'
+          'No celular ou PC, o colaborador informa o próprio E-mail (login sem senha) para abrir novos chamados e ver imediatamente todos os seus chamados ou aqueles em que está como Gestor.',
+          'Escolha Setor, opcionalmente o e-mail do Gestor (cópia automática), uma das 9 Categorias, Urgência e a Descrição, depois clique em "Enviar".'
         ]
       },
       {
@@ -1572,8 +1572,8 @@ export const MODULE_GUIDES = {
     ],
     duvidas: [
       {
-        pergunta: 'Precisa de login e senha para abrir chamado de T.I. em /ti?',
-        resposta: 'Não. O portal https://nexa-index.web.app/ti é público e otimizado para celular e PC. Apenas o e-mail é obrigatório para que o sistema envie automaticamente o protocolo, atualizações de status e o link de avaliação ao concluir.'
+        pergunta: 'Como acesso meus chamados de T.I. em /ti?',
+        resposta: 'Acesse https://nexa-index.web.app/ti e entre usando apenas o seu e-mail (sem senha). Ao entrar, o portal exibe automaticamente os chamados abertos por você e os que têm você como Gestor, além do formulário para abrir novos.'
       },
       {
         pergunta: 'O que acontece quando marco um item como Falha na Ronda Diária de T.I.?',
