@@ -24,6 +24,7 @@ import MultiPanel from './components/multi/MultiPanel';
 import CommissionsPanel from './components/commissions/CommissionsPanel';
 import SocialAnamnesePublicPortal from './components/multi/SocialAnamnesePublicPortal';
 import NutritionAnamnesePublicPortal from './components/multi/NutritionAnamnesePublicPortal';
+import NutritionTrsPublicPortal from './components/multi/NutritionTrsPublicPortal';
 import PsychologyAnamnesePublicPortal from './components/multi/PsychologyAnamnesePublicPortal';
 import SupplierQuotePortal from './components/purchasing/SupplierQuotePortal';
 import MachineTicketPortal from './components/maintenance/MachineTicketPortal';
@@ -55,30 +56,41 @@ export default function App() {
     (pathname.startsWith('/treinamento/') ? pathname.split('/')[2] : null);
   const certificateId = urlParams.get('certificado') || urlParams.get('cert') || 
     (pathname.startsWith('/certificado/') ? pathname.split('/')[2] : null);
-  const isNutritionPath = pathname === '/nutricao' || pathname.startsWith('/nutricao/') ||
+  const isNutritionTrsPath = pathname === '/trs' || pathname.startsWith('/trs/') ||
+    pathname === '/nutricao-trs' || pathname.startsWith('/nutricao-trs') ||
+    pathname === '/anamnese-trs' || pathname.startsWith('/anamnese-trs') ||
+    hash.includes('trs');
+  const nutritionTrsParam = urlParams.get('anamnese_trs') || urlParams.get('trs_form') ||
+    (urlParams.has('trs') ? 'novo' : null) ||
+    (isNutritionTrsPath ? 'novo' : null);
+  const isNutritionPath = !isNutritionTrsPath && (
+    pathname === '/nutricao' || pathname.startsWith('/nutricao/') ||
     pathname === '/nutri' || pathname.startsWith('/nutri/') ||
     pathname === '/anamnese-nutricao' || pathname.startsWith('/anamnese-nutricao') ||
-    hash.includes('nutricao');
-  const nutritionAnamneseParam = urlParams.get('anamnese_nutricao') || urlParams.get('nutricao_form') ||
+    hash.includes('nutricao')
+  );
+  const nutritionAnamneseParam = !nutritionTrsParam ? (
+    urlParams.get('anamnese_nutricao') || urlParams.get('nutricao_form') ||
     (urlParams.has('nutricao') ? 'novo' : null) ||
-    (isNutritionPath ? 'novo' : null);
-  const isPsychologyPath = !isNutritionPath && (
+    (isNutritionPath ? 'novo' : null)
+  ) : null;
+  const isPsychologyPath = !isNutritionTrsPath && !isNutritionPath && (
     pathname === '/psicologia' || pathname.startsWith('/psicologia/') ||
     pathname === '/psico' || pathname.startsWith('/psico/') ||
     pathname === '/anamnese-psicologia' || pathname.startsWith('/anamnese-psicologia') ||
     hash.includes('psicologia')
   );
-  const psychologyAnamneseParam = !nutritionAnamneseParam ? (
+  const psychologyAnamneseParam = (!nutritionTrsParam && !nutritionAnamneseParam) ? (
     urlParams.get('anamnese_psicologia') || urlParams.get('psicologia_form') ||
     (urlParams.has('psicologia') ? 'novo' : null) ||
     (isPsychologyPath ? 'novo' : null)
   ) : null;
-  const isSocialPath = !isNutritionPath && !isPsychologyPath && (
+  const isSocialPath = !isNutritionTrsPath && !isNutritionPath && !isPsychologyPath && (
     pathname === '/social' || pathname.startsWith('/social/') ||
     pathname === '/anamnese' || pathname.startsWith('/anamnese') ||
     hash.includes('social') || hash.includes('anamnese')
   );
-  const socialAnamneseParam = (!nutritionAnamneseParam && !psychologyAnamneseParam) ? (
+  const socialAnamneseParam = (!nutritionTrsParam && !nutritionAnamneseParam && !psychologyAnamneseParam) ? (
     urlParams.get('anamnese_social') || urlParams.get('social_form') ||
     (urlParams.has('social') ? 'novo' : null) ||
     (isSocialPath ? 'novo' : null)
@@ -240,6 +252,20 @@ export default function App() {
       <ErrorBoundary>
         <CertificateVerifyPortal 
           certificateId={certificateId} 
+          onExitPortal={() => {
+            window.location.href = window.location.origin;
+          }} 
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  // Se o link acessado for da Ficha de Anamnese Nutricional – TRS (/trs)
+  if (nutritionTrsParam) {
+    return (
+      <ErrorBoundary>
+        <NutritionTrsPublicPortal 
+          patientId={nutritionTrsParam} 
           onExitPortal={() => {
             window.location.href = window.location.origin;
           }} 

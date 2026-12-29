@@ -1472,9 +1472,9 @@ async function lookupPatientByCpfInCollection(data, collectionName) {
       existingAnamnese = { id: existingDoc.id, ...existingDoc.data() };
     }
 
-    // Para Nutrição (/nutricao), busca automaticamente Albumina e TIBC/CTLF mais recentes no LIS
+    // Para Nutrição (/nutricao e /trs), busca automaticamente Albumina e TIBC/CTLF mais recentes no LIS
     let latestLab = null;
-    if (collectionName === 'multi_nutrition_anamnesis') {
+    if (collectionName === 'multi_nutrition_anamnesis' || collectionName === 'multi_nutrition_trs') {
       try {
         let labSnap = await db.collection('patient_lab_exams').where('patientId', '==', matchedDoc.id).get();
         if (labSnap.empty) {
@@ -1533,6 +1533,10 @@ exports.lookupPatientByCpfForSocial = functions.https.onCall(async (data) => {
 
 exports.lookupPatientByCpfForNutrition = functions.https.onCall(async (data) => {
   return lookupPatientByCpfInCollection(data, 'multi_nutrition_anamnesis');
+});
+
+exports.lookupPatientByCpfForNutritionTrs = functions.https.onCall(async (data) => {
+  return lookupPatientByCpfInCollection(data, 'multi_nutrition_trs');
 });
 
 exports.lookupPatientByCpfForPsychology = functions.https.onCall(async (data) => {

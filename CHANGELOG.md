@@ -1,3 +1,14 @@
+## [v5.0.146] - 29 de Dezembro, 2026
+### Nex-Ai CLINIC (.MULTI > Nutrição / Cloud Functions) — Ficha de Anamnese Nutricional – TRS (`/trs`) & Sub-abas Reorganizadas
+- **Reorganização das Sub-abas de Nutrição (`MultiNutritionTab.jsx`):**
+  - Agrupadas visualmente com separador: **Operacional** (`Marmitas`, `Sobras`, `Estoque`) e **Clínico** (`Pacientes`, `Anamnese`, `TRS`).
+- **2º Formulário Oficial de Nutrição — Ficha TRS HD/DP (`nutritionTrsQuestions.js`, `NutritionTrsPatientView.jsx`, `NutritionTrsPublicPortal.jsx`, `App.jsx`):**
+  - Implementadas 100% das seções e opções do PDF **Dialize — Ficha de Anamnese Nutricional – TRS (HD / DP)** (Identificação, Triagem Clínica/GI/Renal, Contexto Social/Hábitos/Exame Físico, Recordatório Alimentar 24h com 6 refeições + sal/temperos, Antropometria/Necessidades/Conduta).
+  - Rota pública exclusiva e independente **`https://nexa-index.web.app/trs`** (também aceita `/nutricao-trs` e `/anamnese-trs`), sem login/senha, com validação obrigatória de CPF e vínculo automático via nova Cloud Function `lookupPatientByCpfForNutritionTrs`.
+- **Banco Real Separado, KPIs, Cards, PDF A4 & Excel (`firestore.rules`, `functions/index.js`, `multiService.js`, `MultiNutritionTrsTab.jsx`, `NutritionTrsForm.jsx`, `nutritionTrsPdfGenerator.js`, `MultiDashboardTab.jsx`):**
+  - Coleção independente **`multi_nutrition_trs`** no Firestore (totalmente separada de `multi_nutrition_anamnesis`).
+  - Nova sub-aba **`TRS`** (identidade visual ciano/petróleo `#0e7490`) com **6 KPIs clicáveis** (`Respondidos`, `Risco`, `Sintomas`, `Diurese`, `Sal`, `Suplemento`), **4 cards analíticos** (`Apetite`, `Sintomas`, `Diurese`, `Mobilidade`), modal QR Code/WhatsApp exclusivo, ficha editável com botão **`Calcular`** (Peso ideal, GET e PTN), gerador de **PDF oficial de 2 páginas** e exportação `.xlsx`.
+
 ## [v5.0.145] - 29 de Dezembro, 2026
 ### Nex-Ai CLINIC (.CONFIG > Financeiro / Cloud Functions) — Backup Semanal Automático em Excel via SMTP (`financeiro@dialize.com.br`)
 - **Agendamento Semanal & Geração em Memória (`functions/financeBackup.js`, `functions/index.js`, `functions/package.json`):**

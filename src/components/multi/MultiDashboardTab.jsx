@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { 
-  getSocialAnamneses, getPsychologyRecords, getPsychologyAnamneses, getNutritionRecords, getNutritionAnamneses, getPhysiotherapyRecords 
+  getSocialAnamneses, getPsychologyRecords, getPsychologyAnamneses, getNutritionRecords, getNutritionAnamneses, getNutritionTrsList, getPhysiotherapyRecords 
 } from '../../services/firebase/multiService';
 import { calcularAlertasVulnerabilidade } from '../../utils/socialAnamnesisQuestions';
 
@@ -17,6 +17,7 @@ export default function MultiDashboardTab({ unitId = 'betim', onSelectTab }) {
   const [psyAnamneses, setPsyAnamneses] = useState([]);
   const [nutriList, setNutriList] = useState([]);
   const [nutriAnamneses, setNutriAnamneses] = useState([]);
+  const [nutriTrsList, setNutriTrsList] = useState([]);
   const [fisioList, setFisioList] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -27,12 +28,13 @@ export default function MultiDashboardTab({ unitId = 'betim', onSelectTab }) {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [soc, psy, psyAnam, nut, nutAnam, fis] = await Promise.all([
+      const [soc, psy, psyAnam, nut, nutAnam, nutTrs, fis] = await Promise.all([
         getSocialAnamneses(unitId),
         getPsychologyRecords(unitId),
         getPsychologyAnamneses(unitId),
         getNutritionRecords(unitId),
         getNutritionAnamneses(unitId),
+        getNutritionTrsList(unitId),
         getPhysiotherapyRecords(unitId)
       ]);
       setSocialList(soc || []);
@@ -40,6 +42,7 @@ export default function MultiDashboardTab({ unitId = 'betim', onSelectTab }) {
       setPsyAnamneses(psyAnam || []);
       setNutriList(nut || []);
       setNutriAnamneses(nutAnam || []);
+      setNutriTrsList(nutTrs || []);
       setFisioList(fis || []);
     } catch (e) {
       console.warn('Erro ao carregar dados do dashboard multi:', e);
@@ -107,7 +110,7 @@ export default function MultiDashboardTab({ unitId = 'betim', onSelectTab }) {
             <Apple size={22} />
           </div>
           <div>
-            <div style={styles.kpiVal}>{nutriAnamneses.length + nutriList.length}</div>
+            <div style={styles.kpiVal}>{nutriAnamneses.length + nutriTrsList.length + nutriList.length}</div>
             <div style={styles.kpiLabel}>Nutrição</div>
             <div style={styles.kpiSub}>Avaliações renais</div>
           </div>

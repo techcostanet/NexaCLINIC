@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Apple, Plus, Search, Save, X, Activity, User, Check, RefreshCw, Edit2,
-  LayoutDashboard, Trash2, PackagePlus, TrendingUp, Sparkles, Package, Users, Utensils, Boxes, ClipboardList
+  LayoutDashboard, Trash2, PackagePlus, TrendingUp, Sparkles, Package, Users, Utensils, Boxes, ClipboardList, FileSpreadsheet
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import { getNutritionRecords, saveNutritionRecord } from '../../services/firebase/multiService';
 import MultiNutritionAnamneseTab from './MultiNutritionAnamneseTab';
+import MultiNutritionTrsTab from './MultiNutritionTrsTab';
 import FoodDashboard from './food/FoodDashboard';
 import FoodMealsTab from './food/FoodMealsTab';
 import FoodWasteTab from './food/FoodWasteTab';
@@ -29,12 +30,15 @@ export default function MultiNutritionTab({ unitId = 'betim', currentUser = null
   const [subTab, setSubTab] = useState('marmitas'); // 'marmitas' | 'pacientes' | 'sobras' | 'estoque'
   const [sobrasSubTab, setSobrasSubTab] = useState('painel'); // 'painel' | 'sobras' | 'entradas' | 'aproveitamento' | 'previsao' | 'produtos'
 
+  // Grupo 1 (Operacional): Marmitas, Sobras, Estoque
+  // Grupo 2 (Clínico): Pacientes, Anamnese, TRS
   const subAbas = [
-    { id: 'marmitas', rotulo: 'Marmitas', icone: Utensils },
-    { id: 'anamnese', rotulo: 'Anamnese', icone: ClipboardList },
-    { id: 'pacientes', rotulo: 'Pacientes', icone: Users },
-    { id: 'sobras', rotulo: 'Sobras', icone: Trash2 },
-    { id: 'estoque', rotulo: 'Estoque', icone: Boxes },
+    { id: 'marmitas', rotulo: 'Marmitas', icone: Utensils, accent: '#059669' },
+    { id: 'sobras', rotulo: 'Sobras', icone: Trash2, accent: '#059669' },
+    { id: 'estoque', rotulo: 'Estoque', icone: Boxes, accent: '#059669' },
+    { id: 'pacientes', rotulo: 'Pacientes', icone: Users, accent: '#059669', dividerBefore: true },
+    { id: 'anamnese', rotulo: 'Anamnese', icone: ClipboardList, accent: '#059669' },
+    { id: 'trs', rotulo: 'TRS', icone: FileSpreadsheet, accent: '#0e7490' },
   ];
 
   const sobrasMenu = [
@@ -296,23 +300,38 @@ export default function MultiNutritionTab({ unitId = 'betim', currentUser = null
         {subAbas.map((tab) => {
           const Icon = tab.icone;
           const isActive = subTab === tab.id;
+          const activeColor = tab.accent || '#059669';
           return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSubTab(tab.id)}
-              style={{
-                ...styles.subTabButton,
-                backgroundColor: isActive ? 'var(--bg-card, #ffffff)' : 'transparent',
-                color: isActive ? '#059669' : 'var(--text-secondary, #64748b)',
-                borderBottom: isActive ? '2px solid #059669' : '2px solid transparent',
-                fontWeight: isActive ? 700 : 500,
-                boxShadow: isActive ? '0 1px 3px rgba(0,0,0,0.04)' : 'none'
-              }}
-            >
-              <Icon size={15} />
-              <span>{tab.rotulo}</span>
-            </button>
+            <React.Fragment key={tab.id}>
+              {tab.dividerBefore && (
+                <div
+                  aria-hidden="true"
+                  style={{
+                    width: '1px',
+                    height: '22px',
+                    backgroundColor: 'var(--border-color, #cbd5e1)',
+                    margin: '0 0.3rem',
+                    alignSelf: 'center',
+                    flexShrink: 0
+                  }}
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => setSubTab(tab.id)}
+                style={{
+                  ...styles.subTabButton,
+                  backgroundColor: isActive ? 'var(--bg-card, #ffffff)' : 'transparent',
+                  color: isActive ? activeColor : 'var(--text-secondary, #64748b)',
+                  borderBottom: isActive ? `2px solid ${activeColor}` : '2px solid transparent',
+                  fontWeight: isActive ? 700 : 500,
+                  boxShadow: isActive ? '0 1px 3px rgba(0,0,0,0.04)' : 'none'
+                }}
+              >
+                <Icon size={15} />
+                <span>{tab.rotulo}</span>
+              </button>
+            </React.Fragment>
           );
         })}
       </div>
@@ -320,8 +339,11 @@ export default function MultiNutritionTab({ unitId = 'betim', currentUser = null
       {/* 1. CONTROLE DE MARMITAS DE FUNCIONÁRIOS */}
       {subTab === 'marmitas' && <FoodMealsTab />}
 
-      {/* 1B. ANAMNESE NUTRICIONAL (LINK PÚBLICO /nutricao + CPF) */}
+      {/* 2. ANAMNESE NUTRICIONAL (LINK PÚBLICO /nutricao + ESCORE MIS) */}
       {subTab === 'anamnese' && <MultiNutritionAnamneseTab unitId={unitId} currentUser={currentUser} />}
+
+      {/* 3. FICHA DE ANAMNESE NUTRICIONAL – TRS (LINK PÚBLICO /trs) */}
+      {subTab === 'trs' && <MultiNutritionTrsTab unitId={unitId} currentUser={currentUser} />}
 
       {/* 2. ESTOQUE DA NUTRIÇÃO (INTEGRADO AO .STOCK) */}
       {subTab === 'estoque' && <NutritionStockTab unitId={unitId} currentUser={currentUser} />}

@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.146',
+      date: '29/12/2026',
+      title: 'Nex-Ai CLINIC (.MULTI > Nutrição) — Nova Ficha TRS (/trs) & Sub-abas Reorganizadas',
+      description: 'Implantado o 2º formulário oficial da Nutrição (Ficha de Anamnese Nutricional – TRS HD/DP) com banco, KPIs, cards, PDF 2 páginas e link público exclusivo (/trs), e reorganizadas as sub-abas de Nutrição.',
+      changes: [
+        { type: 'Sub-abas Reorganizadas', text: 'Nutrição agora agrupa Marmitas, Sobras e Estoque lado a lado, separados de Pacientes, Anamnese e TRS.' },
+        { type: 'Link Exclusivo (/trs)', text: 'Nova rota pública https://nexa-index.web.app/trs (CPF obrigatório, vínculo automático via Cloud Function) separada do link /nutricao.' },
+        { type: 'Ficha TRS + PDF + KPIs', text: 'Todas as 5 seções (incluindo Recordatório 24h com 6 refeições), coleção multi_nutrition_trs, 6 KPIs clicáveis, 4 cards analíticos, PDF oficial de 2 páginas e exportação Excel (.xlsx).' }
+      ]
+    },
+    {
       version: 'v5.0.145',
       date: '29/12/2026',
       title: 'Nex-Ai CLINIC (.CONFIG > Financeiro) — Backup Semanal Automático em Excel via E-mail',

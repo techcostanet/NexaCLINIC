@@ -14,6 +14,12 @@ import {
   normalizeConsumoFrequente
 } from '../../utils/nutritionAnamnesisQuestions';
 import { calcularAlertasPsicologicos, normalizeMultiChoiceArray } from '../../utils/psychologyAnamnesisQuestions';
+import {
+  calcularAlertasTrs,
+  normalizeRecordatorio24h,
+  normalizeTrsArray,
+  TRS_REFEICOES_24H
+} from '../../utils/nutritionTrsQuestions';
 import * as XLSX from 'xlsx';
 import initialPhysiotherapyData from '../../data/initialPhysiotherapyData.json';
 
@@ -22,6 +28,7 @@ const STORAGE_KEY_PSY = 'nexai_multi_psychology_records';
 const STORAGE_KEY_PSY_ANAMNESE = 'nexai_multi_psychology_anamnesis';
 const STORAGE_KEY_NUTRI = 'nexai_multi_nutrition_records';
 const STORAGE_KEY_NUTRI_ANAMNESE = 'nexai_multi_nutrition_anamnesis';
+const STORAGE_KEY_NUTRI_TRS = 'nexai_multi_nutrition_trs';
 const STORAGE_KEY_FISIO = 'nexai_multi_physiotherapy_records';
 
 // Base mock inicial realista para resiliência offline e demonstração clínica imediata
@@ -670,6 +677,276 @@ export function exportNutritionAnamnesesToExcel(list, filename = 'Avaliacao_Nutr
   const worksheet = XLSX.utils.json_to_sheet(rows);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Avaliação Nutricional');
+  XLSX.writeFile(workbook, filename);
+}
+
+// -------------------------------------------------------------
+// NUTRIÇÃO: FICHA DE ANAMNESE NUTRICIONAL – TRS (/trs)
+// -------------------------------------------------------------
+
+function getLocalNutritionTrsList() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_NUTRI_TRS);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {
+    console.warn('Erro ao ler fichas TRS locais:', e);
+  }
+  return [];
+}
+
+function setLocalNutritionTrsList(data) {
+  try {
+    localStorage.setItem(STORAGE_KEY_NUTRI_TRS, JSON.stringify(data));
+  } catch (e) {
+    console.warn('Erro ao salvar fichas TRS locais:', e);
+  }
+}
+
+export async function lookupPatientByCpfNutritionTrsPublic(cpf) {
+  const digits = cleanCpfDigits(cpf);
+  if (digits.length !== 11) {
+    return { found: false, patient: null, existingAnamnese: null, latestLab: null };
+  }
+
+  if (USE_MOCK) {
+    try {
+      const [patMod, labMod] = await Promise.all([
+        import('../../data/allEnrichedPatients.json'),
+        import('../../data/allPatientLabExams.json').catch(() => ({ default: [] }))
+      ]);
+      const list = patMod.default || patMod || [];
+      const found = list.find(p => cleanCpfDigits(p.cpf) === digits);
+      if (!found) return { found: false, patient: null, existingAnamnese: null, latestLab: null };
+      const localList = getLocalNutritionTrsList();
+      const existing = localList.find(a => a.patientId === found.id || cleanCpfDigits(a.cpf) === digits) || null;
+      const labs = (labMod.default || labMod || []).filter(e =>
+        e.patientId === found.id || cleanCpfDigits(e.cpf) === digits
+      );
+      const misLabs = extractLatestMisLabs(labs);
+      const latestLab = (misLabs.albumin !== null || misLabs.ironBindingCapacity !== null) ? misLabs : null;
+      return {
+        found: true,
+        patient: {
+          id: found.id,
+          name: found.name || '',
+          cpf: formatCpf(digits),
+          chartNumber: found.chartNumber || '',
+          unitId: found.unitId || 'betim',
+          birthDate: found.birthDate || '',
+          gender: found.gender || found.sexo || '',
+          admissionDate: found.admissionDate || '',
+          dialysisFrequency: found.dialysisFrequency || '',
+          phone: found.phone || '',
+          phoneSecondary: found.phoneSecondary || '',
+          address: found.address || '',
+          neighborhood: found.neighborhood || '',
+          city: found.city || '',
+          room: found.room || '',
+          shift: found.shift || '',
+          dryWeight: found.dryWeight || found.pesoSeco || '',
+          treatmentType: found.treatmentType || found.tipoTratamento || ''
+        },
+        existingAnamnese: existing,
+        latestLab
+      };
+    } catch {
+      return { found: false, patient: null, existingAnamnese: null, latestLab: null };
+    }
+  }
+
+  const res = await fetch('https://us-central1-nexa-index.cloudfunctions.net/lookupPatientByCpfForNutritionTrs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ data: { cpf: digits } })
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json?.error) {
+    throw new Error(json?.error?.message || `HTTP ${res.status}`);
+  }
+  return json?.result || { found: false, patient: null, existingAnamnese: null, latestLab: null };
+}
+
+export async function getNutritionTrsList(unitId = null) {
+  if (USE_MOCK) {
+    const all = getLocalNutritionTrsList();
+    if (unitId && unitId !== 'all') {
+      return all.filter(item => !item.unitId || item.unitId === unitId);
+    }
+    return all;
+  }
+
+  try {
+    const { getFirestore, collection, getDocs, query, where } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    let q = collection(db, 'multi_nutrition_trs');
+    if (unitId && unitId !== 'all') {
+      q = query(q, where('unitId', '==', unitId));
+    }
+    const snap = await getDocs(q);
+    const docs = snap.docs
+      .map(doc => ({ id: doc.id, ...doc.data() }))
+      .sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    setLocalNutritionTrsList(docs);
+    return docs;
+  } catch (err) {
+    console.warn('Firestore offline, utilizando cache local de fichas TRS:', err);
+    const local = getLocalNutritionTrsList();
+    return unitId && unitId !== 'all' ? local.filter(i => !i.unitId || i.unitId === unitId) : local;
+  }
+}
+
+export async function getNutritionTrsByPatientId(patientId) {
+  if (!patientId) return null;
+  const list = await getNutritionTrsList();
+  return list.find(item => item.patientId === patientId) || null;
+}
+
+export async function saveNutritionTrs(trsData, currentUser = null) {
+  const now = new Date().toISOString();
+  const cpfDigits = cleanCpfDigits(trsData.cpf || trsData.cpfDigits || '');
+  const cpfFormatted = cpfDigits ? formatCpf(cpfDigits) : '';
+  const linkedPatientId = String(trsData.patientId || '').trim();
+  const id = trsData.id || (linkedPatientId ? `nut-trs-pat-${linkedPatientId}` : `nut-trs-${Date.now()}`);
+
+  const record = {
+    ...trsData,
+    id,
+    cpf: cpfFormatted,
+    cpfDigits,
+    sintomasGi: normalizeTrsArray(trsData.sintomasGi),
+    estadoFisico: normalizeTrsArray(trsData.estadoFisico),
+    comportamento: normalizeTrsArray(trsData.comportamento),
+    usoSal: normalizeTrsArray(trsData.usoSal),
+    recordatorio24h: normalizeRecordatorio24h(trsData.recordatorio24h),
+    patientId: linkedPatientId,
+    patientLinked: Boolean(trsData.patientLinked || linkedPatientId),
+    unitId: trsData.unitId || 'betim',
+    dataAvaliacao: trsData.dataAvaliacao || now.slice(0, 10),
+    updatedAt: now,
+    updatedBy: currentUser?.name || currentUser?.email || (trsData.origemPreenchimento === 'paciente' ? 'Portal Público (/trs)' : 'Sistema')
+  };
+
+  if (!trsData.createdAt) {
+    record.createdAt = now;
+  }
+
+  if (!USE_MOCK) {
+    const { getFirestore, doc, setDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    await setDoc(doc(db, 'multi_nutrition_trs', id), record, { merge: true });
+  }
+
+  const localList = getLocalNutritionTrsList();
+  const existingIdx = localList.findIndex(x => x.id === id);
+  if (existingIdx >= 0) {
+    localList[existingIdx] = record;
+  } else {
+    localList.unshift(record);
+  }
+  setLocalNutritionTrsList(localList);
+
+  return record;
+}
+
+export async function deleteNutritionTrs(id, currentUser = null) {
+  if (!id) return false;
+  const localList = getLocalNutritionTrsList().filter(x => x.id !== id);
+  setLocalNutritionTrsList(localList);
+
+  if (!USE_MOCK) {
+    try {
+      const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      await deleteDoc(doc(db, 'multi_nutrition_trs', id));
+    } catch (err) {
+      console.warn('Erro ao remover ficha TRS no Firestore:', err);
+    }
+  }
+  return true;
+}
+
+export function exportNutritionTrsToExcel(list, filename = 'Anamnese_Nutricional_TRS.xlsx') {
+  if (!list || list.length === 0) return;
+
+  const rows = list.map((a, idx) => {
+    const alertas = calcularAlertasTrs(a).map(al => al.rotulo).join('; ');
+    const rec = normalizeRecordatorio24h(a.recordatorio24h);
+    const mealCols = {};
+    for (const m of TRS_REFEICOES_24H) {
+      const parts = [rec[m.key]?.alimento, rec[m.key]?.quantidade].filter(Boolean);
+      mealCols[m.label] = parts.join(' — ');
+    }
+
+    return {
+      'Nº': idx + 1,
+      'Data': a.dataAvaliacao || '',
+      'Paciente': a.nomeCompleto || 'NÃO INFORMADO',
+      'CPF': a.cpf || '',
+      'Vínculo': (a.patientLinked || a.patientId) ? 'Vinculado' : 'Pendente',
+      'Idade': a.idade || '',
+      'Sexo': a.sexo || '',
+      'Cidade': a.cidade || '',
+      'TRS': a.trsTipo || '',
+      'Turno': a.turno || '',
+      'Escala': a.escala || '',
+      'Salão': a.salao || '',
+      'Transferência': a.transferencia || '',
+      'Comorbidades': a.comorbidades === 'Sim' ? `Sim (${a.comorbidadesQuais || ''})` : (a.comorbidades || ''),
+      'Apetite': a.apetite || '',
+      'Variação Apetite': a.apetiteVariacao || '',
+      'Tempo / Causa': a.apetiteTempoCausa || '',
+      'Mastigação/Deglutição': a.disturbiosMastigacaoDegluticao || '',
+      'Sintomas GI': normalizeTrsArray(a.sintomasGi).join(', '),
+      'Alergia': a.alergiaIntolerancia === 'Sim' ? `Sim (${a.alergiaQuais || ''})` : (a.alergiaIntolerancia || ''),
+      'Intestino': a.intestino || '',
+      'Diurese': a.diurese === 'Normal' && a.diurese24hMl ? `Normal (${a.diurese24hMl} mL)` : (a.diurese || ''),
+      'Mora com': a.moraCom || '',
+      'Prepara refeições': a.preparaRefeicoes || '',
+      'Come fora': a.comeFora || '',
+      'Atividade física': a.atividadeFisica === 'Sim' ? `Sim (${a.atividadeTipoFreq || ''})` : (a.atividadeFisica || ''),
+      'Tabagismo': a.tabagismo === 'Sim' ? `Sim (${a.tabagismoQtd || ''})` : (a.tabagismo || ''),
+      'Etilismo': a.etilismo === 'Sim' ? `Sim (${a.etilismoQualFreq || ''})` : (a.etilismo || ''),
+      'Ingestão hídrica/dia': a.ingestaoHidricaDia || '',
+      'Suplemento': a.suplementoModulo === 'Sim' ? `Sim (${a.suplementoQualQtd || ''})` : (a.suplementoModulo || ''),
+      'Estado físico': normalizeTrsArray(a.estadoFisico).join(', '),
+      'Edema': a.edema === 'Com' ? `Com (${a.edemaLocal || ''})` : (a.edema || ''),
+      'Lesões/úlceras': a.lesoesUlceras === 'Sim' ? `Sim (${a.lesoesLocal || ''})` : (a.lesoesUlceras || ''),
+      'Comportamento': normalizeTrsArray(a.comportamento).join(', '),
+      'Mobilidade': a.mobilidade || '',
+      'Observações físicas': a.observacoesFisico || '',
+      ...mealCols,
+      'Fim de semana': a.fimDeSemana || '',
+      'Preferências': a.preferenciasAlimentares || '',
+      'Sal': a.sal === 'Sim' ? `Sim (${a.salTipo || ''} / ${a.salQuantidade || ''})` : (a.sal || ''),
+      'Uso do sal': normalizeTrsArray(a.usoSal).join(', '),
+      'Temperos/ervas': a.temperosErvas === 'Sim' ? `Sim (${a.temperosQuais || ''})` : (a.temperosErvas || ''),
+      'Alteração peso 6m': a.alteracaoPeso6m === 'Sim' ? `Sim (${a.alteracaoPesoCausa || ''})` : (a.alteracaoPeso6m || ''),
+      'Peso seco': a.pesoSeco || '',
+      'Peso pré-HD': a.pesoPreHd || '',
+      'Peso pós-HD': a.pesoPosHd || '',
+      'Altura': a.altura || '',
+      'IMC': a.imc || '',
+      'Classificação IMC': a.classificacaoImc || '',
+      'Peso ideal': a.pesoIdeal || '',
+      'CB': a.cb || '',
+      'Ad%': a.adPercentual || '',
+      'Classificação CB': a.cbClassificacao || '',
+      'CP': a.cp || '',
+      'GET (kcal/dia)': a.getKcalDia || '',
+      'PTN (g/dia)': a.ptnGDia || '',
+      'DN': a.dn || '',
+      'Dieta prévia': a.dietaPrevia === 'Sim' ? `Sim (${a.dietaPreviaQual || ''})` : (a.dietaPrevia || ''),
+      'Alertas': alertas,
+      'Conduta': a.condutaNutricional || '',
+      'Responsável': `${a.responsavelTecnico || ''} ${a.crnResponsavel || ''}`.trim(),
+      'Status': a.statusAcompanhamento || 'Triagem',
+      'Origem': a.origemPreenchimento === 'paciente' ? 'Link Paciente (/trs)' : 'Nutrição'
+    };
+  });
+
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Anamnese TRS');
   XLSX.writeFile(workbook, filename);
 }
 

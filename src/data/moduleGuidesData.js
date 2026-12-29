@@ -3707,6 +3707,10 @@ export const MODULE_GUIDES = {
         desc: '6 KPIs clicáveis (Respondidos com vinculados, Prioritários, Alimentos, Transporte, Risco e Contato) e 4 cards analíticos em tempo real com barras proporcionais (Renda, Moradia, Transporte e Apoio).'
       },
       {
+        title: 'Ficha de Anamnese Nutricional – TRS (HD / DP) com Link Exclusivo (/trs)',
+        desc: 'Sub-aba independente "TRS" em Nutrição (ao lado de Pacientes e Anamnese) para o 2º formulário oficial Dialize: Identificação, Triagem Clínica/GI/Renal, Contexto Social/Hábitos/Exame Físico, Recordatório Alimentar 24h (6 refeições + sal) e Antropometria/Necessidades/Conduta. Opera na coleção própria multi_nutrition_trs com link público exclusivo (/trs), vínculo obrigatório por CPF, 6 KPIs clicáveis (Respondidos, Risco, Sintomas, Diurese, Sal, Suplemento), 4 cards analíticos (Apetite, Sintomas, Diurese, Mobilidade), PDF oficial de 2 páginas e exportação Excel (.xlsx).'
+      },
+      {
         title: 'Escore MIS Completo (Kalantar-Zadeh et al., 2001) Integrado ao LIS e .BI',
         desc: 'Protocolo validado de Desnutrição e Inflamação (0 a 30 pontos) totalmente conectado: as respostas do paciente no /nutricao pré-preenchem os Itens 1 a 4, o cadastro estima o tempo em diálise (Item 5), o IMC pontua automaticamente o Item 8 e os exames laboratoriais LIS (Albumina e TIBC/CTLF) pontuam os Itens 9 e 10. Inclui Guia Rápido de exame físico (Itens 6 e 7), PDF oficial A4 e atualização automática dos indicadores "Risco Nutricional (Escore MIS > 5)" e "Escore MIS Médio" no módulo .BI.'
       },
@@ -3997,6 +4001,10 @@ export const MODULE_GUIDES = {
       {
         pergunta: 'Como funciona o cálculo de Previsão Preditiva com IA para compras de alimentos?',
         resposta: 'O algoritmo analisa a média diária de consumo real e a taxa de descarte histórico de cada alimento nos últimos 60 dias. Aplicando o horizonte de dias selecionado (ex: 7 ou 14 dias) e a margem de segurança definida, a IA calcula a quantidade exata recomendada para compra, estima o investimento total e projeta a economia financeira gerada ao reduzir excessos de produção e descartes.'
+      },
+      {
+        pergunta: 'Qual a diferença entre as abas Anamnese (/nutricao) e TRS (/trs) na Nutrição?',
+        resposta: 'São dois formulários totalmente separados, com bancos de dados, KPIs, cards, PDFs e links públicos independentes. A aba Anamnese (/nutricao) reúne o Relatório de Avaliação e Conduta Nutricional + Escore MIS; a aba TRS (/trs) reúne a Ficha de Anamnese Nutricional – TRS (HD / DP) com Recordatório Alimentar de 24h, Exame Físico e Necessidades Nutricionais. As sub-abas estão agrupadas em Marmitas, Sobras e Estoque | Pacientes, Anamnese e TRS.'
       },
       {
         pergunta: 'Como o Escore MIS é calculado e conectado aos exames e ao .BI?',
