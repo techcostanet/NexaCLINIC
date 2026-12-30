@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.161',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE) — Leitura Nativa de Guia GFD (FGTS Digital / PIX)',
+      description: 'Ensina o leitor de boletos a reconhecer nativamente a GFD — Guia do FGTS Digital (regular ou Consignado) com PIX Copia e Cola EMV, e cadastra a guia de Consignado 10/2026 de Taguatinga.',
+      changes: [
+        { type: 'Novo Modelo', text: 'Parser de boletos (PDF e imagem) e motor de modelos passam a reconhecer GFD — Guia do FGTS Digital, extraindo vencimento, valor, identificador, competência, tag, composição, empregador, unidade (Betim ou Taguatinga) e PIX Copia e Cola.' },
+        { type: 'Contas a Pagar', text: 'Importação de GFD preenche automaticamente fornecedor, descrição, nº documento, centro 3.2, categoria, pagamento PIX, unidade detectada e preserva espaços legítimos do EMV no campo Código e no botão Copiar.' },
+        { type: 'Taguatinga', text: 'Cadastrada a GFD Consignado Comp. 10/2026 (Identificador 0526123082695523-0, vencimento 31/12/2026, R$ 3.183,90) como Pendente em Contas a Pagar de Taguatinga.' }
+      ]
+    },
+    {
       version: 'v5.0.160',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE) — Sincronização de Unidade ao Editar Acordo & VFB em Taguatinga',

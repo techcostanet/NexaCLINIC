@@ -58,7 +58,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Gestão de Boletos & Cópia em 1 Clique',
-        desc: 'Visualização direta do PDF/imagem do boleto e botão de cópia instantânea da linha digitável para agendamento no Internet Banking sem risco de erros de digitação.'
+        desc: 'Visualização direta do PDF/imagem do boleto e botão de cópia instantânea da linha digitável ou PIX Copia e Cola para agendamento no Internet Banking sem risco de erros de digitação. Reconhece automaticamente guias GFD — Guia do FGTS Digital (regular ou Consignado), preenchendo vencimento, valor, identificador, competência, unidade (Betim ou Taguatinga), centro de custo 3.2, forma de pagamento PIX e código EMV completo.'
       },
       {
         title: 'Remessa Bancária CNAB 240 (Banco Sicoob 756)',

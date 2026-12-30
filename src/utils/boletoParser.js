@@ -219,9 +219,312 @@ export function dueFactorToIsoDate(factorInput) {
 }
 
 /**
+ * Verifica se uma string é um código PIX Copia e Cola (EMV BR Code)
+ */
+export function isPixCopyPaste(value) {
+  if (!value) return false;
+  const compact = String(value).replace(/\s+/g, '').trim();
+  return compact.length >= 40 && compact.startsWith('000201') && /br\.gov\.bcb\.pix/i.test(compact);
+}
+
+/**
+ * Normaliza código de pagamento preservando PIX Copia e Cola EMV alfanumérico
+ * e mantendo cleanDigitableLine para linhas digitáveis numéricas FEBRABAN.
+ */
+export function normalizePaymentCode(value) {
+  if (!value) return '';
+  if (isPixCopyPaste(value)) {
+    return String(value).replace(/[\r\n\t]+/g, '').trim();
+  }
+  return cleanDigitableLine(value);
+}
+
+/**
+ * Extrai código PIX Copia e Cola (EMV BR Code) de texto/linhas de boleto ou guia governamental (ex.: GFD FGTS Digital).
+ * Preserva espaços internos legítimos do campo Merchant Name (ex.: "CAIXA ECONOMICA FEDERAL") para não invalidar o CRC16.
+ */
+export function extractPixCopyPaste(rawText = '', rawLines = []) {
+  const lines = Array.isArray(rawLines) && rawLines.length > 0
+    ? rawLines
+    : String(rawText || '').split(/\r?\n/);
+
+  for (let i = 0; i < lines.length; i++) {
+    const norm = normalizeTextToken(lines[i]);
+    if (norm.includes('PIX COPIA E COLA')) {
+      let acc = '';
+      // Verifica se o EMV já começou na mesma linha após ":"
+      const afterColon = lines[i].split(':').slice(1).join(':').trim();
+      if (afterColon.startsWith('000201')) {
+        acc = afterColon;
+      }
+      for (let k = i + 1; k < Math.min(i + 6, lines.length); k++) {
+        const segNorm = normalizeTextToken(lines[k]);
+        if (segNorm.startsWith('PAYLOAD LOCATION') || segNorm.startsWith('OBSERVACOES') || segNorm.startsWith('AUTENTICACAO')) {
+          break;
+        }
+        const cleaned = String(lines[k] || '').trim();
+        if (!cleaned) continue;
+        if (!acc && !cleaned.startsWith('000201')) continue;
+        acc += cleaned;
+        if (/6304[0-9A-Fa-f]{4}$/.test(acc)) break;
+      }
+      const crcMatch = acc.match(/(000201[^\r\n]{40,}?6304[0-9A-Fa-f]{4})/);
+      if (crcMatch && isPixCopyPaste(crcMatch[1])) {
+        return crcMatch[1].trim();
+      }
+      if (isPixCopyPaste(acc)) return acc.trim();
+    }
+  }
+
+  // Fallback global no texto completo (preserva espaços internos legítimos do EMV)
+  const textStr = String(rawText || '');
+  const exactEmvMatch = textStr.match(/(000201[^\r\n]{40,}?6304[0-9A-Fa-f]{4})/);
+  if (exactEmvMatch && isPixCopyPaste(exactEmvMatch[1])) {
+    return exactEmvMatch[1].trim();
+  }
+
+  return '';
+}
+
+function parsePtBrMoneyValue(raw) {
+  if (!raw) return 0;
+  const normalized = String(raw).replace(/[^\d.,]/g, '').replace(/\./g, '').replace(',', '.');
+  const val = parseFloat(normalized);
+  return Number.isFinite(val) && val > 0 ? Math.round(val * 100) / 100 : 0;
+}
+
+function parseBrDateToIso(raw) {
+  if (!raw) return '';
+  const m = String(raw).match(/(\d{2})[/.-](\d{2})[/.-](\d{4})/);
+  if (!m) return '';
+  return `${m[3]}-${m[2]}-${m[1]}`;
+}
+
+/**
+ * Parser nativo para GFD — Guia do FGTS Digital (Caixa Econômica Federal / Ministério do Trabalho e Emprego).
+ * Suporta guias de Consignado, FGTS Mensal/Rescisório ou ambas as composições.
+ */
+export function parseFgtsDigitalGuide(rawText = '', rawLines = []) {
+  const lines = Array.isArray(rawLines) && rawLines.length > 0
+    ? rawLines.map(l => String(l || '').trim()).filter(Boolean)
+    : String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const fullText = rawText || lines.join('\n');
+  const normFull = normalizeTextToken(fullText);
+
+  const isFgtsDigital =
+    normFull.includes('GFD - GUIA DO FGTS DIGITAL') ||
+    normFull.includes('GUIA DO FGTS DIGITAL') ||
+    normFull.includes('FGTSDIGITAL.SISTEMA.GOV.BR') ||
+    (
+      normFull.includes('FGTS DIGITAL') &&
+      (normFull.includes('VALOR A RECOLHER') || normFull.includes('TOTAL DA GUIA') || normFull.includes('PIX COPIA E COLA'))
+    );
+
+  if (!isFgtsDigital) return null;
+
+  // 1. Vencimento ("Pagar este documento até")
+  let dueDate = '';
+  for (let i = 0; i < lines.length; i++) {
+    if (normalizeTextToken(lines[i]).includes('PAGAR ESTE DOCUMENTO ATE')) {
+      for (let k = i; k < Math.min(i + 4, lines.length); k++) {
+        const d = parseBrDateToIso(lines[k]);
+        if (d) {
+          dueDate = d;
+          break;
+        }
+      }
+      if (dueDate) break;
+    }
+  }
+  if (!dueDate) {
+    const dueMatch = fullText.match(/pagar\s+este\s+documento\s+at[eé][\s\S]{0,120}?(\d{2}[/.-]\d{2}[/.-]\d{4})/i);
+    if (dueMatch) dueDate = parseBrDateToIso(dueMatch[1]);
+  }
+
+  // 2. Valor total ("Total da Guia:" ou "Valor a recolher")
+  let amount = 0;
+  const totalGuiaMatch = fullText.match(/total\s+da\s+guia[:\s]*R?\$?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})/i);
+  if (totalGuiaMatch) {
+    amount = parsePtBrMoneyValue(totalGuiaMatch[1]);
+  }
+  if (!amount) {
+    for (let i = 0; i < lines.length; i++) {
+      if (normalizeTextToken(lines[i]).includes('VALOR A RECOLHER')) {
+        for (let k = i + 1; k < Math.min(i + 4, lines.length); k++) {
+          const matches = lines[k].match(/[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}/g);
+          if (matches && matches.length > 0) {
+            amount = parsePtBrMoneyValue(matches[matches.length - 1]);
+            break;
+          }
+        }
+        if (amount) break;
+      }
+    }
+  }
+
+  // 3. Identificador & Tag
+  let documentNumber = '';
+  let tag = '';
+  for (let i = 0; i < lines.length; i++) {
+    if (normalizeTextToken(lines[i]).includes('IDENTIFICADOR')) {
+      for (let k = i; k < Math.min(i + 3, lines.length); k++) {
+        const idMatch = lines[k].match(/\b(\d{12,20}-\d)\b/);
+        if (idMatch) {
+          documentNumber = idMatch[1];
+          const afterId = lines[k].slice(lines[k].indexOf(idMatch[1]) + idMatch[1].length).trim();
+          const beforeAmount = afterId.replace(/\s+[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}\s*$/, '').trim();
+          if (beforeAmount) tag = beforeAmount;
+          break;
+        }
+      }
+      if (documentNumber) break;
+    }
+  }
+  if (!documentNumber) {
+    const fallbackId = fullText.match(/\b(\d{12,20}-\d)\b/);
+    if (fallbackId) documentNumber = fallbackId[1];
+  }
+
+  // 4. Empregador (CPF/CNPJ raiz + Nome/Razão Social)
+  let employerCnpjRoot = '';
+  let employerName = '';
+  for (const line of lines) {
+    const empMatch = line.match(/^\s*(\d{2}\.\d{3}\.\d{3}(?:\/\d{4}-\d{2})?)\s+(.+)$/);
+    if (empMatch) {
+      employerCnpjRoot = empMatch[1];
+      employerName = empMatch[2]
+        .replace(/\s+[àa]s\s+\d{2}:\d{2}(?::\d{2})?(?:\s*\([^)]*\))?.*$/i, '')
+        .trim();
+      break;
+    }
+  }
+
+  // 5. Detecção automática da unidade (Taguatinga / Betim)
+  const normEmployer = normalizeTextToken(employerName);
+  const cnpjDigits = cleanDigitableLine(employerCnpjRoot);
+  let detectedUnitId = '';
+  let detectedUnitName = '';
+  if (normEmployer.includes('TAGUATINGA') || cnpjDigits.startsWith('50797062') || normFull.includes('DIALIZE TAGUATINGA')) {
+    detectedUnitId = 'taguatinga';
+    detectedUnitName = 'Taguatinga';
+  } else if (normEmployer.includes('BETIM') || normFull.includes('DIALIZE BETIM')) {
+    detectedUnitId = 'betim';
+    detectedUnitName = 'Betim';
+  }
+
+  // 6. Competência (MM/YYYY e YYYY-MM)
+  let competence = '';
+  const tagCompMatch = tag.match(/\b(0[1-9]|1[0-2])\/(20\d{2})\b/);
+  if (tagCompMatch) {
+    competence = `${tagCompMatch[1]}/${tagCompMatch[2]}`;
+  } else {
+    for (let i = 0; i < lines.length; i++) {
+      if (normalizeTextToken(lines[i]).includes('COMPETENCIA')) {
+        for (let k = i; k < Math.min(i + 3, lines.length); k++) {
+          const cm = lines[k].match(/\b(0[1-9]|1[0-2])\/(20\d{2})\b/);
+          if (cm) {
+            competence = `${cm[1]}/${cm[2]}`;
+            break;
+          }
+        }
+        if (competence) break;
+      }
+    }
+  }
+  const competenceIso = competence ? `${competence.slice(3, 7)}-${competence.slice(0, 2)}` : '';
+
+  // 7. Composição (FGTS regular vs. Consignado)
+  const noRegularFgts = normFull.includes('NAO HA INFORMACOES DE RECOLHIMENTOS DO FGTS');
+  const totalConsignadoMatch = fullText.match(/total\s+consignado[:\s]*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})(?:\s+([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}))?(?:\s+([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}))?/i);
+  const totalFgtsMatch = fullText.match(/total\s+(?:recolhimentos\s+)?fgts[:\s]*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})/i);
+
+  const consignadoAmount = totalConsignadoMatch ? parsePtBrMoneyValue(totalConsignadoMatch[1]) : 0;
+  const consignadoCharges = (totalConsignadoMatch && totalConsignadoMatch[2]) ? parsePtBrMoneyValue(totalConsignadoMatch[2]) : 0;
+  const regularFgtsAmount = totalFgtsMatch ? parsePtBrMoneyValue(totalFgtsMatch[1]) : 0;
+  const isConsignado = Boolean(totalConsignadoMatch || consignadoAmount > 0);
+  const hasRegularFgts = Boolean(!noRegularFgts && (regularFgtsAmount > 0 || normFull.includes('TOTAL FGTS')));
+
+  // 8. Data de geração e Payload Location
+  let generationDate = '';
+  const genMatch = fullText.match(/data\s+de\s+gera[cç][aã]o\s+da\s+guia[:\s]*(\d{2}\/\d{2}\/\d{4}(?:\s+[àa]s\s+\d{2}:\d{2}(?::\d{2})?)?)/i);
+  if (genMatch) generationDate = genMatch[1].replace(/\s+[àa]s\s+/i, ' ').trim();
+
+  let payloadLocation = '';
+  const locMatch = fullText.match(/(pix-qrcode\.caixa\.gov\.br\/api\/v2\/cobv\/[0-9a-f]{32})/i);
+  if (locMatch) payloadLocation = locMatch[1];
+
+  // 9. Descrição e Observações sugeridas
+  let labelType = 'GFD FGTS Digital';
+  if (isConsignado && hasRegularFgts) labelType = 'GFD FGTS Digital + Consignado';
+  else if (isConsignado && noRegularFgts) labelType = 'GFD FGTS Digital (Consignado)';
+  const suggestedDescription = competence ? `${labelType} — Comp. ${competence}` : labelType;
+
+  const fmtBrl = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const noteParts = [];
+  if (tag) noteParts.push(`Tag: ${tag}`);
+  if (regularFgtsAmount > 0) noteParts.push(`FGTS: ${fmtBrl(regularFgtsAmount)}`);
+  if (consignadoAmount > 0) noteParts.push(`Consignado: ${fmtBrl(consignadoAmount)}`);
+  if (consignadoCharges > 0) noteParts.push(`Encargos Consignado: ${fmtBrl(consignadoCharges)}`);
+  if (employerName) {
+    noteParts.push(employerCnpjRoot ? `Empregador: ${employerName} (CNPJ raiz ${employerCnpjRoot})` : `Empregador: ${employerName}`);
+  }
+  if (generationDate) noteParts.push(`Gerada em ${generationDate}`);
+  const instructions = noteParts.join(' | ');
+
+  // 10. PIX Copia e Cola
+  const pixCopyPaste = extractPixCopyPaste(fullText, lines);
+
+  return {
+    isFgtsDigital: true,
+    documentType: 'FGTS_DIGITAL',
+    digitableLine: '',
+    formattedLine: '',
+    barcode: '',
+    pixCopyPaste,
+    dueDate: dueDate || null,
+    amount: amount || null,
+    bankCode: '104',
+    bankName: 'Caixa Econômica Federal (FGTS Digital)',
+    nossoNumero: '',
+    agencyCode: '',
+    wallet: '',
+    barcodeAccountSignature: '',
+    beneficiaryName: 'FGTS Digital — Caixa Econômica Federal',
+    beneficiaryCnpj: '00360305000104',
+    documentDate: parseBrDateToIso(generationDate) || '',
+    processingDate: '',
+    documentNumber,
+    especieDoc: 'GFD',
+    instructions,
+    tag,
+    competence,
+    competenceIso,
+    employerName,
+    employerCnpjRoot,
+    detectedUnitId,
+    detectedUnitName,
+    isConsignado,
+    hasRegularFgts,
+    consignadoAmount,
+    consignadoCharges,
+    regularFgtsAmount,
+    generationDate,
+    payloadLocation,
+    suggestedPaymentMethod: 'PIX',
+    suggestedCostCenterId: '3.2',
+    suggestedCategory: 'Folha de Pagamento & Encargos Sociais',
+    suggestedNatureType: 'Custo Fixo Recorrente',
+    suggestedDescription,
+    matchedModelId: 'builtin-gfd-fgts-digital',
+    matchedModelName: 'GFD — Guia do FGTS Digital (Caixa / MTE)'
+  };
+}
+
+/**
  * Extrai vencimento (YYYY-MM-DD) a partir da linha digitável ou código de barras
  */
 export function extractDueDateFromDigitableLine(digitsOrLine) {
+  if (isPixCopyPaste(digitsOrLine)) return null;
   const digits = cleanDigitableLine(digitsOrLine);
   if (digits.length === 47) {
     return dueFactorToIsoDate(digits.slice(33, 37));
@@ -236,6 +539,7 @@ export function extractDueDateFromDigitableLine(digitsOrLine) {
  * Extrai valor em reais a partir dos dígitos da linha digitável (47/48) ou código de barras (44)
  */
 export function extractAmountFromDigitableLine(digitsOrLine) {
+  if (isPixCopyPaste(digitsOrLine)) return null;
   const digits = cleanDigitableLine(digitsOrLine);
   if (!digits) return null;
 
@@ -760,6 +1064,19 @@ function buildParsedBoletoResult({
   rawLines = [],
   usedOcr = false
 }) {
+  // Detecta primeiro Guia GFD (FGTS Digital / PIX-only) para preservar o EMV e evitar override por outros modelos
+  const fgtsGuide = parseFgtsDigitalGuide(rawText, rawLines);
+  if (fgtsGuide) {
+    return {
+      ...fgtsGuide,
+      dueDate: fgtsGuide.dueDate || dueDate || null,
+      amount: (fgtsGuide.amount && fgtsGuide.amount > 0) ? fgtsGuide.amount : ((amount && amount > 0) ? amount : null),
+      usedOcr,
+      rawLines,
+      rawText
+    };
+  }
+
   let finalLine = cleanDigitableLine(digitableLine);
   let finalBarcode = cleanDigitableLine(barcode);
 
@@ -773,11 +1090,13 @@ function buildParsedBoletoResult({
   const lineAmount = extractAmountFromDigitableLine(finalLine || finalBarcode);
   const meta = extractBankMetadata(finalLine || finalBarcode);
   const textFields = extractStructuredBoletoTextFields(rawText, rawLines);
+  const pixCopyPaste = extractPixCopyPaste(rawText, rawLines);
 
   const baseResult = {
     digitableLine: finalLine,
     formattedLine: formatDigitableLine(finalLine),
     barcode: finalBarcode || meta.barcode || '',
+    pixCopyPaste,
     dueDate: dueDate || lineDueDate || null,
     amount: (amount && amount > 0) ? amount : (lineAmount || null),
     bankCode: meta.bankCode,
@@ -793,6 +1112,8 @@ function buildParsedBoletoResult({
     documentNumber: textFields.documentNumber || '',
     especieDoc: textFields.especieDoc || '',
     instructions: textFields.instructions || '',
+    isFgtsDigital: false,
+    documentType: pixCopyPaste && !finalLine ? 'PIX_GUIDE' : 'BOLETO',
     usedOcr,
     rawLines,
     rawText,
@@ -979,9 +1300,9 @@ export async function parseBoletoPdf(arrayBuffer) {
 
     if (!dueDate) {
       const explicitDueMatch =
-        fullText.match(/(?:data\s+de\s+vencimento|vencimento)[:\s]*([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{4})/i) ||
+        fullText.match(/(?:data\s+de\s+vencimento|vencimento|pagar\s+este\s+documento\s+at[eé])[:\s]*([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{4})/i) ||
         fullText.match(/vencimento\s+em\s+([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{4})/i) ||
-        fullText.match(/data\s+de\s+vencimento[\s\S]{1,45}?([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{4})/i);
+        fullText.match(/(?:data\s+de\s+vencimento|pagar\s+este\s+documento\s+at[eé])[\s\S]{1,120}?([0-9]{2}[/.-][0-9]{2}[/.-][0-9]{4})/i);
 
       if (explicitDueMatch) {
         const rawDate = explicitDueMatch[1].replace(/[.-]/g, '/');
@@ -1016,7 +1337,7 @@ export async function parseBoletoPdf(arrayBuffer) {
     }
 
     if (!amount) {
-      const valMatch = fullText.match(/(?:valor\s+do\s+doc(?:umento)?|valor\s+a\s+pagar|valor\s+cobrado|valor|total\s+a\s+pagar)[:\s]*R?\$?\s*([0-9\.,]+)/i);
+      const valMatch = fullText.match(/(?:total\s+da\s+guia|valor\s+do\s+doc(?:umento)?|valor\s+a\s+recolher|valor\s+a\s+pagar|valor\s+cobrado|valor|total\s+a\s+pagar)[:\s]*R?\$?\s*([0-9\.,]+)/i);
       if (valMatch) {
         const rawVal = valMatch[1].replace(/\./g, '').replace(',', '.');
         amount = parseFloat(rawVal) || 0;

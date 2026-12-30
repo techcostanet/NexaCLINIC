@@ -1,3 +1,16 @@
+## [v5.0.161] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE) — Leitura Nativa de Guia GFD (FGTS Digital / PIX)
+- **Modelo oficial `builtin-gfd-fgts-digital` (`documentModelsEngine.js`, `boletoParser.js`):**
+  - Reconhecimento nativo de **GFD — Guia do FGTS Digital** (Caixa Econômica Federal / MTE), tanto em formato **Consignado** quanto **FGTS regular**.
+  - Novos helpers exportados: `isPixCopyPaste`, `normalizePaymentCode`, `extractPixCopyPaste` e `parseFgtsDigitalGuide`, preservando espaços internos legítimos do payload EMV (ex.: `CAIXA ECONOMICA FEDERAL`) para manter o CRC16 válido.
+  - Proteção em `extractDueDateFromDigitableLine` e `extractAmountFromDigitableLine` para ignorar strings PIX EMV.
+  - Extração automática de vencimento (`Pagar este documento até`), valor (`Total da Guia` / `Valor a recolher`), identificador, tag, competência, composição, empregador, unidade (`Betim` / `Taguatinga`) e `payloadLocation`.
+- **Integração no Contas a Pagar (`FinancePanel.jsx`, `moduleGuidesData.js`):**
+  - `handleManualBoletoUpload` preenche automaticamente fornecedor, descrição, nº documento, competência, centro `3.2`, categoria `Folha de Pagamento & Encargos Sociais`, pagamento `PIX`, unidade detectada e código PIX Copia e Cola.
+  - Campo **`Código`** e botões **`Copiar`** / preview passam a aceitar e identificar PIX Copia e Cola sem remover letras ou espaços.
+- **Lançamento em Taguatinga (`Firestore`):**
+  - Cadastrado `accounts_payable/pay-taguatinga-fgts-0526123082695523-0` (`Taguatinga`, `R$ 3.183,90`, vencimento `31/12/2026`, `Comp. 10/2026`, centro `3.2`, `PIX`, `Pendente`).
+
 ## [v5.0.160] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE) — Sincronização de Unidade ao Editar Acordo & VFB em Taguatinga
 - **Migração de dados (`Firestore`):**

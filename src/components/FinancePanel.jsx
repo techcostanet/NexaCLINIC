@@ -46,7 +46,7 @@ import {
 } from 'lucide-react';
 
 import { dbService } from '../firebase';
-import { parseBoletoPdf, parseBoletoImage, cleanDigitableLine, extractDueDateFromDigitableLine } from '../utils/boletoParser';
+import { parseBoletoPdf, parseBoletoImage, extractDueDateFromDigitableLine, isPixCopyPaste, normalizePaymentCode } from '../utils/boletoParser';
 import { parseOfxContent, parseCsvStatement, matchStatementWithTitles } from '../utils/ofxParser';
 import FinanceReportsModal from './FinanceReportsModal';
 import CnabExportModal from './CnabExportModal';
@@ -1921,10 +1921,13 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
           console.warn('Aviso: falha no upload do boleto para storage:', uploadErr);
         }
       }
+      const paymentCode = parsed.digitableLine || parsed.pixCopyPaste || '';
       const patch = {
         boletoUrl: uploadedUrl,
         boletoFileName: file.name,
-        digitableLine: parsed.digitableLine || '',
+        digitableLine: paymentCode,
+        pixCopyPaste: parsed.pixCopyPaste || '',
+        documentType: parsed.documentType || '',
         hasBoleto: true
       };
       if (parsed.dueDate) patch.dueDate = parsed.dueDate;
@@ -1932,8 +1935,38 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
 
       const enrichTarget = (prev) => {
         const next = { ...prev, ...patch };
-        if (!next.supplier && parsed.beneficiaryName) next.supplier = parsed.beneficiaryName;
-        if (!next.cnpj && parsed.beneficiaryCnpj) next.cnpj = parsed.beneficiaryCnpj;
+        if (parsed.isFgtsDigital) {
+          if (!editingPayable || !next.supplier) {
+            next.supplier = parsed.beneficiaryName || 'FGTS Digital — Caixa Econômica Federal';
+          }
+          if (!next.cnpj) next.cnpj = '00.360.305/0001-04';
+          if (!next.description && parsed.suggestedDescription) {
+            next.description = parsed.suggestedDescription;
+          }
+          if (!next.invoiceNumber && parsed.documentNumber) {
+            next.invoiceNumber = parsed.documentNumber;
+          }
+          if (parsed.competenceIso) {
+            next.competence = parsed.competenceIso;
+          }
+          if (!editingPayable || !next.costCenterId || next.costCenterId === '1.1') {
+            const targetCcId = parsed.suggestedCostCenterId || '3.2';
+            const matchedCc = costCenters.find(cc => cc.id === targetCcId);
+            next.costCenterId = targetCcId;
+            if (matchedCc) next.costCenter = matchedCc.name;
+            next.category = parsed.suggestedCategory || 'Folha de Pagamento & Encargos Sociais';
+            next.natureType = parsed.suggestedNatureType || 'Custo Fixo Recorrente';
+          }
+          if (parsed.detectedUnitId) {
+            next.unitId = parsed.detectedUnitId;
+            next.unit = parsed.detectedUnitName || (parsed.detectedUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim');
+          }
+          next.paymentMethod = parsed.suggestedPaymentMethod || 'PIX';
+        } else {
+          if (!next.supplier && parsed.beneficiaryName) next.supplier = parsed.beneficiaryName;
+          if (!next.cnpj && parsed.beneficiaryCnpj) next.cnpj = parsed.beneficiaryCnpj;
+          if (!next.invoiceNumber && parsed.documentNumber) next.invoiceNumber = parsed.documentNumber;
+        }
         if (parsed.instructions && (!next.notes || !next.notes.includes(parsed.instructions))) {
           next.notes = next.notes ? `${next.notes} | ${parsed.instructions}` : parsed.instructions;
         }
@@ -1943,13 +1976,22 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
       if (editingPayable) {
         setEditingPayable(prev => enrichTarget(prev));
       } else {
-        setNewPayable(prev => ({ ...enrichTarget(prev), paymentMethod: 'Boleto Bancário' }));
+        const defaultMethod = parsed.suggestedPaymentMethod || (parsed.pixCopyPaste && !parsed.digitableLine ? 'PIX' : 'Boleto Bancário');
+        setNewPayable(prev => ({ ...enrichTarget(prev), paymentMethod: defaultMethod }));
       }
       const boletoParts = [];
-      if (parsed.bankName) boletoParts.push(parsed.bankName);
-      if (parsed.dueDate) boletoParts.push(`Venc: ${parsed.dueDate.split('-').reverse().join('/')}`);
-      if (parsed.amount) boletoParts.push(`R$ ${Number(parsed.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
-      setCopiedToast(boletoParts.length > 0 ? `Boleto lido (${boletoParts.join(' • ')})!` : 'Boleto anexado com sucesso!');
+      if (parsed.isFgtsDigital) {
+        if (parsed.detectedUnitName) boletoParts.push(parsed.detectedUnitName);
+        if (parsed.dueDate) boletoParts.push(`Venc: ${parsed.dueDate.split('-').reverse().join('/')}`);
+        if (parsed.amount) boletoParts.push(`R$ ${Number(parsed.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+        boletoParts.push('PIX');
+        setCopiedToast(`Guia FGTS Digital lida (${boletoParts.join(' • ')})!`);
+      } else {
+        if (parsed.bankName) boletoParts.push(parsed.bankName);
+        if (parsed.dueDate) boletoParts.push(`Venc: ${parsed.dueDate.split('-').reverse().join('/')}`);
+        if (parsed.amount) boletoParts.push(`R$ ${Number(parsed.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`);
+        setCopiedToast(boletoParts.length > 0 ? `Boleto lido (${boletoParts.join(' • ')})!` : 'Boleto anexado com sucesso!');
+      }
       setTimeout(() => setCopiedToast(''), 3000);
     } catch (err) {
       console.error('Erro no upload de boleto manual:', err);
@@ -4381,11 +4423,11 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                     type="text" 
                     value={editingPayable ? (editingPayable.digitableLine || '') : (newPayable.digitableLine || '')} 
                     onChange={e => {
-                      const val = cleanDigitableLine(e.target.value);
+                      const val = normalizePaymentCode(e.target.value);
                       if (editingPayable) setEditingPayable({ ...editingPayable, digitableLine: val });
                       else setNewPayable({ ...newPayable, digitableLine: val });
                     }} 
-                    placeholder="00000000000000000000000000000000000000000000000"
+                    placeholder="Linha digitável ou PIX Copia e Cola"
                     style={{ ...styles.input, fontFamily: 'monospace', fontSize: '0.85rem' }} 
                   />
                 </div>
@@ -4567,12 +4609,13 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                               <button
                                 type="button"
                                 onClick={() => {
+                                  const isPix = isPixCopyPaste(p.digitableLine);
                                   navigator.clipboard?.writeText(p.digitableLine);
-                                  setCopiedToast(`Código copiado (${p.supplier})`);
+                                  setCopiedToast(isPix ? `PIX Copia e Cola copiado (${p.supplier})` : `Código copiado (${p.supplier})`);
                                   setTimeout(() => setCopiedToast(''), 3000);
                                 }}
                                 style={{ padding: '0.18rem', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                                title={`Copiar Linha Digitável: ${p.digitableLine}`}
+                                title={isPixCopyPaste(p.digitableLine) ? 'Copiar PIX Copia e Cola' : `Copiar Linha Digitável: ${p.digitableLine}`}
                               >
                                 <Copy size={12} />
                               </button>
@@ -4595,12 +4638,13 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                               <button
                                 type="button"
                                 onClick={() => {
+                                  const isPix = isPixCopyPaste(p.digitableLine);
                                   navigator.clipboard?.writeText(p.digitableLine);
-                                  setCopiedToast(`Código copiado (${p.supplier})`);
+                                  setCopiedToast(isPix ? `PIX Copia e Cola copiado (${p.supplier})` : `Código copiado (${p.supplier})`);
                                   setTimeout(() => setCopiedToast(''), 3000);
                                 }}
                                 style={{ padding: '0.2rem 0.5rem', fontSize: '0.72rem', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: '600' }}
-                                title={`Copiar Linha Digitável: ${p.digitableLine}`}
+                                title={isPixCopyPaste(p.digitableLine) ? 'Copiar PIX Copia e Cola' : `Copiar Linha Digitável: ${p.digitableLine}`}
                               >
                                 <Copy size={12} /> Copiar
                               </button>
@@ -7292,11 +7336,13 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
               </button>
             </div>
 
-            {/* Linha digitável com botão de cópia */}
+            {/* Linha digitável ou PIX Copia e Cola com botão de cópia */}
             {previewBoletoItem.digitableLine && (
               <div style={{ padding: '0.75rem 1.25rem', backgroundColor: '#f0fdf4', borderBottom: '1px solid #bbf7d0', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1, minWidth: '240px' }}>
-                  <span style={{ fontSize: '0.75rem', fontWeight: '700', color: '#166534', whiteSpace: 'nowrap' }}>Linha Digitável:</span>
+                  <span style={{ fontSize: '0.75rem', fontWeight: '700', color: '#166534', whiteSpace: 'nowrap' }}>
+                    {isPixCopyPaste(previewBoletoItem.digitableLine) ? 'PIX Copia e Cola:' : 'Linha Digitável:'}
+                  </span>
                   <code style={{ fontSize: '0.85rem', color: '#14532d', backgroundColor: '#fff', padding: '0.2rem 0.5rem', borderRadius: '4px', border: '1px solid #86efac', fontFamily: 'monospace', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {previewBoletoItem.digitableLine}
                   </code>
@@ -7305,8 +7351,9 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                   <button
                     type="button"
                     onClick={() => {
+                      const isPix = isPixCopyPaste(previewBoletoItem.digitableLine);
                       navigator.clipboard?.writeText(previewBoletoItem.digitableLine);
-                      setCopiedToast('Linha digitável copiada!');
+                      setCopiedToast(isPix ? 'PIX Copia e Cola copiado!' : 'Linha digitável copiada!');
                       setTimeout(() => setCopiedToast(''), 3000);
                     }}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', padding: '0.35rem 0.75rem', backgroundColor: '#166534', color: '#fff', border: 'none', borderRadius: '4px', fontSize: '0.8rem', fontWeight: '600', cursor: 'pointer' }}

@@ -467,6 +467,35 @@ export const BUILT_IN_DOCUMENT_MODELS = [
       { field: 'notes', mode: 'section', labelHeader: 'INFORMACOES COMPLEMENTARES' }
     ],
     createdAt: '2026-12-15T09:10:00.000Z'
+  },
+  {
+    id: 'builtin-gfd-fgts-digital',
+    isBuiltIn: true,
+    docCategory: 'boleto',
+    layoutFamily: 'GFD_FGTS_DIGITAL',
+    modelName: 'GFD — Guia do FGTS Digital (Caixa / MTE)',
+    bankCode: '104',
+    bankName: 'Caixa Econômica Federal (FGTS Digital)',
+    beneficiaryName: 'FGTS Digital — Caixa Econômica Federal',
+    beneficiaryCnpj: '00360305000104',
+    especieDoc: 'GFD',
+    defaultPaymentMethod: 'PIX',
+    defaultCostCenterId: '3.2',
+    defaultCategory: 'Folha de Pagamento & Encargos Sociais',
+    headerKeywords: [
+      'GFD - GUIA DO FGTS DIGITAL',
+      'GUIA DO FGTS DIGITAL',
+      'FGTSDIGITAL.SISTEMA.GOV.BR',
+      'PAGAR ESTE DOCUMENTO ATE'
+    ],
+    anchors: [
+      { field: 'dueDate', mode: 'next_line', labelHeader: 'PAGAR ESTE DOCUMENTO ATE' },
+      { field: 'amount', mode: 'next_line', labelHeader: 'VALOR A RECOLHER' },
+      { field: 'totalGuide', mode: 'inline', labelHeader: 'TOTAL DA GUIA:' },
+      { field: 'documentNumber', mode: 'next_line', labelHeader: 'IDENTIFICADOR' },
+      { field: 'pixCopyPaste', mode: 'next_line', labelHeader: 'PIX COPIA E COLA:' }
+    ],
+    createdAt: '2026-12-30T17:45:00.000Z'
   }
 ];
 
@@ -608,6 +637,7 @@ export function buildLearnedModelPayload({
     'NOTA FISCAL FATURA DE SERVICOS DE COMUNICACAO ELETRONICA', 'VALOR TOTAL NFCOM', 'NFCOM', 'HUBSOFT', 'MODELO: 62',
     'PREFEITURA MUNICIPAL', 'NOTA FISCAL DE SERVICO', 'DANFE', 'CONTA AZUL',
     'FOCUS NFE', 'GINFES', 'BETHA', 'ISS.NET', 'ABRASF',
+    'GFD - GUIA DO FGTS DIGITAL', 'GUIA DO FGTS DIGITAL', 'FGTSDIGITAL.SISTEMA.GOV.BR',
     'BANCO ITAU', 'BTG PACTUAL', '208-9', 'BRADESCO', 'SICOOB', 'SICREDI', 'SANTANDER', 'BANCO DO BRASIL', 'CAIXA', 'RECIBO DO PAGADOR'
   ];
   const normFull = normalizeTextToken(fullText);
