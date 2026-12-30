@@ -1,3 +1,15 @@
+## [v5.0.151] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE) — Hotfix Crítico de Baixa Parcial & Blindagem do Módulo
+- **Hotfix `ReferenceError: partialPaymentDate is not defined` (`FinancePanel.jsx`):**
+  - Declarado estado `partialPaymentDate` e criado helper `openPartialPaymentModal` usado nos 6 pontos de abertura do modal de baixa parcial e no fechamento (`X`), eliminando o crash em produção.
+  - Adicionada validação de valor maior que zero, arredondamento seguro de centavos (`toFixed(2)` com tolerância `0.009`) para evitar erro de ponto flutuante e sincronização do status `Quitado` em Compras quando quitado via baixa parcial.
+- **Estorno, Liquidação e Sincronização de Acordos (`FinancePanel.jsx`):**
+  - `handleTogglePayableStatus` e `handleToggleReceivableStatus` atualizados para usar `isItemPaid(item)` e atualizar `amountPaid` (total ao baixar, `0` ao estornar), corrigindo estorno de títulos quitados parcialmente.
+  - `handleSavePayable` passa a chamar `syncAgreementProgress` ao editar manualmente títulos vinculados a um acordo.
+- **Blindagem contra Nulos e Unidade Ativa (`FinancePanel.jsx`):**
+  - Protegidos acessos a `supplier`, `category`, `client`, `date` e `amount` nos detalhes dos cards do painel, tabela de Conciliação Bancária e modal de resumo OFX; `due` nos cards de vencidos limitado com `Math.max(0, ...)`.
+  - `handleSaveManualStatement` e `handleQuickReconcile` passam a gravar `unitId` e `unit` corretamente conforme a unidade selecionada.
+
 ## [v5.0.150] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SERVICE > T.I. & Portal `/ti`) — Card T.I., SMTP Completo, Prints `Ctrl+V`, Alertas SLA & Reabertura 48h
 - **Identidade T.I. (`ModuleSelector.jsx`, `MaintenancePanel.jsx`):**

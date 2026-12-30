@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.151',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE) — Hotfix Crítico de Baixa Parcial & Blindagem do Módulo',
+      description: 'Corrige o crash ReferenceError: partialPaymentDate is not defined ao abrir a baixa de títulos e reforça a estabilidade, estorno e sincronização do módulo Financeiro.',
+      changes: [
+        { type: 'Hotfix Baixa Parcial', text: 'Declarado o estado partialPaymentDate (com helper openPartialPaymentModal em todos os 6 pontos de abertura e reset ao fechar), validação de valor > 0, arredondamento seguro de centavos e sincronização com Compras ao quitar.' },
+        { type: 'Estorno & Acordos', text: 'handleTogglePayableStatus e handleToggleReceivableStatus agora usam isItemPaid e ajustam amountPaid corretamente ao baixar/estornar; edição manual de título vinculado também sincroniza o progresso do acordo.' },
+        { type: 'Blindagem & Unidades', text: 'Protegidos acessos a supplier, category, client, date e amount contra valores nulos/indefinidos em cards, conciliação e resumo OFX; lançamentos manuais e conciliação rápida preservam a unidade ativa.' }
+      ]
+    },
+    {
       version: 'v5.0.150',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.SERVICE / T.I. & Portal /ti) — Card T.I., SMTP Completo, Prints Ctrl+V, SLA & Reabertura 48h',

@@ -295,6 +295,12 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
 
   const [partialItem, setPartialItem] = useState(null);
   const [partialAmountPaid, setPartialAmountPaid] = useState('');
+  const [partialPaymentDate, setPartialPaymentDate] = useState(() => new Date().toISOString().substring(0, 10));
+  const openPartialPaymentModal = (item, suggestedAmount = '') => {
+    setPartialItem(item);
+    setPartialAmountPaid(suggestedAmount);
+    setPartialPaymentDate(new Date().toISOString().substring(0, 10));
+  };
   const [showImportBetimModal, setShowImportBetimModal] = useState(false);
 
   // Melhoria 1 & 2: OFX Parser e Sincronização Estoque -> Financeiro
@@ -865,6 +871,8 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     try {
       const numVal = parseFloat(newManualStatement.amount) || 0;
       const finalAmt = newManualStatement.type === 'Débito' ? -Math.abs(numVal) : Math.abs(numVal);
+      const targetUnitId = activeUnitId === 'all' ? 'betim' : activeUnitId;
+      const targetUnit = targetUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim';
       await dbService.saveBankStatement({
         date: newManualStatement.date,
         bankName: newManualStatement.bankName || 'Sicoob',
@@ -872,6 +880,8 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
         amount: finalAmt,
         type: newManualStatement.type,
         status: 'Pendente',
+        unitId: targetUnitId,
+        unit: targetUnit,
         note: 'Lançamento manual de extrato',
         importedAt: new Date().toISOString()
       });
@@ -1231,12 +1241,16 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     e.preventDefault();
     if (!partialItem) return;
     const paidVal = parseFloat(partialAmountPaid) || 0;
+    if (paidVal <= 0) {
+      alert('Informe um valor pago maior que zero.');
+      return;
+    }
     const totalAmount = parseFloat(partialItem.amount) || 0;
     const prevPaid = parseFloat(partialItem.amountPaid) || 0;
-    const newTotalPaid = prevPaid + paidVal;
+    const newTotalPaid = Number((prevPaid + paidVal).toFixed(2));
     
     let newStatus = 'PAGO_PARCIAL';
-    if (newTotalPaid >= totalAmount) {
+    if (newTotalPaid >= totalAmount - 0.009) {
       newStatus = 'Pago';
     }
 
@@ -1250,6 +1264,11 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
       await dbService.saveAccountsPayable(updatedPayable);
       if (partialItem.agreementId) {
         await syncAgreementProgress(partialItem.agreementId, updatedPayable);
+      }
+      if (newStatus === 'Pago' && partialItem.purchaseId && dbService.updatePurchase) {
+        await dbService.updatePurchase(partialItem.purchaseId, {
+          paymentStatus: 'Quitado'
+        });
       }
       setPartialItem(null);
       setPartialAmountPaid('');
@@ -1332,28 +1351,34 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
   const handleQuickReconcile = async (stmt) => {
 
     try {
+      const targetUnitId = stmt.unitId || (activeUnitId === 'all' ? 'betim' : activeUnitId);
+      const targetUnit = targetUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim';
       if (stmt.type === 'Débito' && dbService.saveAccountsPayable) {
         await dbService.saveAccountsPayable({
           supplier: stmt.description,
           cnpj: '00.000.000/0001-00',
           description: `Conciliação Automática: ${stmt.description}`,
-          amount: Math.abs(stmt.amount),
+          amount: Math.abs(parseFloat(stmt.amount) || 0),
           dueDate: stmt.date,
           category: 'Serviço/Utilidades',
           invoiceNumber: `EXT-${stmt.id}`,
           status: 'Pago',
-          paymentDate: stmt.date
+          paymentDate: stmt.date,
+          unitId: targetUnitId,
+          unit: targetUnit
         });
       } else if (stmt.type === 'Crédito' && dbService.saveAccountsReceivable) {
         await dbService.saveAccountsReceivable({
           client: stmt.description,
           category: 'Convênio',
           description: `Conciliação Automática: ${stmt.description}`,
-          amount: Math.abs(stmt.amount),
+          amount: Math.abs(parseFloat(stmt.amount) || 0),
           dueDate: stmt.date,
           invoiceNumber: `EXT-${stmt.id}`,
           status: 'Pago',
-          receivedDate: stmt.date
+          receivedDate: stmt.date,
+          unitId: targetUnitId,
+          unit: targetUnit
         });
       }
 
@@ -1470,14 +1495,18 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     try {
       const targetUnitId = itemToSave.unitId || (activeUnitId === 'all' ? 'betim' : activeUnitId);
       const targetUnit = targetUnitId === 'taguatinga' ? 'Taguatinga' : 'Betim';
-      await dbService.saveAccountsPayable({
+      const savedPayable = {
         ...itemToSave,
         unitId: targetUnitId,
         unit: targetUnit,
         amount: parseFloat(itemToSave.amount),
         status: itemToSave.status || 'Pendente',
         paymentDate: itemToSave.paymentDate || ''
-      });
+      };
+      await dbService.saveAccountsPayable(savedPayable);
+      if (savedPayable.agreementId) {
+        await syncAgreementProgress(savedPayable.agreementId, savedPayable);
+      }
       setShowAddPayable(false);
       setEditingPayable(null);
       setPayableCnpjStatus(null);
@@ -1610,13 +1639,17 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
 
   // Mark Payable as Paid
   const handleTogglePayableStatus = async (item) => {
-    const nextStatus = item.status === 'Pago' ? 'Pendente' : 'Pago';
+    const currentlyPaid = isItemPaid(item);
+    const nextStatus = currentlyPaid ? 'Pendente' : 'Pago';
     const paymentDate = nextStatus === 'Pago' ? new Date().toISOString().substring(0, 10) : '';
+    const totalAmt = parseFloat(item.amount) || 0;
+    const nextAmountPaid = nextStatus === 'Pago' ? totalAmt : 0;
     try {
       const updatedPayable = {
         ...item,
         status: nextStatus,
-        paymentDate
+        paymentDate,
+        amountPaid: nextAmountPaid
       };
       await dbService.saveAccountsPayable(updatedPayable);
 
@@ -1642,13 +1675,17 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
 
   // Mark Receivable as Paid
   const handleToggleReceivableStatus = async (item) => {
-    const nextStatus = item.status === 'Pago' ? 'Pendente' : 'Pago';
+    const currentlyPaid = isItemPaid(item);
+    const nextStatus = currentlyPaid ? 'Pendente' : 'Pago';
     const receivedDate = nextStatus === 'Pago' ? new Date().toISOString().substring(0, 10) : '';
+    const totalAmt = parseFloat(item.amount) || 0;
+    const nextAmountPaid = nextStatus === 'Pago' ? totalAmt : 0;
     try {
       await dbService.saveAccountsReceivable({
         ...item,
         status: nextStatus,
-        receivedDate
+        receivedDate,
+        amountPaid: nextAmountPaid
       });
       setCopiedToast(nextStatus === 'Pago' ? 'Recebimento liquidado!' : 'Recebimento alterado para Pendente!');
       setTimeout(() => setCopiedToast(''), 3000);
@@ -2764,7 +2801,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                         </thead>
                         <tbody>
                           {pendingPayablesSelectedMonthList
-                            .filter(p => p.supplier.toLowerCase().includes(detailFilter.toLowerCase()) || p.category.toLowerCase().includes(detailFilter.toLowerCase()))
+                            .filter(p => (p.supplier || '').toLowerCase().includes(detailFilter.toLowerCase()) || (p.category || '').toLowerCase().includes(detailFilter.toLowerCase()))
                             .map(p => {
                               const amt = parseFloat(p.amount) || 0;
                               const paid = parseFloat(p.amountPaid) || 0;
@@ -2792,8 +2829,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                                       onClick={() => {
                                         setSelectedDashboardDetail(null);
                                         setActiveTab('payable');
-                                        setPartialItem(p);
-                                        setPartialAmountPaid(due);
+                                        openPartialPaymentModal(p, due);
                                       }}
                                       style={{ padding: '0.25rem 0.5rem', borderRadius: '4px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontSize: '0.75rem', fontWeight: '700', cursor: 'pointer' }}
                                     >
@@ -2825,11 +2861,11 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                         </thead>
                         <tbody>
                           {overdueSelectedMonthList
-                            .filter(p => p.supplier.toLowerCase().includes(detailFilter.toLowerCase()))
+                            .filter(p => (p.supplier || '').toLowerCase().includes(detailFilter.toLowerCase()))
                             .map(p => {
                               const amt = parseFloat(p.amount) || 0;
                               const paid = parseFloat(p.amountPaid) || 0;
-                              const due = amt - paid;
+                              const due = Math.max(0, amt - paid);
                               return (
                                 <tr key={p.id} style={styles.tr}>
                                   <td style={styles.td}><strong>{p.supplier}</strong></td>
@@ -2840,8 +2876,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                                       onClick={() => {
                                         setSelectedDashboardDetail(null);
                                         setActiveTab('payable');
-                                        setPartialItem(p);
-                                        setPartialAmountPaid(due);
+                                        openPartialPaymentModal(p, due);
                                       }}
                                       style={{ padding: '0.25rem 0.5rem', borderRadius: '4px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontSize: '0.75rem', fontWeight: '700', cursor: 'pointer' }}
                                     >
@@ -2873,11 +2908,11 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                         </thead>
                         <tbody>
                           {overduePrevMonthList
-                            .filter(p => p.supplier.toLowerCase().includes(detailFilter.toLowerCase()))
+                            .filter(p => (p.supplier || '').toLowerCase().includes(detailFilter.toLowerCase()))
                             .map(p => {
                               const amt = parseFloat(p.amount) || 0;
                               const paid = parseFloat(p.amountPaid) || 0;
-                              const due = amt - paid;
+                              const due = Math.max(0, amt - paid);
                               return (
                                 <tr key={p.id} style={styles.tr}>
                                   <td style={styles.td}><strong>{p.supplier}</strong></td>
@@ -2888,8 +2923,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                                       onClick={() => {
                                         setSelectedDashboardDetail(null);
                                         setActiveTab('payable');
-                                        setPartialItem(p);
-                                        setPartialAmountPaid(due);
+                                        openPartialPaymentModal(p, due);
                                       }}
                                       style={{ padding: '0.25rem 0.5rem', borderRadius: '4px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontSize: '0.75rem', fontWeight: '700', cursor: 'pointer' }}
                                     >
@@ -2922,7 +2956,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                         </thead>
                         <tbody>
                           {payables7DaysList
-                            .filter(p => p.supplier.toLowerCase().includes(detailFilter.toLowerCase()))
+                            .filter(p => (p.supplier || '').toLowerCase().includes(detailFilter.toLowerCase()))
                             .map(p => (
                               <tr key={p.id} style={styles.tr}>
                                 <td style={styles.td}><strong>{p.supplier}</strong></td>
@@ -2959,7 +2993,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                         </thead>
                         <tbody>
                           {payables15DaysList
-                            .filter(p => p.supplier.toLowerCase().includes(detailFilter.toLowerCase()))
+                            .filter(p => (p.supplier || '').toLowerCase().includes(detailFilter.toLowerCase()))
                             .map(p => (
                               <tr key={p.id} style={styles.tr}>
                                 <td style={styles.td}><strong>{p.supplier}</strong></td>
@@ -2996,7 +3030,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                         </thead>
                         <tbody>
                           {receivablesToday
-                            .filter(r => r.client.toLowerCase().includes(detailFilter.toLowerCase()))
+                            .filter(r => (r.client || '').toLowerCase().includes(detailFilter.toLowerCase()))
                             .map(r => (
                               <tr key={r.id} style={styles.tr}>
                                 <td style={styles.td}><strong>{r.client}</strong></td>
@@ -3028,7 +3062,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                             {currentReceivableList.filter(r => isItemPaid(r)).slice(0, 10).map(r => (
                               <li key={r.id} style={{ padding: '0.35rem 0', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between' }}>
                                 <span>{r.client}</span>
-                                <strong>R$ {r.amount.toLocaleString('pt-BR')}</strong>
+                                <strong>R$ {(parseFloat(r.amount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
                               </li>
                             ))}
                           </ul>
@@ -3039,7 +3073,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                             {currentPayableList.filter(p => isItemPaid(p)).slice(0, 10).map(p => (
                               <li key={p.id} style={{ padding: '0.35rem 0', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between' }}>
                                 <span>{p.supplier}</span>
-                                <strong>R$ {p.amount.toLocaleString('pt-BR')}</strong>
+                                <strong>R$ {(parseFloat(p.amount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong>
                               </li>
                             ))}
                           </ul>
@@ -3068,7 +3102,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                             <tr key={p.id} style={styles.tr}>
                               <td style={styles.td}><strong>{p.supplier}</strong></td>
                               <td style={{ ...styles.td, color: '#ef4444', fontWeight: '700' }}>{p.dueDate?.split('-').reverse().join('/')}</td>
-                              <td style={{ ...styles.td, fontWeight: '700' }}>R$ {p.amount.toLocaleString('pt-BR')}</td>
+                              <td style={{ ...styles.td, fontWeight: '700' }}>R$ {(parseFloat(p.amount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -3295,8 +3329,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                                             onClick={() => {
                                               setSelectedDashboardDetail(null);
                                               setActiveTab('payable');
-                                              setPartialItem(p);
-                                              setPartialAmountPaid(dueBalance);
+                                              openPartialPaymentModal(p, dueBalance);
                                             }}
                                             style={{ padding: '0.25rem 0.5rem', borderRadius: '4px', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontSize: '0.74rem', fontWeight: '700', cursor: 'pointer' }}
                                           >
@@ -4214,8 +4247,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                           {!isPaid && dueBalance > 0 && (
                             <button 
                               onClick={() => {
-                                setPartialItem(p);
-                                setPartialAmountPaid(dueBalance > 0 ? dueBalance : amt);
+                                openPartialPaymentModal(p, dueBalance > 0 ? dueBalance : amt);
                               }}
                               style={{ 
                                 padding: isCompact ? '0.15rem 0.35rem' : '0.3rem 0.55rem', 
@@ -4982,7 +5014,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                   const isConciled = stmt.status === 'Conciliado';
                   return (
                     <tr key={stmt.id} style={styles.tr}>
-                      <td style={styles.td}>{stmt.date.split('-').reverse().join('/')}</td>
+                      <td style={styles.td}>{stmt.date ? String(stmt.date).split('-').reverse().join('/') : '-'}</td>
                       <td style={styles.td}><strong>{stmt.bankName}</strong></td>
                       <td style={styles.td}>
                         <strong>{stmt.description}</strong>
@@ -5000,7 +5032,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                         </span>
                       </td>
                       <td style={{ ...styles.td, fontWeight: '700', color: stmt.type === 'Crédito' ? '#10b981' : '#ef4444' }}>
-                        {stmt.type === 'Crédito' ? '+' : '-'} R$ {Math.abs(stmt.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        {stmt.type === 'Crédito' ? '+' : '-'} R$ {Math.abs(parseFloat(stmt.amount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </td>
                       <td style={styles.td}>
                         <span style={{
@@ -6282,8 +6314,8 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        setPartialItem(p);
-                                        setPartialAmountPaid('');
+                                        const remaining = Math.max(0, (parseFloat(p.amount) || 0) - (parseFloat(p.amountPaid) || 0));
+                                        openPartialPaymentModal(p, remaining > 0 ? remaining : '');
                                       }}
                                       style={{
                                         padding: '0.24rem 0.55rem',
@@ -6328,7 +6360,10 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
               <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary, #0f172a)', fontWeight: '800' }}>
                 Baixa Parcial
               </h3>
-              <button onClick={() => setPartialItem(null)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
+              <button onClick={() => {
+                setPartialItem(null);
+                setPartialPaymentDate(new Date().toISOString().substring(0, 10));
+              }} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
                 <X size={20} />
               </button>
             </div>
@@ -6468,7 +6503,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                 <tbody>
                   {ofxSummaryModal.transactions.map((t, idx) => (
                     <tr key={idx} style={{ borderBottom: '1px solid var(--border-color, #f1f5f9)', fontSize: '0.8rem' }}>
-                      <td style={{ padding: '0.5rem 0.75rem', whiteSpace: 'nowrap' }}>{t.date.split('-').reverse().join('/')}</td>
+                      <td style={{ padding: '0.5rem 0.75rem', whiteSpace: 'nowrap' }}>{t.date ? String(t.date).split('-').reverse().join('/') : '-'}</td>
                       <td style={{ padding: '0.5rem 0.75rem', fontWeight: '600' }}>{t.description}</td>
                       <td style={{ padding: '0.5rem 0.75rem' }}>
                         <span style={{
@@ -6483,7 +6518,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                         </span>
                       </td>
                       <td style={{ padding: '0.5rem 0.75rem', fontWeight: '700', color: t.type === 'Crédito' ? '#10b981' : '#ef4444', whiteSpace: 'nowrap' }}>
-                        {t.type === 'Crédito' ? '+' : '-'} R$ {Math.abs(t.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        {t.type === 'Crédito' ? '+' : '-'} R$ {Math.abs(parseFloat(t.amount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                       </td>
                       <td style={{ padding: '0.5rem 0.75rem' }}>
                         {t.matchedTitleId ? (
