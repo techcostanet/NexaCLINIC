@@ -1,3 +1,10 @@
+## [v5.0.160] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE) — Sincronização de Unidade ao Editar Acordo & VFB em Taguatinga
+- **Migração de dados (`Firestore`):**
+  - Os 6 lançamentos (`pay-agr-vfb-20261005-p01` a `p06`) do acordo **`VFB BRASIL LTDA`** (`30.949.099/0001-33`) foram atualizados de `Betim` para **`Taguatinga`** (`unit: 'Taguatinga'`, `unitId: 'taguatinga'`), preservando os 4 pagamentos já quitados (R$ 52.776,32) e as 2 parcelas pendentes (R$ 22.618,42).
+- **Propagação automática em edições (`FinancePanel.jsx`):**
+  - Ao editar um acordo em `handleSaveAgreement`, alterações em **Unidade** (`unit`/`unitId`) ou **Centro de Custo** (`costCenterId`/`costCenter`/`category`) agora são propagadas automaticamente para todas as parcelas vinculadas em `accounts_payable`.
+
 ## [v5.0.159] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE) — Cadastro de Centros de Custo (`Empréstimo` & `Despesa Pessoal`)
 - **Novos Centros de Custo no Firestore (`cost_centers`):**

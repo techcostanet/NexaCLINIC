@@ -1542,6 +1542,32 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
         const installments = buildAgreementInstallments({ ...savedPayload, id: savedAgr.id });
         await dbService.saveAgreementInstallmentsBatch(installments);
         setCopiedToast(`Acordo salvo e ${installments.length} lançamento(s) gerado(s) no Contas a Pagar!`);
+      } else if (!isCreating && savedAgr?.id && dbService.saveAgreementInstallmentsBatch) {
+        const linkedPayables = payableList.filter(p => p.agreementId === savedAgr.id);
+        const nowSyncIso = new Date().toISOString();
+        const toSync = linkedPayables
+          .filter(p =>
+            p.unit !== targetUnit ||
+            p.unitId !== targetUnitId ||
+            (p.costCenterId || '') !== (savedPayload.costCenterId || '') ||
+            (p.costCenter || '') !== (savedPayload.costCenter || '') ||
+            (p.category || '') !== (savedPayload.category || '')
+          )
+          .map(p => ({
+            ...p,
+            unit: targetUnit,
+            unitId: targetUnitId,
+            costCenterId: savedPayload.costCenterId,
+            costCenter: savedPayload.costCenter,
+            category: savedPayload.category,
+            updatedAt: nowSyncIso
+          }));
+        if (toSync.length > 0) {
+          await dbService.saveAgreementInstallmentsBatch(toSync);
+          setCopiedToast(`Acordo atualizado e ${toSync.length} lançamento(s) sincronizado(s) no Contas a Pagar!`);
+        } else {
+          setCopiedToast('Acordo atualizado!');
+        }
       } else {
         setCopiedToast(isCreating ? 'Acordo cadastrado!' : 'Acordo atualizado!');
       }

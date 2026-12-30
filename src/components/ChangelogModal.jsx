@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.160',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE) — Sincronização de Unidade ao Editar Acordo & VFB em Taguatinga',
+      description: 'Migra os 6 lançamentos do acordo VFB BRASIL LTDA para a unidade Taguatinga e faz a edição de acordos propagar automaticamente Unidade e Centro de Custo para as parcelas em Contas a Pagar.',
+      changes: [
+        { type: 'Correção VFB', text: 'Os 6 lançamentos vinculados ao acordo VFB BRASIL LTDA (4 pagos + 2 pendentes, total R$ 75.394,74) foram atualizados para Taguatinga (unitId: taguatinga).' },
+        { type: 'Sync Automático', text: 'Ao editar um acordo e alterar Unidade ou Centro de Custo, todas as parcelas vinculadas em Contas a Pagar são sincronizadas automaticamente em lote.' }
+      ]
+    },
+    {
       version: 'v5.0.159',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE) — Cadastro de Centros de Custo (Empréstimo & Despesa Pessoal)',
