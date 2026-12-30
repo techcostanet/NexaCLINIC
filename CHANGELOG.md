@@ -1,3 +1,13 @@
+## [v5.0.155] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.SERVICE > T.I.) — Atender Automático & Reenvio de E-mails SMTP
+- **Início automático do atendimento (`ITServiceOrdersTab.jsx`):**
+  - Clicar no botão **`Atender`** (Tabela, Cards ou Kanban) em chamados com status **`Aberta`** ou **`Em Triagem`** altera imediatamente o status para **`Em Atendimento`**, atribui o técnico responsável (se ainda não atribuído), salva no Firestore e dispara notificação SMTP.
+- **Diagnóstico SMTP e Reenvio em Lote (`functions/index.js`, `maintenanceService.js`, `ITServiceOrdersTab.jsx`):**
+  - Sanitização `.trim()` aplicada em `smtpHost`, `smtpUser`, `smtpPassword` e `senderEmail` em `getTransporter`.
+  - Nova Cloud Function `retryFailedItEmails` que valida a autenticação SMTP via `transporter.verify()` e reenvia os e-mails de T.I. com erro (`metadata.module === 'it_service'`), marcando envios antigos duplicados do mesmo chamado/destinatário como `SUPERSEDED`.
+  - Banner de alerta exibido para a equipe de T.I./Admin quando houver e-mails com erro SMTP, com diagnóstico resumido e botão **`Reenviar`**.
+  - Corrigidas duas referências indevidas a `orderData` em `saveITWikiArticle` e `saveITLicense` (`maintenanceService.js`).
+
 ## [v5.0.154] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE) — Visualização Compacta Otimizada em Contas a Pagar
 - **Redução de largura horizontal (`FinancePanel.jsx`):**

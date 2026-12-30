@@ -114,6 +114,8 @@ export default function ITServiceOrdersTab({
   const [showReopenBox, setShowReopenBox] = useState(false);
   const [reopenReason, setReopenReason] = useState('');
   const [reopening, setReopening] = useState(false);
+  const [failedMailSummary, setFailedMailSummary] = useState({ count: 0, tickets: [], lastError: '', lastAt: '' });
+  const [retryingEmails, setRetryingEmails] = useState(false);
 
   const KANBAN_COLUMNS = [
     { id: 'pendente', title: 'Pendente', color: '#6366f1', statuses: ['Aberta', 'Em Triagem'] },
@@ -164,6 +166,14 @@ export default function ITServiceOrdersTab({
   }, [currentUser]);
 
   // Load and Subscribe to IT Service Orders
+  const loadFailedMailSummary = async () => {
+    if (!isTechOrAdmin || !dbService.getFailedITEmailSummary) return;
+    try {
+      const summary = await dbService.getFailedITEmailSummary();
+      if (summary) setFailedMailSummary(summary);
+    } catch {}
+  };
+
   useEffect(() => {
     setLoading(true);
     let unsub = () => {};
@@ -177,10 +187,14 @@ export default function ITServiceOrdersTab({
       fetchOrders();
     }
 
+    if (isTechOrAdmin) {
+      loadFailedMailSummary();
+    }
+
     return () => {
       if (typeof unsub === 'function') unsub();
     };
-  }, []);
+  }, [isTechOrAdmin]);
 
   const loadItAssetsAndLicenses = async () => {
     try {
@@ -643,18 +657,34 @@ export default function ITServiceOrdersTab({
   };
 
   // Handle Manage / View Order
-  const handleOpenManage = (order) => {
-    setSelectedOrder(order);
+  const handleOpenManage = async (order, options = {}) => {
+    const shouldStartAttendance = Boolean(
+      options?.startAttendance &&
+      isTechOrAdmin &&
+      ['Aberta', 'Em Triagem'].includes(order?.status)
+    );
+
+    const techName = currentUser?.name || currentUser?.displayName || 'Técnico T.I.';
+    const targetOrder = shouldStartAttendance
+      ? {
+          ...order,
+          status: 'Em Atendimento',
+          assignedTechnician: order.assignedTechnician || techName,
+          lastUpdatedBy: techName
+        }
+      : order;
+
+    setSelectedOrder(targetOrder);
     setManageForm({
-      status: order.status || 'Aberta',
-      assignedTechnician: order.assignedTechnician || '',
-      diagnostic: order.diagnostic || '',
-      solutionApplied: order.solutionApplied || '',
-      priority: order.priority || 'Média',
-      assetId: order.assetId || '',
-      managerEmail: order.managerEmail || '',
-      totalCost: order.totalCost || 0,
-      partsUsed: order.partsUsed || [],
+      status: targetOrder.status || 'Aberta',
+      assignedTechnician: targetOrder.assignedTechnician || '',
+      diagnostic: targetOrder.diagnostic || '',
+      solutionApplied: targetOrder.solutionApplied || '',
+      priority: targetOrder.priority || 'Média',
+      assetId: targetOrder.assetId || '',
+      managerEmail: targetOrder.managerEmail || '',
+      totalCost: targetOrder.totalCost || 0,
+      partsUsed: targetOrder.partsUsed || [],
       updateNote: ''
     });
     setNewComment('');
@@ -662,6 +692,48 @@ export default function ITServiceOrdersTab({
     setShowReopenBox(false);
     setReopenReason('');
     setShowManageModal(true);
+
+    if (shouldStartAttendance) {
+      setOrders(prev => prev.map(o => (o.id === targetOrder.id ? targetOrder : o)));
+      try {
+        const saved = await dbService.saveITServiceOrder(
+          targetOrder,
+          `Atendimento iniciado por ${techName}.`,
+          targetOrder.origin !== 'internal'
+        );
+        if (saved) {
+          setSelectedOrder(saved);
+          setOrders(prev => prev.map(o => (o.id === saved.id ? saved : o)));
+        }
+        showAlert(`🚀 Chamado ${targetOrder.code} movido para Em Atendimento!`, 'success');
+        setTimeout(() => loadFailedMailSummary(), 2500);
+      } catch (err) {
+        console.error('Erro ao iniciar atendimento do chamado:', err);
+        showAlert('Erro ao alterar status para Em Atendimento.', 'danger');
+        fetchOrders();
+      }
+    }
+  };
+
+  const handleRetryFailedEmails = async () => {
+    if (!dbService.retryFailedItEmailsNow) return;
+    setRetryingEmails(true);
+    try {
+      const res = await dbService.retryFailedItEmailsNow();
+      if (res?.authFailed) {
+        showAlert(`⚠️ Falha SMTP (${res.error}). Atualize a senha em .CONFIG > E-mail e tente novamente.`, 'danger');
+      } else if (res?.ok) {
+        const extra = res.superseded > 0 ? ` (${res.superseded} antigos agrupados)` : '';
+        showAlert(`✅ ${res.sent || 0} e-mail(s) reenviado(s) com sucesso!${extra}`, 'success');
+      } else {
+        showAlert(`⚠️ Enviados: ${res?.sent || 0} • Falhas: ${res?.failed || 0} (${res?.lastError || 'erro SMTP'})`, 'danger');
+      }
+      await loadFailedMailSummary();
+    } catch (err) {
+      showAlert(`Erro ao reenviar e-mails: ${err?.message || 'falha no servidor'}`, 'danger');
+    } finally {
+      setRetryingEmails(false);
+    }
   };
 
   // Handle Save Management Changes
@@ -697,6 +769,7 @@ export default function ITServiceOrdersTab({
       setShowManageModal(false);
       setSelectedOrder(null);
       fetchOrders();
+      setTimeout(() => loadFailedMailSummary(), 2500);
     } catch (err) {
       console.error('Erro ao atualizar chamado:', err);
       showAlert('Erro ao atualizar chamado.', 'danger');
@@ -1161,6 +1234,61 @@ export default function ITServiceOrdersTab({
         </div>
       )}
 
+      {/* Alerta de E-mails SMTP com Erro */}
+      {isTechOrAdmin && failedMailSummary.count > 0 && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '0.75rem',
+          flexWrap: 'wrap',
+          padding: '0.75rem 1rem',
+          borderRadius: '10px',
+          backgroundColor: '#fffbeb',
+          border: '1px solid #fde68a',
+          color: '#92400e',
+          fontSize: '0.82rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', flex: 1, minWidth: '240px' }}>
+            <AlertTriangle size={18} color="#d97706" style={{ flexShrink: 0, marginTop: '1px' }} />
+            <div>
+              <strong>{failedMailSummary.count} e-mail(s) com falha SMTP</strong>
+              {failedMailSummary.tickets?.length > 0 && (
+                <span> ({failedMailSummary.tickets.join(', ')})</span>
+              )}
+              <div style={{ fontSize: '0.74rem', color: '#b45309', marginTop: '2px' }}>
+                {failedMailSummary.lastError?.includes('535')
+                  ? 'Erro de autenticação na Titan (535). Atualize a senha em .CONFIG > E-mail e clique em Reenviar.'
+                  : (failedMailSummary.lastError || 'Verifique as credenciais SMTP em .CONFIG > E-mail.')}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleRetryFailedEmails}
+            disabled={retryingEmails}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.35rem',
+              padding: '0.42rem 0.85rem',
+              borderRadius: '8px',
+              border: '1px solid #d97706',
+              backgroundColor: '#d97706',
+              color: '#ffffff',
+              fontSize: '0.78rem',
+              fontWeight: '700',
+              cursor: retryingEmails ? 'not-allowed' : 'pointer',
+              opacity: retryingEmails ? 0.7 : 1,
+              whiteSpace: 'nowrap'
+            }}
+          >
+            <RefreshCw size={13} />
+            <span>{retryingEmails ? 'Enviando...' : 'Reenviar'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Header Info Banner for Standard User */}
       {!isTechOrAdmin && (
         <div style={styles.userBanner}>
@@ -1587,7 +1715,7 @@ export default function ITServiceOrdersTab({
                       <td style={{ ...styles.td, textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
                         <div style={{ display: 'flex', gap: '4px', justifyContent: 'center', alignItems: 'center' }}>
                           <button 
-                            onClick={() => handleOpenManage(order)}
+                            onClick={(e) => { e.stopPropagation(); handleOpenManage(order, { startAttendance: isTechOrAdmin }); }}
                             title={isTechOrAdmin ? "Atender" : "Ver"}
                             style={styles.actionBtnPrimary}
                           >
@@ -1725,7 +1853,7 @@ export default function ITServiceOrdersTab({
                       <button onClick={() => handlePrintOrder(order)} style={styles.actionBtnSecondary} title="Imprimir">
                         <Printer size={13} />
                       </button>
-                      <button onClick={() => handleOpenManage(order)} style={styles.actionBtnPrimary}>
+                      <button onClick={(e) => { e.stopPropagation(); handleOpenManage(order, { startAttendance: isTechOrAdmin }); }} style={styles.actionBtnPrimary}>
                         <Eye size={13} /> {isTechOrAdmin ? 'Atender' : 'Ver'}
                       </button>
                     </div>
@@ -1811,7 +1939,7 @@ export default function ITServiceOrdersTab({
                             <div style={{ display: 'flex', gap: '3px', alignItems: 'center' }}>
                               <button 
                                 type="button"
-                                onClick={() => handleOpenManage(order)}
+                                onClick={(e) => { e.stopPropagation(); handleOpenManage(order, { startAttendance: isTechOrAdmin }); }}
                                 style={styles.actionBtnPrimary}
                                 title={isTechOrAdmin ? "Atender" : "Ver"}
                               >

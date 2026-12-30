@@ -4476,7 +4476,6 @@ export const saveITWikiArticle = async (articleData) => {
 
   const { getFirestore, collection, doc, setDoc, addDoc } = await import('firebase/firestore');
   const db = getFirestore(app);
-  orderData.managerEmail = String(orderData.managerEmail || '').trim().toLowerCase() || '';
 
   if (isNew) {
     const ref = await addDoc(collection(db, 'it_wiki_articles'), payload);
@@ -4605,7 +4604,6 @@ export const saveITLicense = async (licenseData) => {
 
   const { getFirestore, collection, doc, setDoc, addDoc } = await import('firebase/firestore');
   const db = getFirestore(app);
-  orderData.managerEmail = String(orderData.managerEmail || '').trim().toLowerCase() || '';
 
   if (isNew) {
     const ref = await addDoc(collection(db, 'it_licenses'), payload);
@@ -4630,6 +4628,37 @@ export const deleteITLicense = async (id) => {
 export const triggerItLicenseAlertsNow = async (payload = {}) => {
   const { getFunctions, httpsCallable } = await import('firebase/functions');
   const fn = httpsCallable(getFunctions(app), 'sendItLicenseAlertsNow');
+  const result = await fn(payload);
+  return result?.data;
+};
+
+export const getFailedITEmailSummary = async () => {
+  if (USE_MOCK) return { count: 0, tickets: [], lastError: '', lastAt: '' };
+  try {
+    const { getFirestore, collection, query, where, getDocs } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const q = query(collection(db, 'mail'), where('metadata.module', '==', 'it_service'));
+    const snap = await getDocs(q);
+    const failed = snap.docs
+      .map(d => ({ id: d.id, ...(d.data() || {}) }))
+      .filter(m => m.delivery && m.delivery.state === 'ERROR')
+      .sort((a, b) => String(b.metadata?.createdAt || '').localeCompare(String(a.metadata?.createdAt || '')));
+    const tickets = Array.from(new Set(failed.map(m => m.metadata?.ticketCode).filter(Boolean)));
+    return {
+      count: failed.length,
+      tickets,
+      lastError: failed[0]?.delivery?.error || '',
+      lastAt: failed[0]?.metadata?.createdAt || ''
+    };
+  } catch (err) {
+    console.warn('Erro ao verificar fila de e-mails de T.I.:', err);
+    return { count: 0, tickets: [], lastError: '', lastAt: '' };
+  }
+};
+
+export const retryFailedItEmailsNow = async (payload = {}) => {
+  const { getFunctions, httpsCallable } = await import('firebase/functions');
+  const fn = httpsCallable(getFunctions(app), 'retryFailedItEmails');
   const result = await fn(payload);
   return result?.data;
 };

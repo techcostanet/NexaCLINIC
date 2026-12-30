@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.155',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.SERVICE > T.I.) — Atender Automático & Reenvio de E-mails SMTP',
+      description: 'Clicar em Atender já move o chamado para Em Atendimento automaticamente, e a aba T.I. exibe alerta de falhas SMTP com reenvio agrupado pela nuvem.',
+      changes: [
+        { type: 'Atendimento Ágil', text: 'Botão Atender (Tabela, Cards e Kanban) move chamados em Aberta ou Em Triagem imediatamente para Em Atendimento, atribuindo o técnico e disparando notificação.' },
+        { type: 'SMTP & Reenvio', text: 'Nova Cloud Function retryFailedItEmails e banner na aba T.I. com botão Reenviar (agrupa atualizações antigas pelo envio mais recente de cada chamado/destinatário) e sanitização (.trim) de credenciais SMTP.' }
+      ]
+    },
+    {
       version: 'v5.0.154',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE) — Visualização Compacta Otimizada em Contas a Pagar',

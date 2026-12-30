@@ -30,10 +30,10 @@ async function getTransporter(senderNameOverride = null) {
     console.warn('Não foi possível ler settings/email, utilizando credenciais padrão:', err.message);
   }
 
-  const smtpHost = s.smtpHost || 'smtp.titan.email';
+  const smtpHost = String(s.smtpHost || 'smtp.titan.email').trim();
   const smtpPort = Number(s.smtpPort) || 465;
-  const smtpUser = s.smtpUser || s.senderEmail || 'integracao@dialize.com.br';
-  const smtpPassword = s.smtpPassword || 'Dialize@#3344';
+  const smtpUser = String(s.smtpUser || s.senderEmail || 'integracao@dialize.com.br').trim();
+  const smtpPassword = String(s.smtpPassword || 'Dialize@#3344').trim();
   const secure = smtpPort === 465 || s.encryption === 'SSL';
 
   return {
@@ -52,7 +52,7 @@ async function getTransporter(senderNameOverride = null) {
       smtpPort,
       smtpUser,
       smtpPassword,
-      senderEmail: s.senderEmail || smtpUser,
+      senderEmail: String(s.senderEmail || smtpUser).trim(),
       senderName: senderNameOverride || s.senderName || 'Nex-Ai CLINIC — SESMT'
     }
   };
@@ -2268,6 +2268,137 @@ exports.sendItSlaAlertsNow = functions.https.onCall(async (data) => {
     console.error('[sendItSlaAlertsNow] Erro:', err);
     if (err instanceof functions.https.HttpsError) throw err;
     throw new functions.https.HttpsError('internal', err.message || 'Erro ao enviar alertas de SLA de T.I.');
+  }
+});
+
+/**
+ * Reenvia e-mails de T.I. com erro de entrega na coleção 'mail' (agrupando pelo mais recente por chamado+destinatário).
+ */
+exports.retryFailedItEmails = functions.https.onCall(async () => {
+  try {
+    const snap = await db.collection('mail')
+      .where('metadata.module', '==', 'it_service')
+      .get();
+
+    const failedDocs = snap.docs
+      .map((d) => ({ ref: d.ref, id: d.id, data: d.data() || {} }))
+      .filter((item) => item.data.delivery && item.data.delivery.state === 'ERROR');
+
+    if (failedDocs.length === 0) {
+      return { ok: true, sent: 0, superseded: 0, failed: 0, pendingCount: 0 };
+    }
+
+    const { transporter, settings } = await getTransporter('Nex-Ai CLINIC — T.I.');
+
+    try {
+      await transporter.verify();
+    } catch (verifyErr) {
+      console.error('[retryFailedItEmails] Falha na verificação SMTP:', verifyErr.message);
+      return {
+        ok: false,
+        authFailed: true,
+        error: verifyErr.message || 'Falha de autenticação SMTP.',
+        sent: 0,
+        superseded: 0,
+        failed: failedDocs.length,
+        pendingCount: failedDocs.length
+      };
+    }
+
+    failedDocs.sort((a, b) => {
+      const aTime = String(a.data.metadata?.createdAt || a.data.createdAt || '');
+      const bTime = String(b.data.metadata?.createdAt || b.data.createdAt || '');
+      return bTime.localeCompare(aTime);
+    });
+
+    const latestKeys = new Set();
+    const senderAddress = settings.senderEmail || settings.smtpUser;
+    const senderName = settings.senderName || 'Nex-Ai CLINIC — T.I.';
+
+    let sent = 0;
+    let superseded = 0;
+    let failed = 0;
+    let lastError = '';
+
+    for (const item of failedDocs) {
+      const data = item.data;
+      const toArr = Array.isArray(data.to) ? data.to : [data.to].filter(Boolean);
+      const recipientsNorm = toArr.map((e) => String(e || '').trim().toLowerCase()).sort().join(',');
+      const ticketCode = String(data.metadata?.ticketCode || item.id);
+      const groupKey = `${ticketCode}::${recipientsNorm}`;
+
+      if (latestKeys.has(groupKey)) {
+        await item.ref.set({
+          delivery: {
+            state: 'SUPERSEDED',
+            endTime: admin.firestore.FieldValue.serverTimestamp(),
+            note: 'Substituído por atualização mais recente do chamado.'
+          }
+        }, { merge: true });
+        superseded += 1;
+        continue;
+      }
+
+      latestKeys.add(groupKey);
+      const msg = data.message || {};
+      let htmlBody = msg.html || data.html || '';
+      const attachments = Array.isArray(msg.attachments) ? [...msg.attachments] : [];
+
+      if (htmlBody && htmlBody.includes('data:image/')) {
+        let imgIndex = 0;
+        htmlBody = htmlBody.replace(/src=["'](data:image\/(jpeg|jpg|png|webp|gif);base64,([^"']+))["']/gi, (_match, _fullUri, ext, b64) => {
+          const cid = `evidencia_${imgIndex++}@nexai.clinic`;
+          const safeExt = ext.toLowerCase() === 'jpeg' ? 'jpg' : ext.toLowerCase();
+          attachments.push({
+            filename: `evidencia_${imgIndex}.${safeExt}`,
+            content: Buffer.from(b64, 'base64'),
+            cid
+          });
+          return `src="cid:${cid}"`;
+        });
+      }
+
+      const mailOptions = {
+        from: `"${senderName}" <${senderAddress}>`,
+        to: toArr.join(', '),
+        subject: msg.subject || data.subject || 'Notificação Nex-Ai CLINIC — T.I.',
+        text: msg.text || data.text || '',
+        html: htmlBody,
+        ...(attachments.length > 0 ? { attachments } : {})
+      };
+      if (settings.replyToEmail) mailOptions.replyTo = settings.replyToEmail;
+      if (settings.bccAudit) mailOptions.bcc = settings.bccAudit;
+
+      try {
+        const info = await transporter.sendMail(mailOptions);
+        await item.ref.set({
+          delivery: {
+            state: 'SUCCESS',
+            attempts: Number(data.delivery?.attempts || 1) + 1,
+            endTime: admin.firestore.FieldValue.serverTimestamp(),
+            info: { messageId: info.messageId || '' },
+            error: admin.firestore.FieldValue.delete()
+          }
+        }, { merge: true });
+        sent += 1;
+      } catch (sendErr) {
+        failed += 1;
+        lastError = sendErr.message || String(sendErr);
+        await item.ref.set({
+          delivery: {
+            state: 'ERROR',
+            attempts: Number(data.delivery?.attempts || 1) + 1,
+            endTime: admin.firestore.FieldValue.serverTimestamp(),
+            error: lastError
+          }
+        }, { merge: true });
+      }
+    }
+
+    return { ok: failed === 0, sent, superseded, failed, lastError };
+  } catch (err) {
+    console.error('[retryFailedItEmails] Erro:', err);
+    throw new functions.https.HttpsError('internal', err.message || 'Erro ao reenviar e-mails de T.I.');
   }
 });
 
