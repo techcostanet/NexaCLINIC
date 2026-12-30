@@ -30,7 +30,7 @@ export const MODULE_GUIDES = {
       },
       {
         title: 'Acordos & Parcelamentos',
-        desc: 'Cadastro com busca por CNPJ e Centro de Custo, geração automática das parcelas mensais no Contas a Pagar, modal de detalhamento ao clicar no acordo e atualização automática do progresso de quitação.'
+        desc: 'Cadastro nos modos Padrão (parcelas iguais mensais) ou Personalizado (entradas, honorários, múltiplos beneficiários com CNPJ/CPF, datas e valores livres, dados bancários/PIX e status inicial Pago ou Pendente), com geração automática no Contas a Pagar e acompanhamento de quitação.'
       },
       {
         title: 'Conciliação Bancária OFX / CSV',

@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.158',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE) — Acordos Personalizados & Acordo VFB BRASIL LTDA',
+      description: 'Adiciona suporte a acordos personalizados (entrada, honorários, múltiplos beneficiários, valores/datas livres e status inicial pago/pendente) e registra o acordo judicial VFB BRASIL LTDA com parcelas anteriores quitadas.',
+      changes: [
+        { type: 'Modo Personalizado', text: 'Novo seletor Padrão | Personalizado no formulário de Acordos com gerador rápido (Entrada + N parcelas), linhas editáveis de Etiqueta, Beneficiário, Documento (CNPJ/CPF), Vencimento, Valor, Status (Pago/Pendente) e Dados (Banco/PIX).' },
+        { type: 'Integração & Detalhes', text: 'Geração de lançamentos no Contas a Pagar respeita beneficiário, documento, dados bancários e status inicial; tabela exibe selo Personalizado / Variável e o modal de detalhes inclui a coluna Beneficiário.' },
+        { type: 'Acordo VFB BRASIL', text: 'Registrado em Betim o acordo VFB BRASIL LTDA (30.949.099/0001-33) — Total R$ 75.394,74: 4 lançamentos quitados (R$ 52.776,32 até 05/12/2026) e 2 parcelas pendentes (05/01/2027 e 05/02/2027, R$ 22.618,42).' }
+      ]
+    },
+    {
       version: 'v5.0.157',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.SAFE) — Sem Pré-marcação Conforme nos Checklists',

@@ -1,3 +1,19 @@
+## [v5.0.158] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE) — Acordos Personalizados & Acordo VFB BRASIL LTDA
+- **Suporte a acordos personalizados (`FinancePanel.jsx`, `moduleGuidesData.js`):**
+  - Alternador **`Padrão`** | **`Personalizado`** no formulário de **`Acordos`**.
+  - No modo **`Personalizado`**, permite gerador rápido opcional (`Entrada`, `Data`, `Parcelas`, `Valor`, `1ª Parcela`) e edição livre de cada lançamento (`Etiqueta`, `Beneficiário`, `Documento`, `Vencimento`, `Valor`, `Status` inicial `Pago`/`Pendente` e `Dados` bancários/PIX).
+  - `buildAgreementInstallments` e `handleSaveAgreement` atualizados para gravar múltiplos beneficiários, documentos, observações bancárias e status inicial diretamente no `accounts_payable`.
+  - Tabela de Acordos exibe badge **`Personalizado`** e coluna Parcela **`Variável`**; modal de detalhes ganhou a coluna **`Beneficiário`** com documento e dados bancários/PIX.
+- **Acordo judicial cadastrado em produção (`Betim`, Centro `4.3`):**
+  - **`VFB BRASIL LTDA`** (`30.949.099/0001-33`), Total **R$ 75.394,74**:
+    - `Entrada (a.1)` — `05/10/2026` — **R$ 19.945,69** (`VFB BRASIL LTDA`) — **Pago**
+    - `Honorários (a.2)` — `05/10/2026` — **R$ 10.212,21** (`Lourrainy Sousa de Paula Lima` / CPF `019.559.871-73`) — **Pago**
+    - `Parcela 01/04` — `05/11/2026` — **R$ 11.309,21** (`VFB BRASIL LTDA`) — **Pago**
+    - `Parcela 02/04` — `05/12/2026` — **R$ 11.309,21** (`VFB BRASIL LTDA`) — **Pago**
+    - `Parcela 03/04` — `05/01/2027` — **R$ 11.309,21** (`VFB BRASIL LTDA`) — **Pendente**
+    - `Parcela 04/04` — `05/02/2027` — **R$ 11.309,21** (`VFB BRASIL LTDA`) — **Pendente**
+
 ## [v5.0.157] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SAFE) — Sem Pré-marcação Conforme nos Checklists
 - **Remoção de pré-seleção (`DailyWasteChecklist`, `DailyEPIChecklist`, `DailyCopaChecklist`, `WeeklyFireExtinguisherForm`, `WeeklyFireHydrantForm`, `WeeklyTechnicalChecklist`):**
