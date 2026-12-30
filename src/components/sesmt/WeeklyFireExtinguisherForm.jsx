@@ -52,13 +52,7 @@ export default function WeeklyFireExtinguisherForm({ onSuccess }) {
         sector: ext.sector || 'Geral',
         type: normalizeExtinguisherType(ext.type),
         evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: 'C' }), {})
-      })) : Array.from({ length: 21 }).map((_, i) => ({
-        extinguisherNum: i + 1,
-        code: `EXT-${String(i + 1).padStart(2, '0')}`,
-        sector: 'Geral',
-        type: 'ABC',
-        evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: 'C' }), {})
-      }));
+      })) : [];
 
       setFormData(prev => ({
         ...prev,

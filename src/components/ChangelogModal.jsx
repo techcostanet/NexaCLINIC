@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.156',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.SAFE) — Contagem Dinâmica de Extintores e Hidrantes no Histórico',
+      description: 'Remove os valores fixos de 21 Extintores e 6 Hidrantes no histórico, formulários e relatórios do SESMT para refletir sempre a quantidade real cadastrada/vistoriada.',
+      changes: [
+        { type: 'Histórico Dinâmico', text: 'SesmtHistory agora exibe a contagem real de cada vistoria (ex.: Geral (18 Extintores)) com fallback dinâmico para os equipamentos ativos do cadastro.' },
+        { type: 'Formulários & Relatórios', text: 'Removidos fallbacks fixos de 21 extintores e 6 hidrantes em WeeklyFireExtinguisherForm, WeeklyFireHydrantForm e SesmtReportsModal (média vistoriada calculada dinamicamente).' }
+      ]
+    },
+    {
       version: 'v5.0.155',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.SERVICE > T.I.) — Atender Automático & Reenvio de E-mails SMTP',

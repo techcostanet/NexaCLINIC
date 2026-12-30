@@ -30,6 +30,7 @@ export default function SesmtHistory({
   hydrantData = [],
   substationData = [],
   generatorData = [],
+  equipmentData = [],
   visibleTabs = null,
   onRefresh
 }) {
@@ -67,6 +68,9 @@ export default function SesmtHistory({
     }
   }, []);
 
+  const activeExtinguishersCount = equipmentData.filter(e => (e.category || 'EXTINGUISHER') === 'EXTINGUISHER' && e.status === 'ATIVO').length;
+  const activeHydrantsCount = equipmentData.filter(e => e.category === 'HYDRANT' && e.status === 'ATIVO').length;
+
   // Normalizar registros para listagem unificada
   const normalizedRecords = [
     ...wasteData.map(item => ({
@@ -99,26 +103,32 @@ export default function SesmtHistory({
       displayShift: item.shift || '-',
       responsible: item.nutricionista || item.tecnicoSeguranca || '-'
     })),
-    ...extinguisherData.map(item => ({
-      ...item,
-      recordType: 'EXTINGUISHER',
-      typeLabel: 'Inspeção Extintores',
-      displayDate: item.date || '',
-      displayTime: '-',
-      displaySector: 'Geral (21 Extintores)',
-      displayShift: '-',
-      responsible: item.inspectorName || '-'
-    })),
-    ...hydrantData.map(item => ({
-      ...item,
-      recordType: 'HYDRANT',
-      typeLabel: 'Inspeção Hidrantes',
-      displayDate: item.date || '',
-      displayTime: '-',
-      displaySector: 'Geral (6 Hidrantes)',
-      displayShift: '-',
-      responsible: item.inspectorName || '-'
-    })),
+    ...extinguisherData.map(item => {
+      const extCount = Array.isArray(item.items) && item.items.length > 0 ? item.items.length : activeExtinguishersCount;
+      return {
+        ...item,
+        recordType: 'EXTINGUISHER',
+        typeLabel: 'Inspeção Extintores',
+        displayDate: item.date || '',
+        displayTime: '-',
+        displaySector: `Geral (${extCount} ${extCount === 1 ? 'Extintor' : 'Extintores'})`,
+        displayShift: '-',
+        responsible: item.inspectorName || '-'
+      };
+    }),
+    ...hydrantData.map(item => {
+      const hydCount = Array.isArray(item.items) && item.items.length > 0 ? item.items.length : activeHydrantsCount;
+      return {
+        ...item,
+        recordType: 'HYDRANT',
+        typeLabel: 'Inspeção Hidrantes',
+        displayDate: item.date || '',
+        displayTime: '-',
+        displaySector: `Geral (${hydCount} ${hydCount === 1 ? 'Hidrante' : 'Hidrantes'})`,
+        displayShift: '-',
+        responsible: item.inspectorName || '-'
+      };
+    }),
     ...substationData.map(item => ({
       ...item,
       recordType: 'SUBSTATION',

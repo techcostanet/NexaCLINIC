@@ -51,13 +51,7 @@ export default function WeeklyFireHydrantForm({ onSuccess }) {
         sector: hyd.sector || 'Geral',
         type: hyd.type || 'Hidrante de Parede',
         evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: 'C' }), {})
-      })) : Array.from({ length: 6 }).map((_, i) => ({
-        hydrantNum: i + 1,
-        code: `HID-${String(i + 1).padStart(2, '0')}`,
-        sector: 'Geral',
-        type: 'Hidrante de Parede',
-        evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: 'C' }), {})
-      }));
+      })) : [];
 
       setFormData(prev => ({
         ...prev,

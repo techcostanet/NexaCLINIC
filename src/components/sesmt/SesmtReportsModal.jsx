@@ -979,22 +979,27 @@ export default function SesmtReportsModal({
           const totalChecks = items.length * 5;
           const okChecks = hoseOk + sealOk + pressOk + supportOk + signOk;
           const isAllOk = totalChecks > 0 && okChecks === totalChecks;
+          const totalExt = items.length || activeExtinguishers.length;
           return {
             date: formatDateBR(insp.date),
             inspector: insp.inspectorName || insp.tecnicoSeguranca || 'Técnico SESMT',
-            qty: items.length || 21,
-            hose: `${hoseOk}/${items.length || 21}`,
-            seal: `${sealOk}/${items.length || 21}`,
-            press: `${pressOk}/${items.length || 21}`,
-            support: `${supportOk}/${items.length || 21}`,
-            sign: `${signOk}/${items.length || 21}`,
+            qty: totalExt,
+            hose: `${hoseOk}/${totalExt}`,
+            seal: `${sealOk}/${totalExt}`,
+            press: `${pressOk}/${totalExt}`,
+            support: `${supportOk}/${totalExt}`,
+            sign: `${signOk}/${totalExt}`,
             status: isAllOk ? '100% Conforme' : 'Desvios Apontados'
           };
         });
 
+        const avgExt = data.length > 0
+          ? Math.round(data.reduce((acc, row) => acc + (Number(row.qty) || 0), 0) / data.length)
+          : activeExtinguishers.length;
+
         kpis = [
           { label: 'Vistorias Semanais', value: data.length, color: '#0891b2' },
-          { label: 'Média Vistoriada', value: '21 extintores', color: '#10b981' },
+          { label: 'Média Vistoriada', value: `${avgExt} ${avgExt === 1 ? 'extintor' : 'extintores'}`, color: '#10b981' },
           { label: 'Inspeção Semanal', value: 'Ativa', color: '#6366f1' }
         ];
         break;

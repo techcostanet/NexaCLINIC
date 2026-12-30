@@ -1,3 +1,11 @@
+## [v5.0.156] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.SAFE) — Contagem Dinâmica de Extintores e Hidrantes no Histórico
+- **Histórico fiel ao cadastro (`SesmtDashboard.jsx`, `SesmtHistory.jsx`):**
+  - Substituídos os rótulos fixos `'Geral (21 Extintores)'` e `'Geral (6 Hidrantes)'` pela quantidade real inspecionada em `item.items.length` (com fallback dinâmico para os equipamentos ativos em `equipmentData`).
+- **Formulários e relatórios sem números fixos (`WeeklyFireExtinguisherForm.jsx`, `WeeklyFireHydrantForm.jsx`, `SesmtReportsModal.jsx`):**
+  - Removidos fallbacks artificiais de `21` extintores e `6` hidrantes quando a lista estiver vazia.
+  - Relatório semanal de extintores passa a usar `items.length || activeExtinguishers.length` e calcula dinamicamente a média vistoriada.
+
 ## [v5.0.155] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SERVICE > T.I.) — Atender Automático & Reenvio de E-mails SMTP
 - **Início automático do atendimento (`ITServiceOrdersTab.jsx`):**

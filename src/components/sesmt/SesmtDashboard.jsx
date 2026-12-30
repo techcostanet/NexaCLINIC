@@ -1417,6 +1417,7 @@ export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReport
           hydrantData={hydrantData} 
           substationData={substationData}
           generatorData={generatorData}
+          equipmentData={equipmentData}
           visibleTabs={sesmtTabsConfig}
           onRefresh={fetchData} 
         />
