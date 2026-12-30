@@ -1,3 +1,11 @@
+## [v5.0.154] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE) — Visualização Compacta Otimizada em Contas a Pagar
+- **Redução de largura horizontal (`FinancePanel.jsx`):**
+  - `renderSortableHeader` estendido com modo `compact` opcional (`padding` e `fontSize` reduzidos, ícones menores e `tooltip` completo).
+  - Modo compacto de Contas a Pagar reestruturado com cabeçalhos curtos (`Fornecedor`, `NF`, `Bol.`, `P.`, `Centro`, `Venc.`, `Valor`, `Pago`, `Status`, `Ações`) e `width: '1%'` nas colunas estreitas para encolherem exatamente ao conteúdo.
+  - Removidos prefixos/badges repetidos (`NF:`, `💳 Pagamento`, badge de filial fora do modo consolidado) mantendo todas as informações no `title` tooltip.
+  - Boleto/Copiar com ícones compactos, data curta `DD/MM/AA`, valores `tabular-nums` alinhados à direita, `Pago` simplificado (eliminando duplicação `Pago / Saldo`), status de 1 termo (`Pago`, `Parcial`, `A vencer`, `Atrasado`) e `colSpan={10}` corrigido na linha vazia.
+
 ## [v5.0.153] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (Global) — Versão Sempre Visível & Persistência de Tela no F5
 - **Versão Sempre Visível (`Navbar.jsx`, `ModuleSelector.jsx`):**

@@ -520,25 +520,40 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     });
   };
 
-  const renderSortableHeader = (label, key, currentSort, setSort) => {
+  const renderSortableHeader = (label, key, currentSort, setSort, options = {}) => {
     const isActive = currentSort.key === key;
+    const { compact = false, tooltip = '', style = {}, align = 'left' } = options;
+    const headerTitle = tooltip ? `Clique para ordenar por ${tooltip}` : `Clique para ordenar por ${label}`;
     return (
       <th 
-        style={{ ...styles.th, cursor: 'pointer', userSelect: 'none' }} 
+        style={{
+          ...styles.th,
+          ...(compact ? {
+            padding: '0.42rem 0.3rem',
+            fontSize: '0.68rem',
+            letterSpacing: '0.02em',
+          } : {}),
+          textAlign: align,
+          cursor: 'pointer',
+          userSelect: 'none',
+          ...style
+        }} 
         onClick={() => {
           setSort({
             key,
             direction: isActive && currentSort.direction === 'asc' ? 'desc' : 'asc'
           });
         }}
-        title={`Clique para ordenar por ${label}`}
+        title={headerTitle}
       >
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: compact ? '2px' : '4px' }}>
           <span>{label}</span>
           {isActive ? (
-            currentSort.direction === 'asc' ? <ArrowUp size={13} color="#10b981" /> : <ArrowDown size={13} color="#10b981" />
+            currentSort.direction === 'asc'
+              ? <ArrowUp size={compact ? 11 : 13} color="#10b981" />
+              : <ArrowDown size={compact ? 11 : 13} color="#10b981" />
           ) : (
-            <ArrowUpDown size={12} color="#94a3b8" />
+            <ArrowUpDown size={compact ? 10 : 12} color="#94a3b8" />
           )}
         </div>
       </th>
@@ -4030,71 +4045,108 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
           <div style={styles.tableWrapper}>
             <table style={styles.table}>
               <thead>
-                <tr>
-                  {renderSortableHeader('Fornecedor', 'supplier', payableSort, setPayableSort)}
-                  {renderSortableHeader('Nota', 'invoiceNumber', payableSort, setPayableSort)}
-                  {renderSortableHeader('Boleto', 'digitableLine', payableSort, setPayableSort)}
-                  {renderSortableHeader('Parcela', 'installmentInfo', payableSort, setPayableSort)}
-                  {renderSortableHeader('Centro', 'costCenterId', payableSort, setPayableSort)}
-                  {renderSortableHeader('Vencimento', 'dueDate', payableSort, setPayableSort)}
-                  {renderSortableHeader('Devido', 'amount', payableSort, setPayableSort)}
-                  {renderSortableHeader('Pago', 'amountPaid', payableSort, setPayableSort)}
-                  {renderSortableHeader('Status', 'status', payableSort, setPayableSort)}
-                  <th style={{ ...styles.th, padding: payableRowDensity === 'compacta' ? '0.45rem 0.5rem' : '0.75rem 1rem', position: 'sticky', right: 0, top: 0, backgroundColor: '#f8fafc', zIndex: 10, boxShadow: '-3px 0 6px rgba(0,0,0,0.05)' }}>
-                    Ações
-                  </th>
-                </tr>
+                {payableRowDensity === 'compacta' ? (
+                  <tr>
+                    {renderSortableHeader('Fornecedor', 'supplier', payableSort, setPayableSort, { compact: true })}
+                    {renderSortableHeader('NF', 'invoiceNumber', payableSort, setPayableSort, { compact: true, tooltip: 'Nota', style: { width: '1%' } })}
+                    {renderSortableHeader('Bol.', 'digitableLine', payableSort, setPayableSort, { compact: true, tooltip: 'Boleto', align: 'center', style: { width: '1%' } })}
+                    {renderSortableHeader('P.', 'installmentInfo', payableSort, setPayableSort, { compact: true, tooltip: 'Parcela', align: 'center', style: { width: '1%' } })}
+                    {renderSortableHeader('Centro', 'costCenterId', payableSort, setPayableSort, { compact: true })}
+                    {renderSortableHeader('Venc.', 'dueDate', payableSort, setPayableSort, { compact: true, tooltip: 'Vencimento', style: { width: '1%' } })}
+                    {renderSortableHeader('Valor', 'amount', payableSort, setPayableSort, { compact: true, tooltip: 'Devido', align: 'right', style: { width: '1%' } })}
+                    {renderSortableHeader('Pago', 'amountPaid', payableSort, setPayableSort, { compact: true, tooltip: 'Pago', align: 'right', style: { width: '1%' } })}
+                    {renderSortableHeader('Status', 'status', payableSort, setPayableSort, { compact: true, align: 'center', style: { width: '1%' } })}
+                    <th style={{ ...styles.th, width: '1%', padding: '0.42rem 0.3rem', fontSize: '0.68rem', letterSpacing: '0.02em', position: 'sticky', right: 0, top: 0, backgroundColor: '#f8fafc', zIndex: 10, boxShadow: '-3px 0 6px rgba(0,0,0,0.05)', textAlign: 'right' }}>
+                      Ações
+                    </th>
+                  </tr>
+                ) : (
+                  <tr>
+                    {renderSortableHeader('Fornecedor', 'supplier', payableSort, setPayableSort)}
+                    {renderSortableHeader('Nota', 'invoiceNumber', payableSort, setPayableSort)}
+                    {renderSortableHeader('Boleto', 'digitableLine', payableSort, setPayableSort)}
+                    {renderSortableHeader('Parcela', 'installmentInfo', payableSort, setPayableSort)}
+                    {renderSortableHeader('Centro', 'costCenterId', payableSort, setPayableSort)}
+                    {renderSortableHeader('Vencimento', 'dueDate', payableSort, setPayableSort)}
+                    {renderSortableHeader('Devido', 'amount', payableSort, setPayableSort)}
+                    {renderSortableHeader('Pago', 'amountPaid', payableSort, setPayableSort)}
+                    {renderSortableHeader('Status', 'status', payableSort, setPayableSort)}
+                    <th style={{ ...styles.th, padding: '0.75rem 1rem', position: 'sticky', right: 0, top: 0, backgroundColor: '#f8fafc', zIndex: 10, boxShadow: '-3px 0 6px rgba(0,0,0,0.05)' }}>
+                      Ações
+                    </th>
+                  </tr>
+                )}
               </thead>
               <tbody>
                 {sortList(filteredPayables, payableSort).map(p => {
                   const amt = parseFloat(p.amount) || 0;
                   const paid = parseFloat(p.amountPaid) || 0;
-                  const dueBalance = amt - paid;
+                  const dueBalance = Math.max(0, amt - paid);
                   const isPaid = isItemPaid(p) || dueBalance <= 0;
                   const cc = costCenters.find(c => c.id === p.costCenterId);
                   const isCompact = payableRowDensity === 'compacta';
-                  const cellPadding = isCompact ? '0.22rem 0.35rem' : '0.75rem 1rem';
-                  const cellFontSize = isCompact ? '0.76rem' : '0.85rem';
+                  const cellPadding = isCompact ? '0.2rem 0.3rem' : '0.75rem 1rem';
+                  const cellFontSize = isCompact ? '0.73rem' : '0.85rem';
+                  const fullDueDateBr = p.dueDate ? p.dueDate.split('-').reverse().join('/') : '-';
+                  const shortDueDateBr = p.dueDate && p.dueDate.length >= 10
+                    ? `${p.dueDate.slice(8, 10)}/${p.dueDate.slice(5, 7)}/${p.dueDate.slice(2, 4)}`
+                    : fullDueDateBr;
+                  const isTaguatinga = p.unitId === 'taguatinga' || p.unit === 'Taguatinga';
+                  const supplierTooltip = [
+                    p.supplier,
+                    isTaguatinga ? 'Filial: Taguatinga' : 'Filial: Betim',
+                    p.paymentMethod ? `Pagamento: ${p.paymentMethod}` : '',
+                    p.description || ''
+                  ].filter(Boolean).join(' • ');
 
                   let statusBg = '#fee2e2';
                   let statusColor = '#991b1b';
-                  let statusLabel = p.status || 'ATRASADO';
+                  let statusLabel = isCompact ? 'Atrasado' : (p.status || 'ATRASADO');
+                  let statusTooltip = `Saldo: R$ ${dueBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
 
                   if (isPaid) {
                     statusBg = '#d1fae5';
                     statusColor = '#065f46';
-                    statusLabel = '✓ PAGO';
+                    statusLabel = isCompact ? 'Pago' : '✓ PAGO';
+                    statusTooltip = `Quitado: R$ ${paid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
                   } else if (p.status === 'PARCIAL' || (paid > 0 && dueBalance > 0)) {
                     statusBg = '#fef3c7';
                     statusColor = '#92400e';
-                    statusLabel = `PARCIAL (R$ ${paid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`;
+                    statusLabel = isCompact ? 'Parcial' : `PARCIAL (R$ ${paid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })})`;
+                    statusTooltip = `Pago: R$ ${paid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Saldo: R$ ${dueBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
                   } else if (p.status === 'A_VENCER' || (p.dueDate && p.dueDate >= todayStr)) {
                     statusBg = '#e0f2fe';
                     statusColor = '#0369a1';
-                    statusLabel = '⏳ A VENCER';
+                    statusLabel = isCompact ? 'A vencer' : '⏳ A VENCER';
+                    statusTooltip = `Vencimento: ${fullDueDateBr}`;
                   }
 
                   return (
-                    <tr key={p.id} style={{ ...styles.tr, height: isCompact ? '28px' : 'auto' }}>
+                    <tr key={p.id} style={{ ...styles.tr, height: isCompact ? '27px' : 'auto' }}>
                       <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, lineHeight: isCompact ? '1.15' : '1.3' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: isCompact ? 'nowrap' : 'wrap' }}>
-                          <strong style={{ whiteSpace: isCompact ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: isCompact ? '220px' : 'none' }} title={p.supplier}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: isCompact ? '0.25rem' : '0.3rem', flexWrap: isCompact ? 'nowrap' : 'wrap' }}>
+                          <strong
+                            style={{ whiteSpace: isCompact ? 'nowrap' : 'normal', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: isCompact ? '185px' : 'none', display: 'inline-block' }}
+                            title={supplierTooltip}
+                          >
                             {p.supplier}
                           </strong>
-                          {/* Badge de Filial */}
-                          <span style={{ 
-                            fontSize: '0.62rem', 
-                            padding: '0.05rem 0.35rem', 
-                            borderRadius: '3px', 
-                            backgroundColor: (p.unitId === 'taguatinga' || p.unit === 'Taguatinga') ? '#ecfdf5' : '#eef2ff', 
-                            color: (p.unitId === 'taguatinga' || p.unit === 'Taguatinga') ? '#065f46' : '#4338ca', 
-                            fontWeight: '700', 
-                            border: `1px solid ${(p.unitId === 'taguatinga' || p.unit === 'Taguatinga') ? '#a7f3d0' : '#c7d2fe'}`, 
-                            whiteSpace: 'nowrap' 
-                          }}>
-                            {(p.unitId === 'taguatinga' || p.unit === 'Taguatinga') ? 'Taguatinga' : 'Betim'}
-                          </span>
-                          {p.paymentMethod && (
+                          {/* Badge de Filial (no compacto apenas em visão consolidada) */}
+                          {(!isCompact || activeUnitId === 'all') && (
+                            <span style={{ 
+                              fontSize: '0.6rem', 
+                              padding: '0.04rem 0.28rem', 
+                              borderRadius: '3px', 
+                              backgroundColor: isTaguatinga ? '#ecfdf5' : '#eef2ff', 
+                              color: isTaguatinga ? '#065f46' : '#4338ca', 
+                              fontWeight: '700', 
+                              border: `1px solid ${isTaguatinga ? '#a7f3d0' : '#c7d2fe'}`, 
+                              whiteSpace: 'nowrap' 
+                            }}>
+                              {isCompact ? (isTaguatinga ? 'TAG' : 'BTM') : (isTaguatinga ? 'Taguatinga' : 'Betim')}
+                            </span>
+                          )}
+                          {!isCompact && p.paymentMethod && (
                             <span style={{ fontSize: '0.62rem', padding: '0.05rem 0.35rem', borderRadius: '3px', backgroundColor: '#f0fdf4', color: '#166534', fontWeight: '700', border: '1px solid #bbf7d0', whiteSpace: 'nowrap' }}>
                               💳 {p.paymentMethod}
                             </span>
@@ -4115,26 +4167,31 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                         </div>
                         {!isCompact && p.description && <div style={{ ...styles.subtext, marginTop: '0.15rem' }}>{p.description}</div>}
                       </td>
-                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap' }}>
+                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap', width: isCompact ? '1%' : 'auto' }}>
                         {isCompact ? (
-                          <span style={{ fontWeight: '600', color: '#0f172a' }}>NF: {p.invoiceNumber || '-'}</span>
+                          <span
+                            style={{ fontWeight: '600', color: '#0f172a', display: 'inline-block', maxWidth: '72px', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'middle' }}
+                            title={p.invoiceNumber ? `NF ${p.invoiceNumber}` : 'Sem nota'}
+                          >
+                            {p.invoiceNumber || '-'}
+                          </span>
                         ) : (
                           <div style={{ display: 'flex', flexDirection: 'column' }}>
                             <span style={{ fontSize: '0.75rem', fontWeight: '700', color: '#0f172a' }}>NF #{p.invoiceNumber || '-'}</span>
                           </div>
                         )}
                       </td>
-                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap' }}>
+                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap', textAlign: isCompact ? 'center' : 'left', width: isCompact ? '1%' : 'auto' }}>
                         {isCompact ? (
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
                             {p.boletoUrl && (
                               <button
                                 type="button"
                                 onClick={() => setPreviewBoletoItem(p)}
-                                style={{ padding: '0.15rem 0.35rem', fontSize: '0.68rem', backgroundColor: '#e0f2fe', color: '#0369a1', border: '1px solid #bae6fd', borderRadius: '4px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '2px', fontWeight: '600' }}
+                                style={{ padding: '0.18rem', backgroundColor: '#e0f2fe', color: '#0369a1', border: '1px solid #bae6fd', borderRadius: '4px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                                 title="Visualizar Boleto"
                               >
-                                <FileText size={11} /> Boleto
+                                <FileText size={12} />
                               </button>
                             )}
                             {p.digitableLine && (
@@ -4145,10 +4202,10 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                                   setCopiedToast(`Código copiado (${p.supplier})`);
                                   setTimeout(() => setCopiedToast(''), 3000);
                                 }}
-                                style={{ padding: '0.15rem 0.35rem', fontSize: '0.68rem', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '2px', fontWeight: '600' }}
-                                title={`Copiar: ${p.digitableLine}`}
+                                style={{ padding: '0.18rem', backgroundColor: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', borderRadius: '4px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                                title={`Copiar Linha Digitável: ${p.digitableLine}`}
                               >
-                                <Copy size={11} /> Copiar
+                                <Copy size={12} />
                               </button>
                             )}
                             {!p.boletoUrl && !p.digitableLine && <span style={{ color: '#cbd5e1' }}>-</span>}
@@ -4183,14 +4240,17 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                           </div>
                         )}
                       </td>
-                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap' }}>
-                        <span style={{ fontSize: isCompact ? '0.7rem' : '0.75rem', padding: isCompact ? '0.05rem 0.35rem' : '0.15rem 0.45rem', borderRadius: '4px', backgroundColor: '#f1f5f9', fontWeight: '700', color: '#334155' }}>
+                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap', textAlign: isCompact ? 'center' : 'left', width: isCompact ? '1%' : 'auto' }}>
+                        <span style={{ fontSize: isCompact ? '0.68rem' : '0.75rem', padding: isCompact ? '0.04rem 0.28rem' : '0.15rem 0.45rem', borderRadius: '4px', backgroundColor: '#f1f5f9', fontWeight: '700', color: '#334155' }} title={`Parcela ${p.installmentInfo || '1'}`}>
                           {p.installmentInfo || '1'}
                         </span>
                       </td>
                       <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap' }}>
                         {isCompact ? (
-                          <span style={{ fontWeight: '700', color: '#047857' }} title={cc ? `${cc.code} - ${cc.name}` : p.category}>
+                          <span
+                            style={{ fontWeight: '700', color: '#047857', display: 'inline-block', maxWidth: '135px', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'middle' }}
+                            title={cc ? `${cc.code} - ${cc.name}` : (p.category || 'Insumo Clínico')}
+                          >
                             {cc ? `${cc.code} - ${cc.name}` : p.category || 'Insumo Clínico'}
                           </span>
                         ) : (
@@ -4202,29 +4262,24 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                           </div>
                         )}
                       </td>
-                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap' }}>
-                        {p.dueDate ? p.dueDate.split('-').reverse().join('/') : '-'}
+                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', width: isCompact ? '1%' : 'auto' }} title={fullDueDateBr}>
+                        {isCompact ? shortDueDateBr : fullDueDateBr}
                       </td>
-                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, fontWeight: '700', whiteSpace: 'nowrap', minWidth: '95px' }}>
-                        R$ {amt.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, fontWeight: '700', whiteSpace: 'nowrap', textAlign: isCompact ? 'right' : 'left', fontVariantNumeric: 'tabular-nums', width: isCompact ? '1%' : 'auto', minWidth: isCompact ? 'auto' : '95px' }}>
+                        {isCompact ? amt.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : `R$ ${amt.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
                       </td>
-                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap', minWidth: '100px' }}>
+                      <td
+                        style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap', textAlign: isCompact ? 'right' : 'left', fontVariantNumeric: 'tabular-nums', width: isCompact ? '1%' : 'auto', minWidth: isCompact ? 'auto' : '100px' }}
+                        title={`Pago: R$ ${paid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} | Saldo: R$ ${dueBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
+                      >
                         {isCompact ? (
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', whiteSpace: 'nowrap' }}>
-                            {paid > 0 && (
-                              <span style={{ color: '#10b981', fontWeight: '700' }} title="Valor Pago">
-                                R$ {paid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                              </span>
-                            )}
-                            {dueBalance > 0 && (
-                              <span style={{ color: '#ef4444', fontWeight: '700' }} title="Saldo Devedor">
-                                {paid > 0 ? '/ ' : ''}R$ {dueBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                              </span>
-                            )}
-                            {paid === 0 && dueBalance === 0 && (
-                              <span style={{ color: '#94a3b8' }}>R$ 0,00</span>
-                            )}
-                          </div>
+                          paid > 0 ? (
+                            <span style={{ color: isPaid ? '#10b981' : '#d97706', fontWeight: '700' }}>
+                              {paid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                            </span>
+                          ) : (
+                            <span style={{ color: '#94a3b8' }}>—</span>
+                          )
                         ) : (
                           <div style={{ display: 'flex', flexDirection: 'column' }}>
                             <span style={{ fontSize: '0.75rem', color: paid > 0 ? '#10b981' : '#94a3b8', fontWeight: '700' }}>
@@ -4238,35 +4293,38 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                           </div>
                         )}
                       </td>
-                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap' }}>
-                        <span style={{ ...styles.statusBadge, backgroundColor: statusBg, color: statusColor, padding: isCompact ? '0.05rem 0.35rem' : '0.2rem 0.5rem', fontSize: isCompact ? '0.7rem' : '0.75rem' }}>
+                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap', textAlign: isCompact ? 'center' : 'left', width: isCompact ? '1%' : 'auto' }}>
+                        <span
+                          title={statusTooltip}
+                          style={{ ...styles.statusBadge, backgroundColor: statusBg, color: statusColor, padding: isCompact ? '0.06rem 0.35rem' : '0.2rem 0.5rem', fontSize: isCompact ? '0.65rem' : '0.75rem', textTransform: isCompact ? 'none' : 'uppercase' }}
+                        >
                           {statusLabel}
                         </span>
                       </td>
-                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap', position: 'sticky', right: 0, backgroundColor: 'var(--bg-card)', zIndex: 3, boxShadow: '-3px 0 6px rgba(0,0,0,0.05)' }}>
-                        <div style={{ display: 'flex', gap: '0.25rem', alignItems: 'center' }}>
+                      <td style={{ ...styles.td, padding: cellPadding, fontSize: cellFontSize, whiteSpace: 'nowrap', width: isCompact ? '1%' : 'auto', position: 'sticky', right: 0, backgroundColor: 'var(--bg-card)', zIndex: 3, boxShadow: '-3px 0 6px rgba(0,0,0,0.05)' }}>
+                        <div style={{ display: 'flex', gap: isCompact ? '0.2rem' : '0.25rem', alignItems: 'center', justifyContent: isCompact ? 'flex-end' : 'flex-start' }}>
                           {!isPaid && dueBalance > 0 && (
                             <button 
                               onClick={() => {
                                 openPartialPaymentModal(p, dueBalance > 0 ? dueBalance : amt);
                               }}
                               style={{ 
-                                padding: isCompact ? '0.15rem 0.35rem' : '0.3rem 0.55rem', 
+                                padding: isCompact ? '0.14rem 0.3rem' : '0.3rem 0.55rem', 
                                 borderRadius: '4px', 
                                 backgroundColor: '#ecfdf5', 
                                 border: '1px solid #a7f3d0', 
                                 color: '#047857', 
-                                fontSize: '0.72rem', 
+                                fontSize: isCompact ? '0.68rem' : '0.72rem', 
                                 fontWeight: '700', 
                                 cursor: 'pointer', 
                                 display: 'flex', 
                                 alignItems: 'center', 
-                                gap: '0.2rem' 
+                                gap: '0.15rem' 
                               }}
                               title={paid > 0 ? `Baixar saldo restante de R$ ${dueBalance.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : "Dar baixa neste título"}
                             >
-                              <DollarSign size={12} />
-                              <span>{paid > 0 ? 'Baixar Saldo' : 'Baixar'}</span>
+                              {!isCompact && <DollarSign size={12} />}
+                              <span>{paid > 0 ? (isCompact ? 'Saldo' : 'Baixar Saldo') : 'Baixar'}</span>
                             </button>
                           )}
                           <button 
@@ -4274,13 +4332,13 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                               setEditingPayable({ ...p, amount: String(p.amount) });
                               setShowAddPayable(false);
                             }}
-                            style={{ ...styles.actionBtnCheck, padding: isCompact ? '0.2rem' : '0.35rem', backgroundColor: '#f1f5f9', color: '#334155' }} 
+                            style={{ ...styles.actionBtnCheck, padding: isCompact ? '0.18rem' : '0.35rem', backgroundColor: '#f1f5f9', color: '#334155' }} 
                             title="Editar Lançamento"
                           >
-                            <Edit size={13} />
+                            <Edit size={isCompact ? 12 : 13} />
                           </button>
-                          <button onClick={() => handleDeletePayable(p.id)} style={{ ...styles.actionBtnDelete, padding: isCompact ? '0.2rem' : '0.35rem' }} title="Excluir">
-                            <Trash2 size={13} />
+                          <button onClick={() => handleDeletePayable(p.id)} style={{ ...styles.actionBtnDelete, padding: isCompact ? '0.18rem' : '0.35rem' }} title="Excluir">
+                            <Trash2 size={isCompact ? 12 : 13} />
                           </button>
                         </div>
                       </td>
@@ -4289,7 +4347,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                 })}
                 {filteredPayables.length === 0 && (
                   <tr>
-                    <td colSpan={11} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
+                    <td colSpan={10} style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
                       <AlertCircle size={28} style={{ margin: '0 auto 0.5rem auto', color: '#94a3b8', display: 'block' }} />
                       <strong style={{ display: 'block', fontSize: '0.95rem', color: 'var(--text-primary)' }}>Nenhum título encontrado</strong>
                       <span style={{ fontSize: '0.825rem' }}>Nenhuma conta a pagar corresponde aos filtros selecionados.</span>

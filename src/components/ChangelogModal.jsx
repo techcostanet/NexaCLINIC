@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.154',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE) — Visualização Compacta Otimizada em Contas a Pagar',
+      description: 'Reduz drasticamente a largura das colunas na visualização compacta de Contas a Pagar para caber em uma única tela desktop, mantendo todos os dados acessíveis via tooltip.',
+      changes: [
+        { type: 'Cabeçalhos Compactos', text: 'renderSortableHeader suporta modo compacto com padding/fonte reduzidos e abreviações (NF, Bol., P., Venc., Valor) com tooltip completo.' },
+        { type: 'Colunas Enxutas', text: 'Colunas estreitas ajustadas ao conteúdo (width: 1%), boleto apenas com ícones, data curta DD/MM/AA, valores tabulares sem minWidth inflado, status conciso e remoção de badges redundantes (preservados no tooltip).' }
+      ]
+    },
+    {
       version: 'v5.0.153',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (Global) — Versão Sempre Visível & Persistência de Tela no F5',
