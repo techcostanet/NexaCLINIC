@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.159',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE) — Cadastro de Centros de Custo (Empréstimo & Despesa Pessoal)',
+      description: 'Adiciona o gerenciamento completo de Centros de Custo direto no cabeçalho do módulo Financeiro (botão Centros) e cadastra os centros 5.4 Empréstimo e 5.5 Despesa Pessoal.',
+      changes: [
+        { type: 'Novos Centros', text: 'Cadastrados em cost_centers os centros 5.4 (Empréstimo) e 5.5 (Despesa Pessoal), totalizando 33 centros disponíveis em Pagar, Acordos, Orçamento e Dashboard.' },
+        { type: 'Tela de Gestão', text: 'Novo botão Centros no topo do .FINANCE abrindo modal com criação (sugestão automática de código), busca, edição, contador de títulos vinculados e exclusão.' }
+      ]
+    },
+    {
       version: 'v5.0.158',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE) — Acordos Personalizados & Acordo VFB BRASIL LTDA',

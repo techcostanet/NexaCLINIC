@@ -33,6 +33,10 @@ export const MODULE_GUIDES = {
         desc: 'Cadastro nos modos Padrão (parcelas iguais mensais) ou Personalizado (entradas, honorários, múltiplos beneficiários com CNPJ/CPF, datas e valores livres, dados bancários/PIX e status inicial Pago ou Pendente), com geração automática no Contas a Pagar e acompanhamento de quitação.'
       },
       {
+        title: 'Centros de Custo',
+        desc: 'Botão "Centros" no cabeçalho do módulo Financeiro para criar, buscar, editar e excluir Centros de Custo por grupo (com sugestão automática de próximo código e contador de títulos vinculados).'
+      },
+      {
         title: 'Conciliação Bancária OFX / CSV',
         desc: 'Importação direta de arquivos de extrato bancário oficial (.OFX e .CSV) com leitura de bancos como Sicoob, Itaú, BB, Santander e Bradesco, e auto-matching inteligente de títulos.'
       },

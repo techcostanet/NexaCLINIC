@@ -281,6 +281,122 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
   const [selectedAgreementDetailId, setSelectedAgreementDetailId] = useState(null);
   const [generatingAgreementId, setGeneratingAgreementId] = useState(null);
 
+  const COST_CENTER_GROUPS = [
+    { id: '1', name: '1. OPERACIONAL CLÍNICO & ASSISTENCIAL' },
+    { id: '2', name: '2. INFRAESTRUTURA, HOTELARIA & UTILIDADES' },
+    { id: '3', name: '3. RECURSOS HUMANOS & GESTÃO DE PESSOAS' },
+    { id: '4', name: '4. GOVERNANÇA, ADMINISTRATIVO & TI' },
+    { id: '5', name: '5. FINANCEIRO, FISCAL & LOGÍSTICA' },
+    { id: '6', name: '6. OUTROS & MOVIMENTAÇÕES ESPECIAIS' }
+  ];
+  const [showCostCentersModal, setShowCostCentersModal] = useState(false);
+  const [costCenterSearch, setCostCenterSearch] = useState('');
+  const [savingCostCenter, setSavingCostCenter] = useState(false);
+  const [costCenterForm, setCostCenterForm] = useState({ id: '', parentId: '5', code: '', name: '' });
+
+  const computeNextCostCenterCode = (parentId, list = costCenters) => {
+    const prefix = `${parentId}.`;
+    let maxSub = 0;
+    (list || []).forEach(cc => {
+      const c = String(cc.code || cc.id || '');
+      if (c.startsWith(prefix)) {
+        const sub = parseInt(c.slice(prefix.length), 10);
+        if (!isNaN(sub) && sub > maxSub) maxSub = sub;
+      }
+    });
+    return `${parentId}.${maxSub + 1}`;
+  };
+
+  const handleOpenCostCentersModal = () => {
+    setCostCenterSearch('');
+    setCostCenterForm({
+      id: '',
+      parentId: '5',
+      code: computeNextCostCenterCode('5', costCenters),
+      name: ''
+    });
+    setShowCostCentersModal(true);
+  };
+
+  const handleSaveCostCenter = async (e) => {
+    e.preventDefault();
+    const code = String(costCenterForm.code || '').trim();
+    const name = String(costCenterForm.name || '').trim();
+    if (!code || !name) {
+      alert('Informe o código e o nome do centro de custo.');
+      return;
+    }
+    const isEditing = Boolean(costCenterForm.id);
+    if (!isEditing && costCenters.some(c => String(c.id || c.code).trim() === code)) {
+      alert(`Já existe um centro de custo com o código ${code}.`);
+      return;
+    }
+    const groupObj = COST_CENTER_GROUPS.find(g => g.id === costCenterForm.parentId) || COST_CENTER_GROUPS[4];
+    setSavingCostCenter(true);
+    try {
+      await dbService.saveCostCenter({
+        id: isEditing ? costCenterForm.id : code,
+        code,
+        name,
+        parentId: groupObj.id,
+        parentName: groupObj.name,
+        unit: selectedUnit === 'Todas' ? 'Betim' : selectedUnit
+      });
+      await loadData();
+      const updatedRefList = isEditing
+        ? costCenters.map(c => (c.id === costCenterForm.id ? { ...c, code, name, parentId: groupObj.id } : c))
+        : [...costCenters, { id: code, code, name, parentId: groupObj.id }];
+      setCostCenterForm({
+        id: '',
+        parentId: groupObj.id,
+        code: computeNextCostCenterCode(groupObj.id, updatedRefList),
+        name: ''
+      });
+      setCopiedToast(isEditing ? 'Centro de custo atualizado!' : 'Centro de custo criado!');
+      setTimeout(() => setCopiedToast(''), 3000);
+    } catch (err) {
+      console.error('Erro ao salvar centro de custo:', err);
+      alert('Erro ao salvar centro de custo: ' + (err.message || 'Falha no servidor'));
+    } finally {
+      setSavingCostCenter(false);
+    }
+  };
+
+  const handleEditCostCenter = (cc) => {
+    const pId = String(cc.parentId || String(cc.code || cc.id || '5').split('.')[0] || '5');
+    setCostCenterForm({
+      id: cc.id,
+      parentId: pId,
+      code: cc.code || cc.id,
+      name: cc.name || ''
+    });
+  };
+
+  const handleDeleteCostCenter = async (cc) => {
+    const linkedCount = payableList.filter(p => p.costCenterId === cc.id).length;
+    const warningMsg = linkedCount > 0
+      ? `Excluir "${cc.code || cc.id} - ${cc.name}"? Existem ${linkedCount} lançamento(s) vinculados a este centro (eles continuarão salvos sem este centro).`
+      : `Excluir o centro de custo "${cc.code || cc.id} - ${cc.name}"?`;
+    if (!window.confirm(warningMsg)) return;
+    try {
+      await dbService.deleteCostCenter(cc.id);
+      if (costCenterForm.id === cc.id) {
+        setCostCenterForm({
+          id: '',
+          parentId: '5',
+          code: computeNextCostCenterCode('5', costCenters.filter(c => c.id !== cc.id)),
+          name: ''
+        });
+      }
+      await loadData();
+      setCopiedToast('Centro de custo excluído!');
+      setTimeout(() => setCopiedToast(''), 3000);
+    } catch (err) {
+      console.error('Erro ao excluir centro de custo:', err);
+      alert('Erro ao excluir centro de custo: ' + (err.message || 'Falha no servidor'));
+    }
+  };
+
   // Initial Cash Balance for Cashflow Projection
   const [initialCashBalance, setInitialCashBalance] = useState(() => {
     try {
@@ -2266,6 +2382,30 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
                 <span>CNAB</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={handleOpenCostCentersModal}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.55rem 0.95rem',
+                borderRadius: '8px',
+                backgroundColor: 'var(--bg-card, #ffffff)',
+                border: '1px solid var(--border-color, #e2e8f0)',
+                color: 'var(--text-primary, #0f172a)',
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+                boxShadow: 'var(--shadow-sm, 0 1px 2px rgba(0,0,0,0.05))'
+              }}
+              title="Gerenciar Centros de Custo"
+            >
+              <Layers size={16} color="#10b981" />
+              <span>Centros</span>
+            </button>
 
             <button
               type="button"
@@ -7188,6 +7328,184 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
           </div>
         </div>
       )}
+
+      {/* Cost Centers Management Modal */}
+      {showCostCentersModal && (() => {
+        const term = costCenterSearch.trim().toLowerCase();
+        const sortedCenters = [...costCenters]
+          .sort((a, b) => String(a.code || a.id).localeCompare(String(b.code || b.id), undefined, { numeric: true }))
+          .filter(cc => {
+            if (!term) return true;
+            return `${cc.code || cc.id} ${cc.name || ''} ${cc.parentName || ''}`.toLowerCase().includes(term);
+          });
+
+        return (
+          <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15,23,42,0.65)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 9999, padding: '1rem' }}>
+            <div style={{
+              backgroundColor: 'var(--bg-card, #ffffff)',
+              borderRadius: '14px',
+              width: '100%',
+              maxWidth: '820px',
+              maxHeight: '88vh',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              border: '1px solid var(--border-color, #e2e8f0)',
+              boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.25rem', borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Layers size={18} color="#10b981" />
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '800', color: 'var(--text-primary)' }}>
+                    Centros de Custo
+                  </h3>
+                  <span style={{ fontSize: '0.72rem', fontWeight: '700', padding: '0.12rem 0.5rem', borderRadius: '999px', backgroundColor: '#ecfdf5', color: '#047857' }}>
+                    {costCenters.length}
+                  </span>
+                </div>
+                <button type="button" onClick={() => setShowCostCentersModal(false)} style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}>
+                  <X size={20} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveCostCenter} style={{ padding: '0.95rem 1.25rem', backgroundColor: '#f8fafc', borderBottom: '1px solid var(--border-color, #e2e8f0)' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(190px, 1.4fr) 100px minmax(200px, 2fr) auto', gap: '0.6rem', alignItems: 'end' }}>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Grupo</label>
+                    <select
+                      value={costCenterForm.parentId}
+                      onChange={e => {
+                        const pId = e.target.value;
+                        setCostCenterForm(prev => ({
+                          ...prev,
+                          parentId: pId,
+                          code: prev.id ? prev.code : computeNextCostCenterCode(pId, costCenters)
+                        }));
+                      }}
+                      style={styles.input}
+                    >
+                      {COST_CENTER_GROUPS.map(g => (
+                        <option key={g.id} value={g.id}>{g.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Código</label>
+                    <input
+                      type="text"
+                      value={costCenterForm.code}
+                      onChange={e => setCostCenterForm(prev => ({ ...prev, code: e.target.value }))}
+                      placeholder="Ex: 5.6"
+                      style={styles.input}
+                      required
+                    />
+                  </div>
+                  <div style={styles.inputGroup}>
+                    <label style={styles.label}>Nome</label>
+                    <input
+                      type="text"
+                      value={costCenterForm.name}
+                      onChange={e => setCostCenterForm(prev => ({ ...prev, name: e.target.value }))}
+                      placeholder="Ex: Empréstimo"
+                      style={styles.input}
+                      required
+                    />
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.35rem' }}>
+                    {costCenterForm.id && (
+                      <button
+                        type="button"
+                        onClick={() => setCostCenterForm({ id: '', parentId: '5', code: computeNextCostCenterCode('5', costCenters), name: '' })}
+                        style={{ ...styles.btnSecondary, padding: '0.45rem 0.7rem' }}
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                    <button type="submit" disabled={savingCostCenter} style={{ ...styles.btnSave, whiteSpace: 'nowrap' }}>
+                      {savingCostCenter ? '...' : (costCenterForm.id ? 'Atualizar' : 'Adicionar')}
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              <div style={{ padding: '0.75rem 1.25rem 0.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                <div style={{ position: 'relative', flex: 1, maxWidth: '320px' }}>
+                  <Search size={14} style={{ position: 'absolute', left: '0.6rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                  <input
+                    type="text"
+                    value={costCenterSearch}
+                    onChange={e => setCostCenterSearch(e.target.value)}
+                    placeholder="Buscar centro..."
+                    style={{ ...styles.input, width: '100%', paddingLeft: '1.9rem', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: '600' }}>
+                  {sortedCenters.length} exibido(s)
+                </span>
+              </div>
+
+              <div style={{ flex: 1, overflowY: 'auto', padding: '0 1.25rem 1rem' }}>
+                <div style={{ border: '1px solid var(--border-color, #e2e8f0)', borderRadius: '8px', overflow: 'hidden' }}>
+                  <table style={{ ...styles.table, fontSize: '0.8rem' }}>
+                    <thead>
+                      <tr>
+                        <th style={{ ...styles.th, padding: '0.5rem 0.65rem', width: '72px' }}>Código</th>
+                        <th style={{ ...styles.th, padding: '0.5rem 0.65rem' }}>Nome</th>
+                        <th style={{ ...styles.th, padding: '0.5rem 0.65rem' }}>Grupo</th>
+                        <th style={{ ...styles.th, padding: '0.5rem 0.65rem', textAlign: 'center', width: '76px' }}>Vínculos</th>
+                        <th style={{ ...styles.th, padding: '0.5rem 0.65rem', textAlign: 'right', width: '88px' }}>Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedCenters.map(cc => {
+                        const linkedCount = payableList.filter(p => p.costCenterId === cc.id).length;
+                        return (
+                          <tr key={cc.id} style={styles.tr}>
+                            <td style={{ ...styles.td, padding: '0.45rem 0.65rem', fontWeight: '800', color: '#047857', whiteSpace: 'nowrap' }}>
+                              {cc.code || cc.id}
+                            </td>
+                            <td style={{ ...styles.td, padding: '0.45rem 0.65rem', fontWeight: '600', color: '#0f172a' }}>
+                              {cc.name}
+                            </td>
+                            <td style={{ ...styles.td, padding: '0.45rem 0.65rem', color: '#64748b', fontSize: '0.73rem' }}>
+                              {cc.parentName || `Grupo ${cc.parentId || '-'}`}
+                            </td>
+                            <td style={{ ...styles.td, padding: '0.45rem 0.65rem', textAlign: 'center' }}>
+                              <span style={{ fontSize: '0.72rem', fontWeight: '700', padding: '0.1rem 0.45rem', borderRadius: '999px', backgroundColor: linkedCount > 0 ? '#e0f2fe' : '#f1f5f9', color: linkedCount > 0 ? '#0369a1' : '#64748b' }}>
+                                {linkedCount}
+                              </span>
+                            </td>
+                            <td style={{ ...styles.td, padding: '0.45rem 0.65rem', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              <div style={{ display: 'inline-flex', gap: '0.25rem' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleEditCostCenter(cc)}
+                                  style={{ ...styles.actionBtnCheck, padding: '0.25rem', backgroundColor: '#f1f5f9', color: '#334155' }}
+                                  title="Editar"
+                                >
+                                  <Edit size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteCostCenter(cc)}
+                                  style={{ ...styles.actionBtnDelete, padding: '0.25rem' }}
+                                  title="Excluir"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Floating Toast Notification for Copy */}
       {copiedToast && (

@@ -1,3 +1,12 @@
+## [v5.0.159] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE) — Cadastro de Centros de Custo (`Empréstimo` & `Despesa Pessoal`)
+- **Novos Centros de Custo no Firestore (`cost_centers`):**
+  - **`5.4 — Empréstimo`** (`5. FINANCEIRO, FISCAL & LOGÍSTICA`).
+  - **`5.5 — Despesa Pessoal`** (`5. FINANCEIRO, FISCAL & LOGÍSTICA`).
+- **CRUD de Centros de Custo no módulo Financeiro (`financialService.js`, `FinancePanel.jsx`, `moduleGuidesData.js`):**
+  - Adicionados `saveCostCenter` e `deleteCostCenter` (e ordenação numérica natural em `getCostCenters`).
+  - Novo botão **`Centros`** no cabeçalho do `.FINANCE` abrindo modal para adicionar (com sugestão automática de próximo código), buscar, editar, visualizar vínculos em Contas a Pagar e excluir Centros de Custo.
+
 ## [v5.0.158] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE) — Acordos Personalizados & Acordo VFB BRASIL LTDA
 - **Suporte a acordos personalizados (`FinancePanel.jsx`, `moduleGuidesData.js`):**

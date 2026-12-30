@@ -852,10 +852,44 @@ export const getCostCenters = async () => {
     const db = getFirestore(app);
     const snap = await getDocs(collection(db, 'cost_centers'));
     if (snap.empty) return mockFirestore.getCostCenters();
-    return snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    return snap.docs
+      .map(doc => ({ id: doc.id, ...doc.data() }))
+      .sort((a, b) => String(a.code || a.id).localeCompare(String(b.code || b.id), undefined, { numeric: true }));
   } catch (e) {
     return mockFirestore.getCostCenters();
   }
+};
+
+export const saveCostCenter = async (cc) => {
+  const code = String(cc?.code || cc?.id || '').trim();
+  const docId = String(cc?.id || code).trim();
+  if (!docId) {
+    throw new Error('Informe o código do centro de custo.');
+  }
+  const nowIso = new Date().toISOString();
+  const payload = {
+    id: docId,
+    code,
+    name: String(cc?.name || '').trim(),
+    parentId: String(cc?.parentId || docId.split('.')[0] || '5'),
+    parentName: String(cc?.parentName || '').trim(),
+    unit: cc?.unit || 'Betim',
+    updatedAt: nowIso
+  };
+  if (USE_MOCK || !mockFirestore) return payload;
+  const { getFirestore, doc, setDoc } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  await setDoc(doc(db, 'cost_centers', docId), payload, { merge: true });
+  return payload;
+};
+
+export const deleteCostCenter = async (id) => {
+  if (!id) return { success: false };
+  if (USE_MOCK || !mockFirestore) return { success: true };
+  const { getFirestore, doc, deleteDoc } = await import('firebase/firestore');
+  const db = getFirestore(app);
+  await deleteDoc(doc(db, 'cost_centers', String(id)));
+  return { success: true };
 };
 
 export const getBudgetPlans = async () => {
