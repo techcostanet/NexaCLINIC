@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { usePersistedTab } from '../hooks/usePersistedTab';
 import { 
   TrendingUp, 
   TrendingDown, 
@@ -142,7 +143,7 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
     return cleanUnit === activeUnitId;
   };
 
-  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'payable' | 'receivable' | 'budget' | 'cashflow_projection' | 'agreements' | 'installments' | 'reconciliation'
+  const [activeTab, setActiveTab] = usePersistedTab('finance', 'dashboard'); // 'dashboard' | 'payable' | 'receivable' | 'budget' | 'cashflow_projection' | 'agreements' | 'installments' | 'reconciliation'
   const [payableList, setPayableList] = useState([]);
   const [receivableList, setReceivableList] = useState([]);
   const [costCenters, setCostCenters] = useState([]);

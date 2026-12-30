@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePersistedTab } from '../hooks/usePersistedTab';
 import { dbService } from '../firebase';
 import {
   HeartPulse, ClipboardList, Activity, Plus, Search, Edit2,
@@ -24,7 +25,7 @@ export default function ClinicalPanel({ currentUser, isReportsOpen, setIsReports
   const [localReportsOpen, setLocalReportsOpen] = useState(false);
   const isReportsModalOpen = isReportsOpen !== undefined ? isReportsOpen : localReportsOpen;
   const handleSetReportsOpen = setIsReportsOpen || setLocalReportsOpen;
-  const [activeTab, setActiveTab] = useState('prescriptions');
+  const [activeTab, setActiveTab] = usePersistedTab('clinical', 'prescriptions');
   // 'prescriptions' | 'medications' | 'monitoring' | 'evolutions' | 'labexams' | 'apac' | 'calculators' | 'dispensations' | 'timeline'
 
   const [patients, setPatients] = useState([]);

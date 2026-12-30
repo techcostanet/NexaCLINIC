@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePersistedTab } from '../hooks/usePersistedTab';
 import QRCode from 'qrcode';
 import { dbService } from '../firebase';
 import { useUnit } from '../contexts/UnitContext';
@@ -25,7 +26,7 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
   const isReportsModalOpen = isReportsOpen !== undefined ? isReportsOpen : localReportsOpen;
   const handleSetReportsOpen = setIsReportsOpen || setLocalReportsOpen;
   const [itOrders, setItOrders] = useState([]);
-  const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'it_orders' | 'equipments' | 'calendar' | 'kpi'
+  const [activeTab, setActiveTab] = usePersistedTab('maintenance', 'orders'); // 'orders' | 'it_orders' | 'equipments' | 'calendar' | 'kpi'
   const [ordersViewMode, setOrdersViewMode] = useState('compact'); // 'compact' | 'normal' | 'card'
   const [equipmentsViewMode, setEquipmentsViewMode] = useState('compact');
   const [calendarViewMode, setCalendarViewMode] = useState('compact');

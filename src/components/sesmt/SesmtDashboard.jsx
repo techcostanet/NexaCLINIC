@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePersistedTab } from '../../hooks/usePersistedTab';
 import { dbService } from '../../firebase';
 import { useUnit } from '../../contexts/UnitContext';
 import { 
@@ -79,7 +80,7 @@ const SHIFT_OPTIONS = [
 
 export default function SesmtDashboard({ currentUser, isReportsOpen, setIsReportsOpen }) {
   const { activeUnitId, filterByActiveUnit } = useUnit();
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = usePersistedTab('sesmt', 'dashboard');
   const [epiData, setEpiData] = useState([]);
   const [copaData, setCopaData] = useState([]);
   const [wasteData, setWasteData] = useState([]);

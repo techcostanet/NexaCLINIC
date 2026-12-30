@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePersistedTab } from '../../../hooks/usePersistedTab';
 import { dbService } from '../../../firebase';
 import { useUnit } from '../../../contexts/UnitContext';
 import { parseDanfePdf } from '../../../utils/danfePdfParser';
@@ -21,7 +22,7 @@ export function useStockLogic(currentUser) {
     return [];
   };
 
-  const [activeTab, setActiveTab] = useState('inventory'); // 'inventory' | 'physical_inventory' | 'transfers' | 'invoices' | 'suppliers' | 'sectors' | 'transactions' | 'expiry' | 'loans'
+  const [activeTab, setActiveTab] = usePersistedTab('stock', 'inventory'); // 'inventory' | 'physical_inventory' | 'transfers' | 'invoices' | 'suppliers' | 'sectors' | 'transactions' | 'expiry' | 'loans'
   
   // Data States
   const [items, setItems] = useState([]);

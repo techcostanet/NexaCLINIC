@@ -362,6 +362,18 @@ export const login = async (email, password) => {
 
 export const logout = async () => {
     localStorage.removeItem('nexa_custom_session');
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        const keysToRemove = ['nexa_active_module', 'nexa_active_module_user'];
+        for (let i = 0; i < window.sessionStorage.length; i += 1) {
+          const k = window.sessionStorage.key(i);
+          if (k && k.startsWith('nexa_tab_')) keysToRemove.push(k);
+        }
+        keysToRemove.forEach((k) => window.sessionStorage.removeItem(k));
+      }
+    } catch {
+      // ignore storage errors
+    }
     if (USE_MOCK) {
       return mockAuth.signOut();
     }

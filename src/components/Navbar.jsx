@@ -9,6 +9,7 @@ import ThemeToggle from './common/ThemeToggle';
 import { shouldForcePasswordChange, checkPasswordExpiration } from '../utils/passwordPolicy';
 
 export default function Navbar({ user, currentPage, setCurrentPage, currentModule, setCurrentModule, setIsReportsOpen, setIsGuideOpen }) {
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -186,9 +187,10 @@ export default function Navbar({ user, currentPage, setCurrentPage, currentModul
           <button 
             onClick={() => setChangelogOpen(true)} 
             style={styles.changelogTriggerBtn} 
-            title="Novidades da Versão (Changelog)"
+            title={`Versão v${appVersion} — Clique para ver novidades`}
           >
-            <Megaphone size={16} />
+            <Megaphone size={14} />
+            <span style={styles.changelogVersionText}>v{appVersion}</span>
             <span style={styles.changelogDot}></span>
           </button>
           <button onClick={handleLogout} style={styles.logoutBtn} title="Sair do sistema">
@@ -252,7 +254,7 @@ export default function Navbar({ user, currentPage, setCurrentPage, currentModul
             style={styles.mobileNavLink}
           >
             <Megaphone size={18} />
-            <span>Novidades</span>
+            <span>Novidades (v{appVersion})</span>
           </button>
           <div style={styles.mobileDivider}></div>
           <div style={{ margin: "0.5rem 0", display: "flex", justifyContent: "center" }}>
@@ -394,13 +396,21 @@ const styles = {
     background: 'none',
     border: '1px solid var(--border-color)',
     borderRadius: 'var(--border-radius-sm)',
-    padding: '0.5rem',
+    padding: '0.35rem 0.65rem',
     color: 'var(--text-secondary)',
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: '0.35rem',
+    whiteSpace: 'nowrap',
     transition: 'all var(--transition-fast)',
+  },
+  changelogVersionText: {
+    fontSize: '0.75rem',
+    fontWeight: '700',
+    fontVariantNumeric: 'tabular-nums',
+    letterSpacing: '0.01em',
   },
   changelogDot: {
     position: 'absolute',

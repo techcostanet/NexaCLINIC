@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.153',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (Global) — Versão Sempre Visível & Persistência de Tela no F5',
+      description: 'Exibe o número da versão no topo fixo de todos os módulos e no seletor de portais, e mantém o usuário no mesmo módulo e aba ao pressionar F5.',
+      changes: [
+        { type: 'Versão Global', text: 'A versão atual (v5.0.153) aparece permanentemente na Navbar fixa de todos os módulos (e no menu mobile) e no cabeçalho/rodapé do seletor de portais, abrindo as novidades ao clicar.' },
+        { type: 'Persistência no F5', text: 'Novo hook usePersistedTab e persistência em sessionStorage em App.jsx e nos 15 módulos principais: ao atualizar a página com F5, o sistema permanece no mesmo módulo e aba (limpando ao sair ou trocar de usuário).' }
+      ]
+    },
+    {
       version: 'v5.0.152',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE) — Vencimento do Boleto no Modal de Baixa',

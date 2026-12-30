@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { usePersistedTab } from '../hooks/usePersistedTab';
 import { BarChart3, Activity, UploadCloud, Settings, FileSpreadsheet, FileText } from 'lucide-react';
 import ModuleHeader from './common/ModuleHeader';
 import Dashboard from './Dashboard';
@@ -6,7 +7,7 @@ import UploadData from './UploadData';
 import AdminPanel from './AdminPanel';
 
 export default function QualityPanel({ currentUser, isReportsOpen, setIsReportsOpen }) {
-  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'upload' | 'admin'
+  const [activeTab, setActiveTab] = usePersistedTab('quality', 'dashboard'); // 'dashboard' | 'upload' | 'admin'
 
   const canAccessAdmin = currentUser?.role === 'admin';
 

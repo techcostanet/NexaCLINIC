@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePersistedTab } from '../hooks/usePersistedTab';
 import { 
   FileText, 
   Clock, 
@@ -17,7 +18,7 @@ import UnitSelector from './common/UnitSelector';
 
 export default function ApacBillingPanel() {
   const { activeUnitId, filterByActiveUnit } = useUnit();
-  const [activeTab, setActiveTab] = useState('apacs'); // 'apacs' | 'glosas' | 'remessas'
+  const [activeTab, setActiveTab] = usePersistedTab('apac', 'apacs'); // 'apacs' | 'glosas' | 'remessas'
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [patients, setPatients] = useState([]);

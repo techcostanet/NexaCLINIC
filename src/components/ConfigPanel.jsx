@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { usePersistedTab } from '../hooks/usePersistedTab';
 import { dbService } from '../firebase';
 import { 
   Settings, Users, Shield, Globe, Database, Key, Check, Plus, X, 
@@ -47,7 +48,7 @@ const FINANCE_BUTTONS_LIST = [
 ];
 
 export default function ConfigPanel({ currentUser }) {
-  const [activeTab, setActiveTab] = useState('branding'); // 'branding' | 'profiles' | 'users' | 'passwords' | 'locations' | 'categories' | 'email' | 'integrations' | 'logs' | 'schedules'
+  const [activeTab, setActiveTab] = usePersistedTab('config', 'branding'); // 'branding' | 'profiles' | 'users' | 'passwords' | 'locations' | 'categories' | 'email' | 'integrations' | 'logs' | 'schedules'
   
   // Data States
   const [tenantSettings, setTenantSettings] = useState({ name: '', cnpj: '', logo: '', themeColor: '#ec4899' });

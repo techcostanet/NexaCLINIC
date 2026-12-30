@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePersistedTab } from '../hooks/usePersistedTab';
 import { dbService } from '../firebase';
 import { useUnit } from '../contexts/UnitContext';
 import UnitSelector from './common/UnitSelector';
@@ -14,7 +15,7 @@ export default function CarePanel({ currentUser }) {
   const { activeUnitId, filterByActiveUnit, matchItemUnit } = useUnit();
   
   // Navigation: 'sessions' | 'schedule' | 'requisitions' | 'tickets'
-  const [activeTab, setActiveTab] = useState('sessions');
+  const [activeTab, setActiveTab] = usePersistedTab('care', 'sessions');
 
   // Common Data States
   const [patients, setPatients] = useState([]);

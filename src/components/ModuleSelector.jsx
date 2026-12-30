@@ -9,14 +9,17 @@ import UnitSelector from './common/UnitSelector';
 import NexAiBrand from './common/NexAiBrand';
 import ThemeToggle from './common/ThemeToggle';
 import ChangePasswordModal from './common/ChangePasswordModal';
+import ChangelogModal from './ChangelogModal';
 import { shouldForcePasswordChange, checkPasswordExpiration } from '../utils/passwordPolicy';
 import { DEFAULT_USER_PROFILES } from '../services/firebase/authService';
 import { hasUserModuleAccess, normalizeUserRole as normalizeRoleKey, resolveUserProfileConfig } from '../utils/moduleAccess';
 
 export default function ModuleSelector({ user, onSelectModule }) {
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0';
   const [viewMode, setViewMode] = React.useState('grid'); // 'grid' (padrão), 'list', 'compact', 'expanded'
   const [searchTerm, setSearchTerm] = React.useState('');
   const [passwordModalOpen, setPasswordModalOpen] = React.useState(false);
+  const [changelogOpen, setChangelogOpen] = React.useState(false);
   const [isForcedPassword, setIsForcedPassword] = React.useState(false);
   const [forcedPasswordReason, setForcedPasswordReason] = React.useState('');
   const [expiringWarning, setExpiringWarning] = React.useState(null);
@@ -313,6 +316,14 @@ export default function ModuleSelector({ user, onSelectModule }) {
               <span>Senha</span>
             </button>
             <ThemeToggle variant="compact" style={{ marginLeft: "0.5rem" }} />
+            <button
+              onClick={() => setChangelogOpen(true)}
+              style={{ ...styles.headerPasswordBtn, marginLeft: '0.5rem', fontVariantNumeric: 'tabular-nums' }}
+              title={`Versão v${appVersion} — Clique para ver novidades`}
+            >
+              <Megaphone size={13} />
+              <span>v{appVersion}</span>
+            </button>
           </div>
         </div>
 
@@ -570,11 +581,21 @@ export default function ModuleSelector({ user, onSelectModule }) {
             <KeyRound size={16} />
             <span>Senha</span>
           </button>
+          <button
+            onClick={() => setChangelogOpen(true)}
+            style={{ ...styles.passwordBtn, fontVariantNumeric: 'tabular-nums' }}
+            title={`Versão v${appVersion} — Clique para ver novidades`}
+          >
+            <Megaphone size={16} />
+            <span>v{appVersion}</span>
+          </button>
           <button onClick={handleLogout} style={styles.logoutBtn} title="Sair do Sistema">
             <LogOut size={16} />
             <span>Sair</span>
           </button>
         </div>
+
+        <ChangelogModal isOpen={changelogOpen} onClose={() => setChangelogOpen(false)} />
 
         <ChangePasswordModal 
           isOpen={passwordModalOpen} 

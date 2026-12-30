@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { usePersistedTab } from '../../hooks/usePersistedTab';
 import {
   ClipboardCheck,
   BarChart3,
@@ -169,7 +170,7 @@ function compareCommissionFields(recA, recB, sortConfig) {
 export default function CommissionsPanel({ currentUser, isReportsOpen, setIsReportsOpen }) {
   const { activeUnitId, filterByActiveUnit } = useUnit();
 
-  const [activeTab, setActiveTab] = useState('painel');
+  const [activeTab, setActiveTab] = usePersistedTab('commissions', 'painel');
   const [records, setRecords] = useState([]);
   const [patients, setPatients] = useState([]);
   const [dialysisSchedules, setDialysisSchedules] = useState(null);

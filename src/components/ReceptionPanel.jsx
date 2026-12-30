@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { usePersistedTab } from '../hooks/usePersistedTab';
 import { dbService } from '../firebase';
 import { useUnit } from '../contexts/UnitContext';
 import ModuleHeader from './common/ModuleHeader';
@@ -30,7 +31,7 @@ export default function ReceptionPanel({ currentUser, isReportsOpen, setIsReport
     else setLocalReportsOpen(val);
   };
 
-  const [activeTab, setActiveTab] = useState('patients'); // 'patients' | 'ronda'
+  const [activeTab, setActiveTab] = usePersistedTab('reception', 'patients'); // 'patients' | 'ronda'
   const [patients, setPatients] = useState([]);
   const [checkins, setCheckins] = useState([]);
   const [shifts, setShifts] = useState([]);

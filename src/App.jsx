@@ -37,14 +37,50 @@ import { initTheme } from './utils/themeManager';
 import ErrorBoundary from './components/ErrorBoundary';
 import ModuleGuideModal from './components/common/ModuleGuideModal';
 import { UnitProvider } from './contexts/UnitContext';
+import { clearPersistedNavigation } from './hooks/usePersistedTab';
+import { hasUserModuleAccess } from './utils/moduleAccess';
+import { DEFAULT_USER_PROFILES } from './services/firebase/authService';
+
+const VALID_MODULES = new Set([
+  'selector', 'assist', 'medical', 'reception', 'clinical', 'stock',
+  'maintenance', 'quality', 'hr', 'finance', 'apac', 'calendar',
+  'purchasing', 'requisitions', 'care', 'config', 'sesmt', 'reuse',
+  'multi', 'commissions'
+]);
+
+const getInitialModule = () => {
+  try {
+    const saved = window.sessionStorage?.getItem('nexa_active_module');
+    if (saved && VALID_MODULES.has(saved)) return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'selector';
+};
 
 export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [currentModule, setCurrentModule] = useState('selector'); // 'selector' | 'quality' | 'reception'
+  const [currentModule, setCurrentModule] = useState(getInitialModule); // 'selector' | 'quality' | 'reception' | ...
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [isReportsOpen, setIsReportsOpen] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
+
+  const handleSelectModule = React.useCallback((modId) => {
+    const safeMod = modId && VALID_MODULES.has(modId) ? modId : 'selector';
+    setCurrentModule(safeMod);
+    try {
+      if (window.sessionStorage) {
+        window.sessionStorage.setItem('nexa_active_module', safeMod);
+        if (user) {
+          const userKey = String(user.uid || user.email || '').toLowerCase();
+          if (userKey) window.sessionStorage.setItem('nexa_active_module_user', userKey);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [user]);
 
   // Verificação de Acesso Público de Fornecedor via Token, QR Code de Manutenção ou Painel TV
   const urlParams = new URLSearchParams(window.location.search);
@@ -157,10 +193,23 @@ export default function App() {
         setUser(currentUser);
         setLoading(false);
         
-        // If user logs out, reset states
         if (!currentUser) {
-          setCurrentModule('selector');
           setCurrentPage('dashboard');
+          return;
+        }
+
+        try {
+          const currentUserKey = String(currentUser.uid || currentUser.email || '').toLowerCase();
+          const savedUserKey = window.sessionStorage?.getItem('nexa_active_module_user');
+          const savedMod = window.sessionStorage?.getItem('nexa_active_module');
+          if (savedUserKey && currentUserKey && savedUserKey !== currentUserKey) {
+            clearPersistedNavigation();
+            setCurrentModule('selector');
+          } else if (savedMod && savedMod !== 'selector' && currentUserKey) {
+            window.sessionStorage?.setItem('nexa_active_module_user', currentUserKey);
+          }
+        } catch {
+          // ignore storage errors
         }
       }
     });
@@ -205,6 +254,31 @@ export default function App() {
       window.removeEventListener('user-profile-updated', handleUserProfileUpdated);
     };
   }, []);
+
+  useEffect(() => {
+    if (!user || currentModule === 'selector') return;
+    let isMounted = true;
+    const verifyAccess = async () => {
+      try {
+        const { dbService } = await import('./firebase');
+        const list = dbService.getUserProfiles ? await dbService.getUserProfiles() : [];
+        const profiles = list && list.length > 0 ? list : DEFAULT_USER_PROFILES;
+        const freshUser = (dbService.getUserByUid && (user.uid || user.email))
+          ? await dbService.getUserByUid(user.uid, user.email).catch(() => null)
+          : null;
+        const effectiveUser = freshUser ? { ...user, ...freshUser } : user;
+        if (isMounted && !hasUserModuleAccess(effectiveUser, profiles, currentModule)) {
+          handleSelectModule('selector');
+        }
+      } catch {
+        if (isMounted && !hasUserModuleAccess(user, DEFAULT_USER_PROFILES, currentModule)) {
+          handleSelectModule('selector');
+        }
+      }
+    };
+    verifyAccess();
+    return () => { isMounted = false; };
+  }, [user?.uid, user?.email, user?.role, currentModule, handleSelectModule]);
 
   // Se o link acessado for do portal do fornecedor, renderiza direto
   if (quoteToken) {
@@ -377,7 +451,7 @@ export default function App() {
   if (currentModule === 'selector') {
     return (
       <UnitProvider currentUser={user}>
-        <ModuleSelector user={user} onSelectModule={setCurrentModule} />
+        <ModuleSelector user={user} onSelectModule={handleSelectModule} />
       </UnitProvider>
     );
   }
@@ -413,7 +487,7 @@ export default function App() {
       case 'sesmt':
         return <ErrorBoundary><SesmtDashboard currentUser={user} isReportsOpen={isReportsOpen} setIsReportsOpen={setIsReportsOpen} /></ErrorBoundary>;
       case 'medical':
-        return <ErrorBoundary><MedicalPanel currentUser={user} isReportsOpen={isReportsOpen} setIsReportsOpen={setIsReportsOpen} onBack={() => setCurrentModule('selector')} /></ErrorBoundary>;
+        return <ErrorBoundary><MedicalPanel currentUser={user} isReportsOpen={isReportsOpen} setIsReportsOpen={setIsReportsOpen} onBack={() => handleSelectModule('selector')} /></ErrorBoundary>;
       case 'reuse':
         return <ErrorBoundary><ReusePanel currentUser={user} isReportsOpen={isReportsOpen} setIsReportsOpen={setIsReportsOpen} /></ErrorBoundary>;
       case 'multi':
@@ -443,7 +517,7 @@ export default function App() {
           currentPage={currentPage} 
           setCurrentPage={setCurrentPage} 
           currentModule={currentModule}
-          setCurrentModule={setCurrentModule}
+          setCurrentModule={handleSelectModule}
           setIsReportsOpen={setIsReportsOpen}
           setIsGuideOpen={setIsGuideOpen}
         />

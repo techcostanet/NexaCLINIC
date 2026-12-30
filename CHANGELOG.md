@@ -1,3 +1,13 @@
+## [v5.0.153] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (Global) — Versão Sempre Visível & Persistência de Tela no F5
+- **Versão Sempre Visível (`Navbar.jsx`, `ModuleSelector.jsx`):**
+  - Número da versão (`v{__APP_VERSION__}`) exibido permanentemente no botão de novidades da Navbar fixa em todos os módulos (desktop e menu mobile).
+  - Badge clicável da versão adicionado também no cabeçalho e no rodapé do Seletor de Portais, abrindo diretamente o `ChangelogModal`.
+- **Persistência de Módulo e Aba ao Pressionar F5 (`usePersistedTab.js`, `App.jsx`, `authService.js`):**
+  - Salva `nexa_active_module` e `nexa_tab_<modulo>` em `sessionStorage` (preservando F5/Ctrl+F5 sem interferir entre abas diferentes).
+  - Limpa automaticamente no `logout()` ou ao trocar de usuário, e revalida permissão de acesso RBAC ao recarregar.
+  - Aplicado nos 15 painéis principais (`FinancePanel`, `useHRLogic`, `useStockLogic`, `MaintenancePanel`, `ConfigPanel`, `MultiPanel`, `CommissionsPanel`, `SesmtDashboard`, `PurchasingPanel`, `ReceptionPanel`, `QualityPanel`, `ApacBillingPanel`, `CarePanel`, `ClinicalPanel`, `MedicalPanel`).
+
 ## [v5.0.152] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE) — Vencimento do Boleto no Modal de Baixa
 - **Vencimento no Modal de Baixa e Baixa Parcial (`FinancePanel.jsx`):**

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { usePersistedTab } from '../hooks/usePersistedTab';
 import { 
   Calendar, UserCheck, RefreshCw, Activity, DollarSign, 
   Settings, Users, ShieldAlert, Sparkles, AlertCircle, Stethoscope, FileText
@@ -42,7 +43,7 @@ export default function MedicalPanel({ currentUser, onBack, isReportsOpen, setIs
     currentUser?.email === 'secretariabetim@dialize.com.br'
   );
 
-  const [activeTab, setActiveTab] = useState(isClinicalDirector ? 'Escala' : 'Plantões');
+  const [activeTab, setActiveTab] = usePersistedTab('medical', isClinicalDirector ? 'Escala' : 'Plantões');
   const [selectedMonth, setSelectedMonth] = useState(new Date().toISOString().substring(0, 7));
   const [loading, setLoading] = useState(false);
 

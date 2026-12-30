@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePersistedTab } from '../../../hooks/usePersistedTab';
 import { dbService, authService } from '../../../firebase';
 import { useUnit } from '../../../contexts/UnitContext';
 import {
@@ -61,7 +62,7 @@ export const mergeDashboardWithDefaults = (savedLayout) => {
 
 export function useHRLogic(currentUser) {
   const { activeUnitId, filterByActiveUnit, matchItemUnit } = useUnit();
-  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'employees' | 'exams' | 'transport' | 'audit'
+  const [activeTab, setActiveTab] = usePersistedTab('hr', 'dashboard'); // 'dashboard' | 'employees' | 'exams' | 'transport' | 'audit'
 
   // Data States
   const [employees, setEmployees] = useState([]);

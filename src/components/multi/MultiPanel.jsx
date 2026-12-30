@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { usePersistedTab } from '../../hooks/usePersistedTab';
 import { 
   HeartHandshake, Brain, Apple, LayoutDashboard, FileSpreadsheet,
   Users, CheckCircle2, AlertCircle, Activity
@@ -14,7 +15,7 @@ import MultiReportsModal from './MultiReportsModal';
 
 export default function MultiPanel({ currentUser, isReportsOpen, setIsReportsOpen }) {
   const { activeUnitId } = useUnit();
-  const [activeTab, setActiveTab] = useState('painel'); // Começa focado no Painel conforme solicitação
+  const [activeTab, setActiveTab] = usePersistedTab('multi', 'painel'); // Começa focado no Painel conforme solicitação
   const [reportsModalOpen, setReportsModalOpen] = useState(false);
   const [toast, setToast] = useState(null);
 

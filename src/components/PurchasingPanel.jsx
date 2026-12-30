@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePersistedTab } from '../hooks/usePersistedTab';
 import { 
   ShoppingBag, ClipboardList, ClipboardCheck, CheckSquare, DollarSign, Truck, Plus, 
   Search, Building2, User, Clock, ArrowRight, ShieldAlert, Award,
@@ -32,7 +33,7 @@ import {
 
 export default function PurchasingPanel({ currentUser }) {
   const { activeUnitId, filterByActiveUnit, matchItemUnit } = useUnit();
-  const [activeTab, setActiveTab] = useState('requests'); // 'reposition' | 'requests' | 'count' | 'approvals' | 'quotes' | 'suppliers'
+  const [activeTab, setActiveTab] = usePersistedTab('purchasing', 'requests'); // 'reposition' | 'requests' | 'count' | 'approvals' | 'quotes' | 'suppliers'
   const [purchases, setPurchases] = useState([]);
   const [inventoryItems, setInventoryItems] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
