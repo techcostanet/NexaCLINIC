@@ -1,3 +1,11 @@
+## [v5.0.152] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE) — Vencimento do Boleto no Modal de Baixa
+- **Vencimento no Modal de Baixa e Baixa Parcial (`FinancePanel.jsx`):**
+  - Importado `extractDueDateFromDigitableLine` de `boletoParser.js` para extrair a data de vencimento da linha digitável quando presente.
+  - Exibido **`Vencimento`** (`DD/MM/AAAA`) no resumo do modal com destaque vermelho e selo **`Vencido`** quando anterior à data atual.
+  - Exibida linha adicional **`Boleto`** quando a data decodificada da linha digitável divergir da data cadastrada no título.
+  - Título do modal atualizado dinamicamente entre **`Baixa`** e **`Baixa Parcial`**, exibindo **`Total`**, **`Pago`** e **`Saldo`** (quando houver pagamento anterior), e rótulo do campo de data ajustado para **`Pagamento`**.
+
 ## [v5.0.151] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE) — Hotfix Crítico de Baixa Parcial & Blindagem do Módulo
 - **Hotfix `ReferenceError: partialPaymentDate is not defined` (`FinancePanel.jsx`):**

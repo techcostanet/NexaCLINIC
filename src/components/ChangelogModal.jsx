@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.152',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE) — Vencimento do Boleto no Modal de Baixa',
+      description: 'Exibe a data de vencimento do título/boleto diretamente no modal de Baixa e Baixa Parcial, sinaliza atrasos e diferencia divergência da linha digitável.',
+      changes: [
+        { type: 'Vencimento Visível', text: 'Mostra Vencimento (DD/MM/AAAA) no resumo do modal com badge Vencido quando atrasado, e linha extra Boleto quando a data decodificada da linha digitável divergir do cadastro.' },
+        { type: 'Clareza UI', text: 'Título dinâmico (Baixa ou Baixa Parcial), exibição de Total, Pago e Saldo restante, e campo de data renomeado para Pagamento.' }
+      ]
+    },
+    {
       version: 'v5.0.151',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE) — Hotfix Crítico de Baixa Parcial & Blindagem do Módulo',

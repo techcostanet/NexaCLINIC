@@ -45,7 +45,7 @@ import {
 } from 'lucide-react';
 
 import { dbService } from '../firebase';
-import { parseBoletoPdf, parseBoletoImage, cleanDigitableLine } from '../utils/boletoParser';
+import { parseBoletoPdf, parseBoletoImage, cleanDigitableLine, extractDueDateFromDigitableLine } from '../utils/boletoParser';
 import { parseOfxContent, parseCsvStatement, matchStatementWithTitles } from '../utils/ofxParser';
 import FinanceReportsModal from './FinanceReportsModal';
 import CnabExportModal from './CnabExportModal';
@@ -6353,12 +6353,23 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
       })()}
 
       {/* Partial Payment Modal */}
-      {partialItem && (
+      {partialItem && (() => {
+        const boletoDueDate = partialItem.digitableLine ? (extractDueDateFromDigitableLine(partialItem.digitableLine) || '') : '';
+        const effectiveDueDate = partialItem.dueDate || boletoDueDate || '';
+        const formatBrDate = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '-');
+        const isOverdue = Boolean(effectiveDueDate && effectiveDueDate < todayStr);
+        const totalAmt = parseFloat(partialItem.amount) || 0;
+        const prevPaid = parseFloat(partialItem.amountPaid) || 0;
+        const remainingDue = Math.max(0, Number((totalAmt - prevPaid).toFixed(2)));
+        const typedAmount = parseFloat(partialAmountPaid) || 0;
+        const isPartialFlow = prevPaid > 0 || (typedAmount > 0 && typedAmount < remainingDue - 0.009);
+
+        return (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 9999 }}>
           <div style={{ backgroundColor: 'var(--bg-card, #ffffff)', borderRadius: '12px', padding: '1.5rem', width: '90%', maxWidth: '480px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.1)', border: '1px solid var(--border-color, #e2e8f0)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color, #e2e8f0)', paddingBottom: '0.75rem' }}>
               <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary, #0f172a)', fontWeight: '800' }}>
-                Baixa Parcial
+                {isPartialFlow ? 'Baixa Parcial' : 'Baixa'}
               </h3>
               <button onClick={() => {
                 setPartialItem(null);
@@ -6368,16 +6379,34 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
               </button>
             </div>
 
-            <div style={{ marginBottom: '1rem', backgroundColor: 'var(--surface-muted, #f8fafc)', padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color, #e2e8f0)' }}>
+            <div style={{ marginBottom: '1rem', backgroundColor: 'var(--surface-muted, #f8fafc)', padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color, #e2e8f0)', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
               <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary, #334155)' }}>Fornecedor: <strong>{partialItem.supplier}</strong></div>
               <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary, #334155)' }}>NF: <strong>{partialItem.invoiceNumber || '-'}</strong></div>
-              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary, #334155)' }}>Valor Total Devido: <strong>R$ {(parseFloat(partialItem.amount) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>
-              <div style={{ fontSize: '0.85rem', color: '#059669' }}>Já Pago Anteriormente: <strong>R$ {(parseFloat(partialItem.amountPaid) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>
+              <div style={{ fontSize: '0.85rem', color: isOverdue ? '#dc2626' : 'var(--text-secondary, #334155)', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <span>Vencimento: <strong>{formatBrDate(effectiveDueDate)}</strong></span>
+                {isOverdue && (
+                  <span style={{ backgroundColor: '#fee2e2', color: '#991b1b', padding: '0.08rem 0.45rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: '700' }}>
+                    Vencido
+                  </span>
+                )}
+              </div>
+              {boletoDueDate && partialItem.dueDate && boletoDueDate !== partialItem.dueDate && (
+                <div style={{ fontSize: '0.82rem', color: '#b45309', backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '6px', padding: '0.25rem 0.5rem', marginTop: '0.1rem' }}>
+                  Boleto: <strong>{formatBrDate(boletoDueDate)}</strong>
+                </div>
+              )}
+              <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary, #334155)' }}>Total: <strong>R$ {totalAmt.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>
+              {prevPaid > 0 && (
+                <>
+                  <div style={{ fontSize: '0.85rem', color: '#059669' }}>Pago: <strong>R$ {prevPaid.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>
+                  <div style={{ fontSize: '0.85rem', color: '#dc2626' }}>Saldo: <strong>R$ {remainingDue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>
+                </>
+              )}
             </div>
 
             <form onSubmit={handleConfirmPartialPayment}>
               <div style={styles.inputGroup}>
-                <label style={styles.label}>Data</label>
+                <label style={styles.label}>Pagamento</label>
                 <input 
                   type="date" 
                   value={partialPaymentDate} 
@@ -6408,7 +6437,8 @@ export default function FinancePanel({ currentUser, isReportsOpen, setIsReportsO
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Import Betim Spreadsheet Modal */}
       {showImportBetimModal && (
