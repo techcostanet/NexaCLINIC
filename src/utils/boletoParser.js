@@ -231,10 +231,32 @@ export function isPixCopyPaste(value) {
  * Normaliza código de pagamento preservando PIX Copia e Cola EMV alfanumérico
  * e mantendo cleanDigitableLine para linhas digitáveis numéricas FEBRABAN.
  */
+/**
+ * Verifica se uma string é uma Chave PIX (CPF, CNPJ, e-mail, telefone internacional ou EVP UUID)
+ */
+export function isPixKeyCode(value) {
+  if (!value) return false;
+  const trimmed = String(value).trim();
+  if (!trimmed || trimmed.length > 100) return false;
+  if (/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(trimmed)) return true; // CPF formatado
+  if (/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/.test(trimmed)) return true; // CNPJ formatado
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) return true; // E-mail
+  if (/^\+\d{10,15}$/.test(trimmed)) return true; // Telefone +55...
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(trimmed)) return true; // EVP
+  return false;
+}
+
+/**
+ * Normaliza código de pagamento preservando PIX Copia e Cola EMV alfanumérico
+ * e Chaves PIX (CPF/CNPJ/e-mail/telefone/EVP), mantendo cleanDigitableLine para linhas FEBRABAN.
+ */
 export function normalizePaymentCode(value) {
   if (!value) return '';
   if (isPixCopyPaste(value)) {
     return String(value).replace(/[\r\n\t]+/g, '').trim();
+  }
+  if (isPixKeyCode(value)) {
+    return String(value).trim();
   }
   return cleanDigitableLine(value);
 }
@@ -520,11 +542,265 @@ export function parseFgtsDigitalGuide(rawText = '', rawLines = []) {
   };
 }
 
+function addDaysToIsoDate(isoDate, days) {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Parser nativo para TRCT — Termo de Rescisão do Contrato de Trabalho (padrão oficial MTE / HomologNet).
+ * Extrai apenas da seção/página 1 (até o primeiro Valor Líquido com montante) para evitar ruídos
+ * do Termo de Quitação (página 2) ou Comunicados de Consignado (página 3).
+ */
+export function parseTrctRescissionGuide(rawText = '', rawLines = []) {
+  const allLines = Array.isArray(rawLines) && rawLines.length > 0
+    ? rawLines.map(l => String(l || '').trim()).filter(Boolean)
+    : String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const fullText = rawText || allLines.join('\n');
+  const normFull = normalizeTextToken(fullText);
+
+  const isTrct =
+    normFull.includes('TERMO DE RESCISAO DO CONTRATO DE TRABALHO') ||
+    (normFull.includes('IDENTIFICACAO DO TRABALHADOR') && normFull.includes('VERBAS RESCISORIAS'));
+
+  if (!isTrct) return null;
+
+  // Delimita à página 1 (até a primeira ocorrência de "VALOR LIQUIDO" com valor monetário ou "TERMO DE QUITACAO")
+  const page1Lines = [];
+  for (let i = 0; i < allLines.length; i++) {
+    const ln = allLines[i];
+    const normLn = normalizeTextToken(ln);
+    if (i > 5 && (normLn.startsWith('TERMO DE QUITACAO DE RESCISAO') || normLn.startsWith('COMUNICADO SOBRE DESCONTO DE EMPRESTIMO'))) {
+      break;
+    }
+    page1Lines.push(ln);
+    if (normLn.includes('VALOR LIQUIDO') && /[0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2}/.test(ln)) {
+      break;
+    }
+  }
+  const lines = page1Lines.length > 0 ? page1Lines : allLines;
+  const page1Text = lines.join('\n');
+
+  // 1. Empregador (01 CNPJ/CEI + 02 Razão Social/Nome)
+  let employerCnpj = '';
+  let employerName = '';
+  for (let i = 0; i < lines.length; i++) {
+    if (normalizeTextToken(lines[i]).includes('01 CNPJ/CEI')) {
+      for (let k = i + 1; k < Math.min(i + 3, lines.length); k++) {
+        const m = lines[k].match(/^\s*(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\s+(.+)$/);
+        if (m) {
+          employerCnpj = m[1];
+          employerName = m[2].trim();
+          break;
+        }
+      }
+      if (employerName) break;
+    }
+  }
+
+  // 2. Unidade (Betim / Taguatinga)
+  const normEmployer = normalizeTextToken(employerName);
+  const empCnpjDigits = cleanDigitableLine(employerCnpj);
+  let detectedUnitId = '';
+  let detectedUnitName = '';
+  if (normEmployer.includes('TAGUATINGA') || empCnpjDigits.startsWith('50797062')) {
+    detectedUnitId = 'taguatinga';
+    detectedUnitName = 'Taguatinga';
+  } else if (normEmployer.includes('BETIM') || empCnpjDigits.startsWith('58476786')) {
+    detectedUnitId = 'betim';
+    detectedUnitName = 'Betim';
+  }
+
+  // 3. Trabalhador (10 PIS/PASEP + 11 Nome — suporta casos sem PIS, ex.: Menor Aprendiz)
+  let workerPis = '';
+  let workerName = '';
+  for (let i = 0; i < lines.length; i++) {
+    const normLn = normalizeTextToken(lines[i]);
+    if (normLn.includes('10 PIS/PASEP') || (normLn.includes('PIS/PASEP') && normLn.includes('11 NOME'))) {
+      for (let k = i + 1; k < Math.min(i + 3, lines.length); k++) {
+        const candidate = lines[k].trim();
+        if (!candidate) continue;
+        const pisMatch = candidate.match(/^(\d{3}\.\d{5}\.\d{2}-\d)\s+(.+)$/);
+        if (pisMatch) {
+          workerPis = pisMatch[1];
+          workerName = pisMatch[2].trim();
+        } else {
+          workerName = candidate;
+        }
+        break;
+      }
+      if (workerName) break;
+    }
+  }
+
+  // 4. CPF do trabalhador (18 CPF)
+  let workerCpf = '';
+  for (let i = 0; i < lines.length; i++) {
+    if (normalizeTextToken(lines[i]).includes('18 CPF')) {
+      for (let k = i; k < Math.min(i + 3, lines.length); k++) {
+        const m = lines[k].match(/\b(\d{3}\.\d{3}\.\d{3}-\d{2})\b/);
+        if (m) {
+          workerCpf = m[1];
+          break;
+        }
+      }
+      if (workerCpf) break;
+    }
+  }
+  if (!workerCpf) {
+    const fallbackCpf = page1Text.match(/\b(\d{3}\.\d{3}\.\d{3}-\d{2})\b/);
+    if (fallbackCpf) workerCpf = fallbackCpf[1];
+  }
+
+  // 5. Causa do afastamento (22 Causa do Afastamento)
+  let dismissalCause = '';
+  for (let i = 0; i < lines.length; i++) {
+    if (normalizeTextToken(lines[i]).includes('22 CAUSA DO AFASTAMENTO')) {
+      const parts = [];
+      for (let k = i + 1; k < Math.min(i + 4, lines.length); k++) {
+        const n = normalizeTextToken(lines[k]);
+        if (n.startsWith('23 ') || n.includes('REMUNERACAO MES ANT')) break;
+        parts.push(lines[k].trim());
+      }
+      dismissalCause = parts.join(' ').trim();
+      break;
+    }
+  }
+
+  // 6. Datas (Admissão / Afastamento) e Código de Afastamento (ex.: RA1, RA2, SJ2)
+  let admissionDateIso = '';
+  let dismissalDateIso = '';
+  let dismissalCode = '';
+  for (let i = 0; i < lines.length; i++) {
+    const normLn = normalizeTextToken(lines[i]);
+    if (normLn.includes('24 DATA DE ADMISSAO') || normLn.includes('26 DATA DE AFASTAMENTO')) {
+      for (let k = i + 1; k < Math.min(i + 3, lines.length); k++) {
+        const row = lines[k];
+        const dates = row.match(/\b\d{2}\/\d{2}\/\d{4}\b/g);
+        if (dates && dates.length >= 2) {
+          admissionDateIso = parseBrDateToIso(dates[0]);
+          dismissalDateIso = parseBrDateToIso(dates[dates.length - 1]);
+          const codeMatch = row.match(/\b([A-Z]{2}\d|[A-Z]\d{2}|SJ\d|PD\d|RA\d|JC\d)\s*$/);
+          if (codeMatch) dismissalCode = codeMatch[1];
+          break;
+        }
+      }
+      if (dismissalDateIso) break;
+    }
+  }
+
+  // 7. Vencimento legal CLT (Art. 477 § 6º: até 10 dias corridos após o afastamento)
+  const dueDate = dismissalDateIso ? addDaysToIsoDate(dismissalDateIso, 10) : '';
+  const competenceIso = dismissalDateIso ? dismissalDateIso.slice(0, 7) : '';
+  const competence = competenceIso ? `${competenceIso.slice(5, 7)}/${competenceIso.slice(0, 4)}` : '';
+
+  // 8. Categoria do Trabalhador (30 Categoria do Trabalhador)
+  let workerCategory = '';
+  for (let i = 0; i < lines.length; i++) {
+    if (normalizeTextToken(lines[i]).includes('30 CATEGORIA DO TRABALHADOR')) {
+      for (let k = i + 1; k < Math.min(i + 3, lines.length); k++) {
+        const m = lines[k].match(/(\d{2}\s*-\s*.+)$/);
+        if (m) {
+          workerCategory = m[1].trim();
+          break;
+        }
+      }
+      if (workerCategory) break;
+    }
+  }
+
+  // 9. Valores (Total Bruto, Total Deduções e Valor Líquido — somente da página 1)
+  const grossMatch = page1Text.match(/total\s+bruto\s*R?\$?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})/i);
+  const dedMatch = page1Text.match(/total\s+dedu[cç][oõ]es\s*R?\$?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})/i);
+  const netMatch = page1Text.match(/valor\s+l[ií]quido\s*R?\$?\s*([0-9]{1,3}(?:\.[0-9]{3})*,[0-9]{2})/i);
+
+  const grossAmount = grossMatch ? parsePtBrMoneyValue(grossMatch[1]) : 0;
+  const deductionsAmount = dedMatch ? parsePtBrMoneyValue(dedMatch[1]) : 0;
+  const netAmount = netMatch ? parsePtBrMoneyValue(netMatch[1]) : 0;
+
+  // 10. Nº documento, descrição e observações
+  const fmtBrDate = (iso) => (iso && iso.length === 10 ? iso.split('-').reverse().join('/') : '');
+  const fmtBrl = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  const docParts = ['TRCT'];
+  if (dismissalDateIso) docParts.push(dismissalDateIso.replace(/-/g, ''));
+  if (dismissalCode) docParts.push(dismissalCode);
+  const documentNumber = docParts.join('-');
+
+  const suggestedDescription = `TRCT — Rescisão Trabalhista${dismissalCode ? ` (${dismissalCode})` : ''}${workerName ? ` — ${workerName}` : ''}`;
+
+  const noteParts = [];
+  if (workerCpf) noteParts.push(`Chave PIX (CPF): ${workerCpf}`);
+  if (admissionDateIso) noteParts.push(`Admissão: ${fmtBrDate(admissionDateIso)}`);
+  if (dismissalDateIso) noteParts.push(`Afastamento: ${fmtBrDate(dismissalDateIso)}`);
+  if (dueDate) noteParts.push(`Prazo legal CLT (10d): ${fmtBrDate(dueDate)}`);
+  if (dismissalCode) noteParts.push(`Cód: ${dismissalCode}`);
+  if (dismissalCause) noteParts.push(`Causa: ${dismissalCause}`);
+  if (workerCategory) noteParts.push(`Categoria: ${workerCategory}`);
+  if (workerPis) noteParts.push(`PIS: ${workerPis}`);
+  if (grossAmount > 0) noteParts.push(`Bruto: ${fmtBrl(grossAmount)}`);
+  if (deductionsAmount > 0) noteParts.push(`Deduções: ${fmtBrl(deductionsAmount)}`);
+  if (netAmount > 0) noteParts.push(`Líquido: ${fmtBrl(netAmount)}`);
+  if (employerName) {
+    noteParts.push(employerCnpj ? `Empregador: ${employerName} (${employerCnpj})` : `Empregador: ${employerName}`);
+  }
+  const instructions = noteParts.join(' | ');
+
+  return {
+    isTrct: true,
+    isFgtsDigital: false,
+    documentType: 'TRCT',
+    digitableLine: '',
+    formattedLine: '',
+    barcode: '',
+    pixCopyPaste: '',
+    pixKey: workerCpf || '',
+    dueDate: dueDate || null,
+    amount: netAmount || null,
+    grossAmount,
+    deductionsAmount,
+    bankCode: '',
+    bankName: 'Rescisão Trabalhista (TRCT)',
+    nossoNumero: '',
+    agencyCode: '',
+    wallet: '',
+    barcodeAccountSignature: '',
+    beneficiaryName: workerName,
+    beneficiaryCnpj: workerCpf,
+    documentDate: dismissalDateIso || '',
+    processingDate: '',
+    documentNumber,
+    especieDoc: 'TRCT',
+    instructions,
+    competence,
+    competenceIso,
+    admissionDate: admissionDateIso,
+    dismissalDate: dismissalDateIso,
+    dismissalCode,
+    dismissalCause,
+    workerCategory,
+    workerPis,
+    employerName,
+    employerCnpj,
+    detectedUnitId,
+    detectedUnitName,
+    suggestedPaymentMethod: 'PIX',
+    suggestedCostCenterId: '3.1',
+    suggestedCategory: 'Folha de Pagamento & Encargos Sociais',
+    suggestedNatureType: 'Custo Variável / Operacional',
+    suggestedDescription,
+    matchedModelId: 'builtin-trct-rescisao',
+    matchedModelName: 'TRCT — Termo de Rescisão do Contrato de Trabalho (MTE)'
+  };
+}
+
 /**
  * Extrai vencimento (YYYY-MM-DD) a partir da linha digitável ou código de barras
  */
 export function extractDueDateFromDigitableLine(digitsOrLine) {
-  if (isPixCopyPaste(digitsOrLine)) return null;
+  if (isPixCopyPaste(digitsOrLine) || isPixKeyCode(digitsOrLine)) return null;
   const digits = cleanDigitableLine(digitsOrLine);
   if (digits.length === 47) {
     return dueFactorToIsoDate(digits.slice(33, 37));
@@ -539,7 +815,7 @@ export function extractDueDateFromDigitableLine(digitsOrLine) {
  * Extrai valor em reais a partir dos dígitos da linha digitável (47/48) ou código de barras (44)
  */
 export function extractAmountFromDigitableLine(digitsOrLine) {
-  if (isPixCopyPaste(digitsOrLine)) return null;
+  if (isPixCopyPaste(digitsOrLine) || isPixKeyCode(digitsOrLine)) return null;
   const digits = cleanDigitableLine(digitsOrLine);
   if (!digits) return null;
 
@@ -1071,6 +1347,17 @@ function buildParsedBoletoResult({
       ...fgtsGuide,
       dueDate: fgtsGuide.dueDate || dueDate || null,
       amount: (fgtsGuide.amount && fgtsGuide.amount > 0) ? fgtsGuide.amount : ((amount && amount > 0) ? amount : null),
+      usedOcr,
+      rawLines,
+      rawText
+    };
+  }
+
+  // Detecta TRCT (Termo de Rescisão do Contrato de Trabalho) antes de cair em heurísticas de boleto
+  const trctGuide = parseTrctRescissionGuide(rawText, rawLines);
+  if (trctGuide) {
+    return {
+      ...trctGuide,
       usedOcr,
       rawLines,
       rawText

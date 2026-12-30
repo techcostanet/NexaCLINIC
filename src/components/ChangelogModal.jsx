@@ -6,6 +6,17 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.162',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.FINANCE) — Leitura Nativa de TRCT (Rescisões) & Suporte a Chave PIX',
+      description: 'Ensina o motor de leitura a reconhecer nativamente o TRCT (Termo de Rescisão do Contrato de Trabalho), adiciona suporte a Chaves PIX no campo Código e importa os 2 TRCTs de Betim.',
+      changes: [
+        { type: 'Novo Modelo', text: 'Parser de documentos e motor de modelos passam a reconhecer TRCT (com ou sem PIS/PASEP), extraindo da página 1 o trabalhador, CPF, admissão, afastamento, código/causa, categoria, bruto, deduções, valor líquido e vencimento legal CLT (+10 dias).' },
+        { type: 'Chave PIX', text: 'Campo Código e botões Copiar (tabela e preview) passam a aceitar e identificar Chaves PIX (CPF, CNPJ, e-mail, telefone e EVP) sem remover pontuação ou letras.' },
+        { type: 'Betim', text: 'Importados os TRCTs Pendentes de Jhonatan Junio Pereira dos Santos (R$ 1.574,85, prazo 02/01/2027, PIX 128.479.486-51) e Gabrielly Gonçalves Duarte (R$ 340,89, prazo 03/01/2027, PIX 142.584.116-39) no centro 3.1.' }
+      ]
+    },
+    {
       version: 'v5.0.161',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE) — Leitura Nativa de Guia GFD (FGTS Digital / PIX)',

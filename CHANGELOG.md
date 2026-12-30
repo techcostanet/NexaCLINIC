@@ -1,3 +1,16 @@
+## [v5.0.162] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.FINANCE) — Leitura Nativa de TRCT (Rescisões) & Suporte a Chave PIX
+- **Modelo oficial `builtin-trct-rescisao` (`documentModelsEngine.js`, `boletoParser.js`):**
+  - Reconhecimento nativo de **TRCT — Termo de Rescisão do Contrato de Trabalho** (padrão MTE / HomologNet), delimitando a extração à página 1 para ignorar Termo de Quitação (página 2) e comunicados de empréstimo (página 3).
+  - Suporta trabalhadores com ou sem PIS/PASEP (ex.: Menor Aprendiz), calcula vencimento legal CLT (+10 dias corridos após o afastamento) e detecta automaticamente a unidade (`Betim` ou `Taguatinga`).
+  - Novo helper `isPixKeyCode` e atualização de `normalizePaymentCode`, `extractDueDateFromDigitableLine` e `extractAmountFromDigitableLine` para preservar Chaves PIX (CPF, CNPJ, e-mail, telefone e EVP).
+- **Integração no Contas a Pagar (`FinancePanel.jsx`, `moduleGuidesData.js`):**
+  - `handleManualBoletoUpload` preenche automaticamente trabalhador, CPF, descrição, documento (`TRCT-YYYYMMDD-COD`), competência, centro `3.1`, categoria `Folha de Pagamento & Encargos Sociais`, unidade detectada, pagamento `PIX` e chave PIX.
+  - Botões **`Copiar`** (tabela compacta/normal) e modal de preview diferenciam `PIX Copia e Cola`, `Chave PIX` e `Linha Digitável`.
+- **TRCTs cadastrados em Betim (`Firestore`):**
+  - `accounts_payable/pay-betim-trct-12847948651-20261223` — **JHONATAN JUNIO PEREIRA DOS SANTOS** — R$ 1.574,85 — Prazo `02/01/2027` — PIX `128.479.486-51` (`Pendente`).
+  - `accounts_payable/pay-betim-trct-14258411639-20261224` — **GABRIELLY GONCALVES DUARTE** — R$ 340,89 — Prazo `03/01/2027` — PIX `142.584.116-39` (`Pendente`).
+
 ## [v5.0.161] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE) — Leitura Nativa de Guia GFD (FGTS Digital / PIX)
 - **Modelo oficial `builtin-gfd-fgts-digital` (`documentModelsEngine.js`, `boletoParser.js`):**

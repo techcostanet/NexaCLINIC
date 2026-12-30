@@ -496,6 +496,38 @@ export const BUILT_IN_DOCUMENT_MODELS = [
       { field: 'pixCopyPaste', mode: 'next_line', labelHeader: 'PIX COPIA E COLA:' }
     ],
     createdAt: '2026-12-30T17:45:00.000Z'
+  },
+  {
+    id: 'builtin-trct-rescisao',
+    isBuiltIn: true,
+    docCategory: 'boleto',
+    layoutFamily: 'TRCT_RESCISAO_TRABALHISTA',
+    modelName: 'TRCT — Termo de Rescisão do Contrato de Trabalho (MTE)',
+    bankCode: '',
+    bankName: 'Rescisão Trabalhista (TRCT)',
+    beneficiaryName: '',
+    beneficiaryCnpj: '',
+    especieDoc: 'TRCT',
+    defaultPaymentMethod: 'PIX',
+    defaultCostCenterId: '3.1',
+    defaultCategory: 'Folha de Pagamento & Encargos Sociais',
+    headerKeywords: [
+      'TERMO DE RESCISAO DO CONTRATO DE TRABALHO',
+      'IDENTIFICACAO DO TRABALHADOR',
+      'DISCRIMINACAO DAS VERBAS RESCISORIAS',
+      'VERBAS RESCISORIAS'
+    ],
+    anchors: [
+      { field: 'employer', mode: 'next_line', labelHeader: '01 CNPJ/CEI' },
+      { field: 'worker', mode: 'next_line', labelHeader: '10 PIS/PASEP' },
+      { field: 'workerCpf', mode: 'next_line', labelHeader: '18 CPF' },
+      { field: 'dismissalCause', mode: 'next_line', labelHeader: '22 CAUSA DO AFASTAMENTO' },
+      { field: 'dismissalDate', mode: 'next_line', labelHeader: '26 DATA DE AFASTAMENTO' },
+      { field: 'grossAmount', mode: 'inline', labelHeader: 'TOTAL BRUTO' },
+      { field: 'deductionsAmount', mode: 'inline', labelHeader: 'TOTAL DEDUCOES' },
+      { field: 'amount', mode: 'inline', labelHeader: 'VALOR LIQUIDO' }
+    ],
+    createdAt: '2026-12-30T17:55:00.000Z'
   }
 ];
 
@@ -638,6 +670,7 @@ export function buildLearnedModelPayload({
     'PREFEITURA MUNICIPAL', 'NOTA FISCAL DE SERVICO', 'DANFE', 'CONTA AZUL',
     'FOCUS NFE', 'GINFES', 'BETHA', 'ISS.NET', 'ABRASF',
     'GFD - GUIA DO FGTS DIGITAL', 'GUIA DO FGTS DIGITAL', 'FGTSDIGITAL.SISTEMA.GOV.BR',
+    'TERMO DE RESCISAO DO CONTRATO DE TRABALHO', 'VERBAS RESCISORIAS',
     'BANCO ITAU', 'BTG PACTUAL', '208-9', 'BRADESCO', 'SICOOB', 'SICREDI', 'SANTANDER', 'BANCO DO BRASIL', 'CAIXA', 'RECIBO DO PAGADOR'
   ];
   const normFull = normalizeTextToken(fullText);
