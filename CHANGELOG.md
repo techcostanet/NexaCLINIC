@@ -1,3 +1,11 @@
+## [v5.0.157] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.SAFE) — Sem Pré-marcação Conforme nos Checklists
+- **Remoção de pré-seleção (`DailyWasteChecklist`, `DailyEPIChecklist`, `DailyCopaChecklist`, `WeeklyFireExtinguisherForm`, `WeeklyFireHydrantForm`, `WeeklyTechnicalChecklist`):**
+  - Todos os 6 formulários (incluindo Subestação e Geradores) agora iniciam e são resetados após o salvamento com status vazio (`''` / **Pendente**), em vez de pré-marcados como **`Conforme`**.
+  - Validação obrigatória no envio impede salvar enquanto houver itens/critérios sem avaliação e informa exatamente quantos itens estão pendentes.
+  - Barras de resumo atualizadas para exibir pendências (`⏳ X pendente(s)` / `Pendentes: X`), só exibindo `100% Conforme` quando todos os itens forem avaliados sem N/C.
+  - Os botões de ação rápida (`Conforme` / `Marcar Todos como Conforme`) permanecem disponíveis para preenchimento ágil quando o inspetor desejar.
+
 ## [v5.0.156] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SAFE) — Contagem Dinâmica de Extintores e Hidrantes no Histórico
 - **Histórico fiel ao cadastro (`SesmtDashboard.jsx`, `SesmtHistory.jsx`):**

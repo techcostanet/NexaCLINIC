@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.157',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.SAFE) — Sem Pré-marcação Conforme nos Checklists',
+      description: 'Remove a pré-seleção automática de Conforme em todas as abas de checklist do SESMT, exigindo marcação explícita de cada item antes de salvar.',
+      changes: [
+        { type: 'Todos os Checklists', text: 'Resíduos, EPI, Copa, Extintores, Hidrantes, Subestação e Geradores agora abrem e são resetados sem nenhum item marcado (status Pendente).' },
+        { type: 'Validação Obrigatória', text: 'Bloqueia o salvamento enquanto houver itens pendentes e exibe a contagem exata de pendências na barra de resumo de cada formulário.' }
+      ]
+    },
+    {
       version: 'v5.0.156',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.SAFE) — Contagem Dinâmica de Extintores e Hidrantes no Histórico',

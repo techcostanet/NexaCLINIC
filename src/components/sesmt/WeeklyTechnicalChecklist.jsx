@@ -46,7 +46,7 @@ function buildInitialEvaluations(sections) {
   sections.forEach(sec => {
     sec.items.forEach(it => {
       evals[it.id] = {
-        status: 'C',
+        status: '',
         observation: '',
         photo: '',
         photoSize: 0,
@@ -76,7 +76,7 @@ export function printTechnicalChecklistSheet(record, type = 'substation') {
 
   const sectionsHtml = preset.sections.map(sec => {
     const rowsHtml = sec.items.map(it => {
-      const ev = evaluations[it.id] || { status: 'C', observation: '' };
+      const ev = evaluations[it.id] || { status: '', observation: '' };
       const isC = ev.status === 'C';
       const isNC = ev.status === 'NC';
       return `
@@ -238,8 +238,10 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
   const summary = useMemo(() => {
     const values = Object.values(formData.evaluations || {});
     const total = values.length;
-    const ncCount = values.filter(v => v.status === 'NC').length;
-    return { total, cCount: total - ncCount, ncCount };
+    const cCount = values.filter(v => v?.status === 'C').length;
+    const ncCount = values.filter(v => v?.status === 'NC').length;
+    const pendingCount = values.filter(v => !v?.status).length;
+    return { total, cCount, ncCount, pendingCount };
   }, [formData.evaluations]);
 
   const handleFieldChange = (e) => {
@@ -259,7 +261,7 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
   const handleEvalChange = (itemId, field, value) => {
     setFormData(prev => {
       const current = prev.evaluations[itemId] || {
-        status: 'C',
+        status: '',
         observation: '',
         photo: '',
         photoSize: 0,
@@ -324,6 +326,13 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
     setMessage(null);
 
     const allItems = preset.sections.flatMap(sec => sec.items);
+    if (summary.pendingCount > 0) {
+      setMessage({
+        type: 'error',
+        text: `Marque todos os itens (Conforme ou N/C) antes de salvar. Pendentes: ${summary.pendingCount}.`
+      });
+      return;
+    }
     const pendingEvidenceItems = allItems.filter(it => {
       const ev = formData.evaluations[it.id];
       return ev?.status === 'NC' && !hasItemEvidence(ev);
@@ -387,6 +396,11 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
           text: `${preset.subtitle} salvo com sucesso!`
         });
       }
+      setFormData(prev => ({
+        ...prev,
+        signature: '',
+        evaluations: buildInitialEvaluations(preset.sections)
+      }));
       if (onSuccess) onSuccess();
       setTimeout(() => { setMessage(null); setEmailFallbackUrl(''); }, timeoutMs);
     } catch (err) {
@@ -547,7 +561,7 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
                   </thead>
                   <tbody>
                     {sec.items.map(it => {
-                      const ev = formData.evaluations[it.id] || { status: 'C', observation: '' };
+                      const ev = formData.evaluations[it.id] || { status: '', observation: '' };
                       const isNC = ev.status === 'NC';
                       const evDone = hasItemEvidence(ev);
                       return (
@@ -686,9 +700,12 @@ export default function WeeklyTechnicalChecklist({ type = 'substation', onSucces
         {/* Resumo, Identificação (Responsável e Técnico) e Assinatura */}
         <div style={styles.summaryBox}>
           <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Resumo</div>
-          <div style={{ display: 'flex', gap: '1rem', marginTop: '0.4rem', fontSize: '0.9rem', fontWeight: 700 }}>
+          <div style={{ display: 'flex', gap: '1rem', marginTop: '0.4rem', fontSize: '0.9rem', fontWeight: 700, flexWrap: 'wrap' }}>
             <span style={{ color: '#059669' }}>Conformes: {summary.cCount}</span>
             <span style={{ color: summary.ncCount > 0 ? '#dc2626' : '#64748b' }}>N/C: {summary.ncCount}</span>
+            {summary.pendingCount > 0 && (
+              <span style={{ color: '#d97706' }}>Pendentes: {summary.pendingCount}</span>
+            )}
           </div>
         </div>
 

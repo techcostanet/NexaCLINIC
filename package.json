@@ -1,7 +1,7 @@
 {
   "name": "sistema-indicadores",
   "private": true,
-  "version": "5.0.156",
+  "version": "5.0.157",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -50,7 +50,7 @@ export default function WeeklyFireHydrantForm({ onSuccess }) {
         code: hyd.code || `HID-${String(i + 1).padStart(2, '0')}`,
         sector: hyd.sector || 'Geral',
         type: hyd.type || 'Hidrante de Parede',
-        evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: 'C' }), {})
+        evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: '' }), {})
       })) : [];
 
       setFormData(prev => ({
@@ -96,13 +96,21 @@ export default function WeeklyFireHydrantForm({ onSuccess }) {
       ...prev,
       items: prev.items.map(item => ({
         ...item,
-        evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: 'C' }), {})
+        evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: '' }), {})
       }))
     }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (formData.items.length === 0) {
+      setMessage('Erro: nenhum hidrante ativo encontrado para inspecionar.');
+      return;
+    }
+    if (totalPending > 0) {
+      setMessage(`Erro: marque todos os critérios dos hidrantes antes de salvar (${totalPending} pendente(s)).`);
+      return;
+    }
     setLoading(true);
     setMessage('');
     try {
@@ -115,6 +123,14 @@ export default function WeeklyFireHydrantForm({ onSuccess }) {
         createdAt: new Date().toISOString()
       });
       setMessage('Inspeção de hidrantes salva com sucesso!');
+      setFormData(prev => ({
+        ...prev,
+        signature: '',
+        items: prev.items.map(item => ({
+          ...item,
+          evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: '' }), {})
+        }))
+      }));
       if (onSuccess) onSuccess();
       setTimeout(() => setMessage(''), 3000);
     } catch (error) {
@@ -126,9 +142,12 @@ export default function WeeklyFireHydrantForm({ onSuccess }) {
   };
 
   let totalNC = 0;
+  let totalPending = 0;
   formData.items.forEach(item => {
-    Object.values(item.evaluations || {}).forEach(v => {
+    CRITERIA.forEach(c => {
+      const v = item.evaluations?.[c.id];
       if (v === 'NC') totalNC++;
+      if (!v) totalPending++;
     });
   });
 
@@ -208,7 +227,13 @@ export default function WeeklyFireHydrantForm({ onSuccess }) {
               <CheckCheck size={16} /> Marcar Todos como Conforme
             </button>
             <span style={styles.quickStatText}>
-              {totalNC === 0 ? '✓ 100% Conforme' : `⚠ ${totalNC} não-conformidade(s)`}
+              {formData.items.length === 0
+                ? 'Nenhum hidrante ativo'
+                : totalPending > 0
+                  ? `⏳ ${totalPending} pendente(s)${totalNC > 0 ? ` • ⚠ ${totalNC} N/C` : ''}`
+                  : totalNC === 0
+                    ? '✓ 100% Conforme'
+                    : `⚠ ${totalNC} não-conformidade(s)`}
             </span>
           </div>
         </div>

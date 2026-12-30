@@ -32,7 +32,7 @@ export default function DailyCopaChecklist({ onSuccess }) {
     signature: '',
     evaluations: ITEMS.reduce((acc, item) => ({
       ...acc,
-      [item.id]: { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
+      [item.id]: { status: '', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
     }), {})
   });
 
@@ -55,7 +55,7 @@ export default function DailyCopaChecklist({ onSuccess }) {
 
   const handleEvaluationChange = (itemId, field, value) => {
     setFormData(prev => {
-      const currentItem = prev.evaluations[itemId] || { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
+      const currentItem = prev.evaluations[itemId] || { status: '', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
       const isStatusChange = field === 'status';
       const isNowNotNC = isStatusChange && value !== 'NC';
       return {
@@ -102,6 +102,12 @@ export default function DailyCopaChecklist({ onSuccess }) {
     e.preventDefault();
     if (!formData.nutricionista?.trim() && !formData.tecnicoSeguranca?.trim()) {
       setMessage('Erro: informe ao menos um responsável (Nutricionista ou Técnico).');
+      return;
+    }
+
+    const pendingItems = ITEMS.filter(item => !formData.evaluations?.[item.id]?.status);
+    if (pendingItems.length > 0) {
+      setMessage(`Erro: marque todos os itens antes de salvar (${pendingItems.length} pendente(s)).`);
       return;
     }
 
@@ -156,8 +162,11 @@ export default function DailyCopaChecklist({ onSuccess }) {
   };
 
   let totalNC = 0;
-  Object.values(formData.evaluations || {}).forEach(ev => {
-    if (ev.status === 'NC') totalNC++;
+  let totalPending = 0;
+  ITEMS.forEach(item => {
+    const st = formData.evaluations?.[item.id]?.status;
+    if (st === 'NC') totalNC++;
+    if (!st) totalPending++;
   });
 
   return (
@@ -267,7 +276,11 @@ export default function DailyCopaChecklist({ onSuccess }) {
             <CheckCheck size={16} /> Conformes
           </button>
           <span style={styles.quickStatText}>
-            {totalNC === 0 ? '✓ 100% Conforme' : `⚠ ${totalNC} item(ns) não conforme(s)`}
+            {totalPending > 0
+              ? `⏳ ${totalPending} pendente(s)${totalNC > 0 ? ` • ⚠ ${totalNC} N/C` : ''}`
+              : totalNC === 0
+                ? '✓ 100% Conforme'
+                : `⚠ ${totalNC} item(ns) não conforme(s)`}
           </span>
         </div>
 
@@ -275,7 +288,7 @@ export default function DailyCopaChecklist({ onSuccess }) {
         {viewMode === 'cards' && (
           <div style={styles.cardsGrid}>
             {ITEMS.map(item => {
-              const evalData = formData.evaluations[item.id] || { status: 'C', observation: '' };
+              const evalData = formData.evaluations[item.id] || { status: '', observation: '' };
               const isC = evalData.status === 'C';
               const isNC = evalData.status === 'NC';
               const isNA = evalData.status === 'NA';
@@ -296,7 +309,7 @@ export default function DailyCopaChecklist({ onSuccess }) {
                       backgroundColor: isC ? '#dcfce7' : isNC ? '#fee2e2' : '#f1f5f9',
                       color: isC ? '#15803d' : isNC ? '#b91c1c' : '#475569'
                     }}>
-                      {isC ? 'Conforme' : isNC ? 'Não Conforme' : 'Não Avaliado'}
+                      {isC ? 'Conforme' : isNC ? 'Não Conforme' : isNA ? 'Não Avaliado' : 'Pendente'}
                     </span>
                   </div>
 

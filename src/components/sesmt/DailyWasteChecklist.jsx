@@ -42,7 +42,7 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
     time: new Date().toTimeString().substring(0, 5),
     shift: SHIFTS[0],
     sector: SECTORS[0],
-    status: 'CONFORME', // 'CONFORME' | 'NAO_CONFORME'
+    status: '', // '' | 'CONFORME' | 'NAO_CONFORME'
     auditor: '',
     signature: '',
     deviations: [],
@@ -105,7 +105,7 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
         ...prev,
         deviations: updated,
         itemPhotos: updatedPhotos,
-        status: updated.length > 0 ? 'NAO_CONFORME' : 'CONFORME'
+        status: updated.length > 0 ? 'NAO_CONFORME' : ''
       };
     });
   };
@@ -152,6 +152,11 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
     e.preventDefault();
     if (!formData.auditor.trim()) {
       setMessage('Informe o nome do auditor responsável.');
+      return;
+    }
+
+    if (!formData.status) {
+      setMessage('Selecione o resultado (Conforme ou Não Conforme) antes de salvar.');
       return;
     }
 
@@ -232,7 +237,7 @@ export default function DailyWasteChecklist({ onSuccess, existingInspections = [
       const defEmails = getSectorDefaultEmails(formData.sector);
       setFormData(prev => ({
         ...prev,
-        status: 'CONFORME',
+        status: '',
         deviations: [],
         itemPhotos: {},
         immediateAction: '',

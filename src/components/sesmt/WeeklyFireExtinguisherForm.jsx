@@ -51,7 +51,7 @@ export default function WeeklyFireExtinguisherForm({ onSuccess }) {
         code: ext.code || `EXT-${String(i + 1).padStart(2, '0')}`,
         sector: ext.sector || 'Geral',
         type: normalizeExtinguisherType(ext.type),
-        evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: 'C' }), {})
+        evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: '' }), {})
       })) : [];
 
       setFormData(prev => ({
@@ -97,13 +97,21 @@ export default function WeeklyFireExtinguisherForm({ onSuccess }) {
       ...prev,
       items: prev.items.map(item => ({
         ...item,
-        evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: 'C' }), {})
+        evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: '' }), {})
       }))
     }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (formData.items.length === 0) {
+      setMessage('Erro: nenhum extintor ativo encontrado para inspecionar.');
+      return;
+    }
+    if (totalPending > 0) {
+      setMessage(`Erro: marque todos os critérios dos extintores antes de salvar (${totalPending} pendente(s)).`);
+      return;
+    }
     setLoading(true);
     setMessage('');
     try {
@@ -116,6 +124,14 @@ export default function WeeklyFireExtinguisherForm({ onSuccess }) {
         createdAt: new Date().toISOString()
       });
       setMessage('Inspeção semanal de extintores salva com sucesso!');
+      setFormData(prev => ({
+        ...prev,
+        signature: '',
+        items: prev.items.map(item => ({
+          ...item,
+          evaluations: CRITERIA.reduce((acc, c) => ({ ...acc, [c.id]: '' }), {})
+        }))
+      }));
       if (onSuccess) onSuccess();
       setTimeout(() => setMessage(''), 3000);
     } catch (error) {
@@ -126,11 +142,14 @@ export default function WeeklyFireExtinguisherForm({ onSuccess }) {
     }
   };
 
-  // Estatística rápida de inconformidades preenchidas
+  // Estatística rápida de inconformidades e pendências preenchidas
   let totalNC = 0;
+  let totalPending = 0;
   formData.items.forEach(item => {
-    Object.values(item.evaluations || {}).forEach(v => {
+    CRITERIA.forEach(c => {
+      const v = item.evaluations?.[c.id];
       if (v === 'NC') totalNC++;
+      if (!v) totalPending++;
     });
   });
 
@@ -210,7 +229,13 @@ export default function WeeklyFireExtinguisherForm({ onSuccess }) {
               <CheckCheck size={16} /> Conforme
             </button>
             <span style={styles.quickStatText}>
-              {totalNC === 0 ? '✓ 100% Conforme' : `⚠ ${totalNC} não-conformidade(s)`}
+              {formData.items.length === 0
+                ? 'Nenhum extintor ativo'
+                : totalPending > 0
+                  ? `⏳ ${totalPending} pendente(s)${totalNC > 0 ? ` • ⚠ ${totalNC} N/C` : ''}`
+                  : totalNC === 0
+                    ? '✓ 100% Conforme'
+                    : `⚠ ${totalNC} não-conformidade(s)`}
             </span>
           </div>
         </div>

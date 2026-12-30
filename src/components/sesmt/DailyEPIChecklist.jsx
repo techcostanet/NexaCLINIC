@@ -53,7 +53,7 @@ export default function DailyEPIChecklist({ onSuccess }) {
     sendEmailAlert: true,
     evaluations: ITEMS.reduce((acc, item) => ({
       ...acc,
-      [item.id]: { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
+      [item.id]: { status: '', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 }
     }), {})
   });
 
@@ -87,7 +87,7 @@ export default function DailyEPIChecklist({ onSuccess }) {
 
   const handleEvaluationChange = (itemId, field, value) => {
     setFormData(prev => {
-      const currentItem = prev.evaluations[itemId] || { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
+      const currentItem = prev.evaluations[itemId] || { status: '', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
       const isStatusChange = field === 'status';
       const isNowNotNC = isStatusChange && value !== 'NC';
 
@@ -140,14 +140,22 @@ export default function DailyEPIChecklist({ onSuccess }) {
   };
 
   let totalNC = 0;
-  Object.values(formData.evaluations || {}).forEach(ev => {
-    if (ev.status === 'NC') totalNC++;
+  let totalPending = 0;
+  ITEMS.forEach(item => {
+    const st = formData.evaluations?.[item.id]?.status;
+    if (st === 'NC') totalNC++;
+    if (!st) totalPending++;
   });
 
   const hasItemEvidence = (ev) => normalizeEvidencePhotos(ev).length > 0 || !!ev?.videoUrl;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (totalPending > 0) {
+      setMessage(`Erro: marque todos os itens antes de salvar (${totalPending} pendente(s)).`);
+      return;
+    }
 
     // Validação obrigatória: Ao menos 1 foto (até 5) OU 1 vídeo (até 15s) para CADA item Não Conforme
     const unphotographedNCs = ITEMS.filter(item => {
@@ -354,7 +362,11 @@ export default function DailyEPIChecklist({ onSuccess }) {
             <CheckCheck size={16} /> Conformes
           </button>
           <span style={styles.quickStatText}>
-            {totalNC === 0 ? '✓ 100% Conforme' : `⚠ ${totalNC} item(ns) não conforme(s)`}
+            {totalPending > 0
+              ? `⏳ ${totalPending} pendente(s)${totalNC > 0 ? ` • ⚠ ${totalNC} N/C` : ''}`
+              : totalNC === 0
+                ? '✓ 100% Conforme'
+                : `⚠ ${totalNC} item(ns) não conforme(s)`}
           </span>
         </div>
 
@@ -362,7 +374,7 @@ export default function DailyEPIChecklist({ onSuccess }) {
         {viewMode === 'cards' && (
           <div style={styles.cardsGrid}>
             {ITEMS.map(item => {
-              const evalData = formData.evaluations[item.id] || { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
+              const evalData = formData.evaluations[item.id] || { status: '', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
               const isC = evalData.status === 'C';
               const isNC = evalData.status === 'NC';
               const isNA = evalData.status === 'NA';
@@ -384,7 +396,7 @@ export default function DailyEPIChecklist({ onSuccess }) {
                       backgroundColor: isC ? '#dcfce7' : isNC ? '#fee2e2' : '#f1f5f9',
                       color: isC ? '#15803d' : isNC ? '#b91c1c' : '#475569'
                     }}>
-                      {isC ? 'Conforme' : isNC ? (hasEvidence ? 'NC (Evidência OK)' : 'NC (Evidência Pendente)') : 'Não Avaliado'}
+                      {isC ? 'Conforme' : isNC ? (hasEvidence ? 'NC (Evidência OK)' : 'NC (Evidência Pendente)') : isNA ? 'Não Avaliado' : 'Pendente'}
                     </span>
                   </div>
 
@@ -443,7 +455,7 @@ export default function DailyEPIChecklist({ onSuccess }) {
               </thead>
               <tbody>
                 {ITEMS.map(item => {
-                  const evalData = formData.evaluations[item.id] || { status: 'C', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
+                  const evalData = formData.evaluations[item.id] || { status: '', observation: '', photo: '', photoSize: 0, photos: [], photoSizes: [], videoUrl: '', videoDuration: 0, videoSize: 0 };
                   const isNC = evalData.status === 'NC';
 
                   return (
