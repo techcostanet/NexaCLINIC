@@ -2042,5 +2042,234 @@ exports.sendItLicenseAlertsNow = functions.https.onCall(async (data) => {
   }
 });
 
+// ============================================================
+// ALERTAS AUTOMÁTICOS DE SLA DOS CHAMADOS DE T.I. (75% / VENCIDO)
+// ============================================================
+const IT_SLA_HOURS_MAP = {
+  'Crítico': 2,
+  'Alta': 8,
+  'Média': 24,
+  'Baixa': 48
+};
+
+async function executeItSlaAlerts({ isTest = false, triggerSource = 'scheduled' } = {}) {
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const closedStatuses = new Set(['Resolvida', 'Concluída', 'Cancelada', 'Aguardando Usuário']);
+
+  const [ordersSnap, emailSnap] = await Promise.all([
+    db.collection('it_service_orders').get(),
+    db.doc('settings/email').get()
+  ]);
+
+  const overdueList = [];
+  const warning75List = [];
+
+  for (const docSnap of ordersSnap.docs) {
+    const t = { id: docSnap.id, ...docSnap.data() };
+    if (t.origin === 'internal') continue;
+    if (closedStatuses.has(String(t.status || ''))) continue;
+
+    const openMs = Date.parse(t.openDate || t.createdAt || '');
+    const slaHours = Number(t.slaHours) || IT_SLA_HOURS_MAP[t.priority] || 24;
+    let deadlineMs = Date.parse(t.slaDeadline || '');
+    if (!Number.isFinite(deadlineMs) && Number.isFinite(openMs)) {
+      deadlineMs = openMs + slaHours * 3600 * 1000;
+    }
+    if (!Number.isFinite(deadlineMs)) continue;
+
+    if (nowMs > deadlineMs) {
+      if (isTest || !t.slaOverdueSentAt) {
+        const overHours = Math.max(0.1, (nowMs - deadlineMs) / (3600 * 1000));
+        overdueList.push({ ...t, overHours: overHours.toFixed(1), deadlineMs });
+      }
+    } else if (Number.isFinite(openMs) && deadlineMs > openMs) {
+      const ratio = (nowMs - openMs) / (deadlineMs - openMs);
+      if (ratio >= 0.75 && (isTest || !t.slaWarning75SentAt)) {
+        const leftHours = Math.max(0.1, (deadlineMs - nowMs) / (3600 * 1000));
+        warning75List.push({ ...t, leftHours: leftHours.toFixed(1), pct: Math.min(99, Math.round(ratio * 100)), deadlineMs });
+      }
+    }
+  }
+
+  if (overdueList.length === 0 && warning75List.length === 0) {
+    return { sent: false, reason: 'none_due', overdueCount: 0, warningCount: 0 };
+  }
+
+  const emailCfg = emailSnap.exists ? (emailSnap.data() || {}) : {};
+  const isValid = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+  const rawTeam = [emailCfg.itEmail, emailCfg.adminEmail]
+    .filter(Boolean)
+    .flatMap((v) => String(v).split(/[;,]/))
+    .map((e) => e.trim().toLowerCase())
+    .filter(isValid);
+  const fallbackTeam = [emailCfg.replyToEmail, emailCfg.senderEmail, emailCfg.smtpUser]
+    .filter(Boolean)
+    .flatMap((v) => String(v).split(/[;,]/))
+    .map((e) => e.trim().toLowerCase())
+    .filter(isValid);
+  const teamRecipients = Array.from(new Set(rawTeam.length > 0 ? rawTeam : fallbackTeam));
+
+  if (teamRecipients.length === 0) {
+    return { sent: false, reason: 'no_recipients', overdueCount: overdueList.length, warningCount: warning75List.length };
+  }
+
+  const renderRows = (items, isOverdue) => items.map((t) => {
+    const prazoTxt = isOverdue ? `Vencido há ${t.overHours}h` : `${t.pct}% • restam ${t.leftHours}h`;
+    const color = isOverdue ? '#b91c1c' : '#b45309';
+    return `
+      <tr>
+        <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#0f172a;white-space:nowrap;">${escapeHtmlBasic(t.code || t.id)}</td>
+        <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;color:#334155;">${escapeHtmlBasic(t.title || '-')}</td>
+        <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;color:#475569;">${escapeHtmlBasic(t.sector || '-')}</td>
+        <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;color:#475569;">${escapeHtmlBasic(t.priority || '-')}</td>
+        <td style="padding:7px 9px;border-bottom:1px solid #e2e8f0;font-weight:700;color:${color};white-space:nowrap;">${prazoTxt}</td>
+      </tr>
+    `;
+  }).join('');
+
+  const buildSection = (label, color, bg, items, isOverdue) => {
+    if (!items.length) return '';
+    return `
+      <div style="margin-top:16px;">
+        <div style="background:${bg};border-left:4px solid ${color};padding:8px 12px;font-weight:700;color:${color};font-size:13px;border-radius:4px;">
+          ${label} (${items.length})
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px;">
+          <thead>
+            <tr style="background:#f8fafc;color:#64748b;text-align:left;">
+              <th style="padding:6px 9px;border-bottom:1px solid #cbd5e1;">Protocolo</th>
+              <th style="padding:6px 9px;border-bottom:1px solid #cbd5e1;">Assunto</th>
+              <th style="padding:6px 9px;border-bottom:1px solid #cbd5e1;">Setor</th>
+              <th style="padding:6px 9px;border-bottom:1px solid #cbd5e1;">Prioridade</th>
+              <th style="padding:6px 9px;border-bottom:1px solid #cbd5e1;">SLA</th>
+            </tr>
+          </thead>
+          <tbody>${renderRows(items, isOverdue)}</tbody>
+        </table>
+      </div>
+    `;
+  };
+
+  const subjectPrefix = isTest ? '[TESTE] ' : '';
+  const subject = `${subjectPrefix}[Nex-Ai T.I.] Alerta de SLA — ${overdueList.length} vencido(s), ${warning75List.length} em 75%+`;
+  const html = `
+    <div style="font-family:Segoe UI,Arial,sans-serif;max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+      <div style="background:linear-gradient(135deg,#991b1b,#dc2626);padding:18px 22px;color:#ffffff;">
+        <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;opacity:0.9;">Nex-Ai CLINIC • Suporte T.I.</div>
+        <h2 style="margin:5px 0 0;font-size:18px;">Monitoramento Automático de SLA</h2>
+      </div>
+      <div style="padding:18px 22px;color:#334155;font-size:13px;line-height:1.5;">
+        <p style="margin:0;">Os chamados abaixo atingiram <strong>75% do prazo SLA</strong> ou estão <strong>vencidos</strong>:</p>
+        ${buildSection('SLA Vencido', '#b91c1c', '#fef2f2', overdueList, true)}
+        ${buildSection('Atenção — 75% ou mais do SLA', '#b45309', '#fffbeb', warning75List, false)}
+        <div style="margin-top:20px;text-align:center;">
+          <a href="https://nexa-index.web.app" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:600;font-size:13px;">Abrir Módulo .SERVICE &gt; T.I.</a>
+        </div>
+        <p style="margin:16px 0 0;font-size:11px;color:#94a3b8;text-align:center;">Alerta automático via SMTP (${triggerSource}).</p>
+      </div>
+    </div>
+  `;
+
+  const { transporter, settings } = await getTransporter('Nex-Ai CLINIC — T.I.');
+  const senderAddress = settings.senderEmail || settings.smtpUser;
+
+  await transporter.sendMail({
+    from: `"${settings.senderName || 'Nex-Ai CLINIC — T.I.'}" <${senderAddress}>`,
+    to: teamRecipients.join(', '),
+    subject,
+    html,
+    ...(settings.replyToEmail ? { replyTo: settings.replyToEmail } : {})
+  });
+
+  // Notify managers in CC per flagged ticket when distinct from T.I. team
+  const teamSet = new Set(teamRecipients);
+  const managerBuckets = new Map();
+  for (const t of [...overdueList.map(x => ({ ...x, _isOver: true })), ...warning75List.map(x => ({ ...x, _isOver: false }))]) {
+    const mgr = String(t.managerEmail || '').trim().toLowerCase();
+    if (!mgr || !isValid(mgr) || teamSet.has(mgr)) continue;
+    if (!managerBuckets.has(mgr)) managerBuckets.set(mgr, { overdue: [], warning: [] });
+    if (t._isOver) managerBuckets.get(mgr).overdue.push(t);
+    else managerBuckets.get(mgr).warning.push(t);
+  }
+  for (const [mgrEmail, bucket] of managerBuckets.entries()) {
+    const mgrHtml = `
+      <div style="font-family:Segoe UI,Arial,sans-serif;max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+        <div style="background:#312e81;padding:16px 20px;color:#ffffff;">
+          <div style="font-size:11px;text-transform:uppercase;opacity:0.85;">Nex-Ai CLINIC • Ciência do Gestor</div>
+          <h2 style="margin:4px 0 0;font-size:16px;">Alerta de Prazo SLA (T.I.)</h2>
+        </div>
+        <div style="padding:16px 20px;font-size:13px;color:#334155;">
+          ${buildSection('SLA Vencido', '#b91c1c', '#fef2f2', bucket.overdue, true)}
+          ${buildSection('Atenção — 75% ou mais do SLA', '#b45309', '#fffbeb', bucket.warning, false)}
+        </div>
+      </div>
+    `;
+    await transporter.sendMail({
+      from: `"${settings.senderName || 'Nex-Ai CLINIC — T.I.'}" <${senderAddress}>`,
+      to: mgrEmail,
+      subject: `${subjectPrefix}[Nex-Ai T.I.] [Gestor] Alerta de SLA`,
+      html: mgrHtml
+    }).catch(() => {});
+  }
+
+  if (!isTest) {
+    const batch = db.batch();
+    overdueList.forEach((t) => {
+      batch.set(db.doc(`it_service_orders/${t.id}`), { slaOverdueSentAt: nowIso }, { merge: true });
+    });
+    warning75List.forEach((t) => {
+      batch.set(db.doc(`it_service_orders/${t.id}`), { slaWarning75SentAt: nowIso }, { merge: true });
+    });
+    await batch.commit();
+  }
+
+  await db.collection('email_logs').add({
+    module: 'it_sla_alerts',
+    subject,
+    recipients: teamRecipients.join(', '),
+    status: 'SUCCESS',
+    triggerSource,
+    isTest,
+    overdueCount: overdueList.length,
+    warningCount: warning75List.length,
+    createdAt: admin.firestore.FieldValue.serverTimestamp()
+  }).catch(() => {});
+
+  return {
+    sent: true,
+    recipients: teamRecipients,
+    overdueCount: overdueList.length,
+    warningCount: warning75List.length
+  };
+}
+
+exports.scheduledItSlaAlerts = functions.pubsub
+  .schedule('*/30 * * * *')
+  .timeZone('America/Sao_Paulo')
+  .onRun(async () => {
+    try {
+      const res = await executeItSlaAlerts({ isTest: false, triggerSource: 'scheduled' });
+      console.log('[scheduledItSlaAlerts] Resultado:', res);
+      return res;
+    } catch (err) {
+      console.error('[scheduledItSlaAlerts] Erro:', err);
+      return null;
+    }
+  });
+
+exports.sendItSlaAlertsNow = functions.https.onCall(async (data) => {
+  try {
+    return await executeItSlaAlerts({
+      isTest: Boolean(data?.isTest),
+      triggerSource: data?.isTest ? 'manual_test' : 'manual'
+    });
+  } catch (err) {
+    console.error('[sendItSlaAlertsNow] Erro:', err);
+    if (err instanceof functions.https.HttpsError) throw err;
+    throw new functions.https.HttpsError('internal', err.message || 'Erro ao enviar alertas de SLA de T.I.');
+  }
+});
+
 
 

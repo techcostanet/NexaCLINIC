@@ -3,10 +3,11 @@ import {
   Laptop, Wifi, Printer, Monitor, KeyRound, Mail, Phone,
   ShieldAlert, HelpCircle, CheckCircle2, Clock, AlertCircle,
   Copy, Check, Star, Send, HardDrive, LogOut, RefreshCw,
-  ArrowRight, Inbox, Activity, ShieldCheck
+  ArrowRight, Inbox, Activity, ShieldCheck, MessageSquare, X, Paperclip, RotateCcw
 } from 'lucide-react';
 import { dbService } from '../../firebase';
 import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
+import { compressImageFileToDataUrl, extractPastedImageFile } from '../../utils/itImageAttachment';
 import './ITPublicTicketPortal.css';
 
 const SESSION_EMAIL_KEY = 'nexa_ti_portal_session_email';
@@ -150,6 +151,7 @@ export default function ITPublicTicketPortal({
   const [formError, setFormError] = useState('');
   const [createdTicket, setCreatedTicket] = useState(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [newAttachment, setNewAttachment] = useState(null);
 
   // QR Asset state
   const [linkedAsset, setLinkedAsset] = useState(null);
@@ -158,6 +160,17 @@ export default function ITPublicTicketPortal({
   const [tickets, setTickets] = useState([]);
   const [ticketsLoading, setTicketsLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState('todos'); // 'todos' | 'abertos' | 'resolvidos'
+
+  // Ticket detail / reply modal state
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
+  const [replyText, setReplyText] = useState('');
+  const [replyAttachment, setReplyAttachment] = useState(null);
+  const [replySending, setReplySending] = useState(false);
+  const [replyFeedback, setReplyFeedback] = useState(null);
+  const [autoOpenedProtocol, setAutoOpenedProtocol] = useState(false);
+  const [reopenBoxOpen, setReopenBoxOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState('');
+  const [reopening, setReopening] = useState(false);
 
   // CSAT state (direct ?avaliar= and inline)
   const [evalTicket, setEvalTicket] = useState(null);
@@ -185,6 +198,84 @@ export default function ITPublicTicketPortal({
       loadMyTickets(sessionEmail);
     }
   }, [sessionEmail, initialEvalCode, loadMyTickets]);
+
+  // Auto-open ticket detail modal when arriving via email link (?protocolo=TI-...)
+  useEffect(() => {
+    if (autoOpenedProtocol || !initialProtocol || tickets.length === 0) return;
+    const match = tickets.find(t => String(t.code || '').toLowerCase() === String(initialProtocol).trim().toLowerCase());
+    if (match) {
+      setSelectedTicketId(match.id);
+      setAutoOpenedProtocol(true);
+    }
+  }, [autoOpenedProtocol, initialProtocol, tickets]);
+
+  const handleAttachPortalFile = async (file, target = 'new') => {
+    if (!file) return;
+    try {
+      const compressed = await compressImageFileToDataUrl(file);
+      if (target === 'reply') {
+        setReplyAttachment(compressed);
+        setReplyFeedback({ type: 'success', text: 'Print/imagem anexado à resposta.' });
+      } else {
+        setNewAttachment(compressed);
+      }
+    } catch (err) {
+      if (target === 'reply') {
+        setReplyFeedback({ type: 'error', text: err?.message || 'Erro ao anexar imagem.' });
+      } else {
+        setFormError(err?.message || 'Erro ao anexar imagem.');
+      }
+    }
+  };
+
+  const handleSendPublicReply = async (ticket) => {
+    if (!ticket || (!replyText.trim() && !replyAttachment?.dataUrl)) return;
+    setReplySending(true);
+    setReplyFeedback(null);
+    try {
+      const updated = await dbService.addPublicITTicketReply(ticket.id, {
+        authorName: ticket.requesterName || sessionEmail.split('@')[0],
+        authorEmail: sessionEmail,
+        message: replyText.trim(),
+        attachmentDataUrl: replyAttachment?.dataUrl || '',
+        attachmentName: replyAttachment?.name || ''
+      });
+      if (updated) {
+        setTickets(prev => prev.map(t => (t.id === updated.id ? { ...t, ...updated } : t)));
+      }
+      setReplyText('');
+      setReplyAttachment(null);
+      setReplyFeedback({ type: 'success', text: 'Mensagem enviada! A equipe de T.I. foi notificada por e-mail.' });
+    } catch (err) {
+      console.error('Erro ao enviar resposta no portal:', err);
+      setReplyFeedback({ type: 'error', text: err?.message || 'Não foi possível enviar sua resposta.' });
+    } finally {
+      setReplySending(false);
+    }
+  };
+
+  const handleReopenPublicTicket = async (ticket) => {
+    if (!ticket) return;
+    setReopening(true);
+    setReplyFeedback(null);
+    try {
+      const updated = await dbService.reopenITTicket(ticket.id, {
+        authorName: ticket.requesterName || sessionEmail.split('@')[0],
+        authorEmail: sessionEmail,
+        reason: reopenReason.trim()
+      });
+      if (updated) {
+        setTickets(prev => prev.map(t => (t.id === updated.id ? { ...t, ...updated } : t)));
+      }
+      setReopenBoxOpen(false);
+      setReopenReason('');
+      setReplyFeedback({ type: 'success', text: 'Chamado reaberto! A equipe de T.I. foi notificada por e-mail.' });
+    } catch (err) {
+      setReplyFeedback({ type: 'error', text: err?.message || 'Não foi possível reabrir o chamado.' });
+    } finally {
+      setReopening(false);
+    }
+  };
 
   // Load asset if opened via QR Code (?ativo=PAT-001)
   useEffect(() => {
@@ -312,7 +403,10 @@ export default function ITPublicTicketPortal({
         assetName: linkedAsset?.name || null,
         unitId: 'betim',
         unit: 'Betim',
-        status: 'Aberta'
+        status: 'Aberta',
+        ...(newAttachment?.dataUrl
+          ? { attachmentDataUrl: newAttachment.dataUrl, attachmentName: newAttachment.name || 'print.jpg' }
+          : {})
       };
 
       const saved = await dbService.saveITServiceOrder(
@@ -322,6 +416,7 @@ export default function ITPublicTicketPortal({
       );
       setCreatedTicket(saved);
       setDescription('');
+      setNewAttachment(null);
       setPriority('Média');
       await loadMyTickets(sessionEmail);
     } catch (err) {
@@ -790,11 +885,41 @@ export default function ITPublicTicketPortal({
                     id="ti-desc"
                     required
                     rows="4"
-                    placeholder="Descreva claramente o que está acontecendo..."
+                    placeholder="Descreva claramente o que está acontecendo... (cole um print com Ctrl+V)"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
+                    onPaste={(e) => {
+                      const file = extractPastedImageFile(e);
+                      if (file) {
+                        e.preventDefault();
+                        handleAttachPortalFile(file, 'new');
+                      }
+                    }}
                     className="ti-portal-textarea"
                   />
+                  <div className="ti-portal-attach-row">
+                    <label className="ti-portal-attach-btn">
+                      <Paperclip size={13} /> Anexar
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleAttachPortalFile(file, 'new');
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    <span className="ti-portal-attach-hint">Cole um print (Ctrl+V) ou anexe uma foto</span>
+                  </div>
+                  {newAttachment?.dataUrl && (
+                    <div className="ti-portal-attach-preview">
+                      <img src={newAttachment.dataUrl} alt="Prévia" />
+                      <span>{newAttachment.name}</span>
+                      <button type="button" onClick={() => setNewAttachment(null)}>Remover</button>
+                    </div>
+                  )}
                 </div>
 
                 <button
@@ -877,12 +1002,26 @@ export default function ITPublicTicketPortal({
                     return (
                       <article
                         key={ticket.id}
-                        className={`ti-portal-ticket${isHighlighted ? ' highlighted' : ''}`}
+                        className={`ti-portal-ticket ti-portal-ticket-clickable${isHighlighted ? ' highlighted' : ''}`}
+                        onClick={() => {
+                          setSelectedTicketId(ticket.id);
+                          setReplyText('');
+                          setReplyAttachment(null);
+                          setReplyFeedback(null);
+                          setReopenBoxOpen(false);
+                          setReopenReason('');
+                        }}
+                        title="Clique para ver atualizações e responder"
                       >
                         <div className="ti-portal-ticket-top">
-                          <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                             <span className="ti-portal-code">{ticket.code}</span>
                             {isManagerView && <span className="ti-portal-role-tag">Gestor</span>}
+                            {Array.isArray(ticket.timelineLogs) && ticket.timelineLogs.length > 0 && (
+                              <span className="ti-portal-msg-count">
+                                <MessageSquare size={11} /> {ticket.timelineLogs.length}
+                              </span>
+                            )}
                           </div>
                           <span
                             className="ti-portal-status"
@@ -923,8 +1062,13 @@ export default function ITPublicTicketPortal({
                           </div>
                         )}
 
+                        <div className="ti-portal-ticket-cta">
+                          <MessageSquare size={12} />
+                          <span>Clique para ver atualizações e responder</span>
+                        </div>
+
                         {isResolved && !isManagerView && (
-                          <div className="ti-portal-csat">
+                          <div className="ti-portal-csat" onClick={(e) => e.stopPropagation()}>
                             {draft.done ? (
                               <div style={{ textAlign: 'center', fontSize: '12.5px', color: '#166534', fontWeight: 700 }}>
                                 ⭐ Avaliado com {draft.rating}/5{draft.comment ? ` — "${draft.comment}"` : ''}
@@ -978,6 +1122,231 @@ export default function ITPublicTicketPortal({
       <footer className="ti-portal-footer">
         Nex-Ai CLINIC • Central de Suporte Técnico
       </footer>
+
+      {/* Modal: Detalhes do Chamado & Responder */}
+      {selectedTicketId && (() => {
+        const modalTicket = tickets.find(t => t.id === selectedTicketId);
+        if (!modalTicket) return null;
+        const sb = STATUS_BADGE[modalTicket.status] || { bg: '#f1f5f9', color: '#334155' };
+        const canReply = modalTicket.status !== 'Cancelada';
+        return (
+          <div
+            className="ti-portal-modal-overlay"
+            onClick={() => setSelectedTicketId(null)}
+          >
+            <div
+              className="ti-portal-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="ti-portal-modal-head">
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span className="ti-portal-code">{modalTicket.code}</span>
+                    <span className="ti-portal-status" style={{ backgroundColor: sb.bg, color: sb.color }}>
+                      {modalTicket.status}
+                    </span>
+                  </div>
+                  <h3 className="ti-portal-modal-title">{modalTicket.title}</h3>
+                </div>
+                <button
+                  type="button"
+                  className="ti-portal-modal-close"
+                  onClick={() => setSelectedTicketId(null)}
+                  title="Fechar"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="ti-portal-modal-body">
+                <div className="ti-portal-ticket-meta" style={{ marginBottom: '12px' }}>
+                  <span><strong>Setor:</strong> {modalTicket.sector}</span>
+                  <span><strong>Categoria:</strong> {modalTicket.category}</span>
+                  <span><strong>Prioridade:</strong> {modalTicket.priority}</span>
+                  <span><strong>Técnico:</strong> {modalTicket.assignedTechnician || 'Em atribuição'}</span>
+                  <span><strong>Abertura:</strong> {new Date(modalTicket.openDate).toLocaleString('pt-BR')}</span>
+                </div>
+
+                <div className="ti-portal-modal-desc">
+                  <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginBottom: '4px' }}>
+                    Descrição
+                  </div>
+                  <div style={{ fontSize: '13.5px', color: '#1e293b', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                    {modalTicket.description}
+                  </div>
+                  {modalTicket.attachmentDataUrl && (
+                    <div style={{ marginTop: '10px' }}>
+                      <a href={modalTicket.attachmentDataUrl} target="_blank" rel="noreferrer">
+                        <img
+                          src={modalTicket.attachmentDataUrl}
+                          alt={modalTicket.attachmentName || 'Anexo'}
+                          style={{ maxWidth: '220px', maxHeight: '160px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                        />
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                {(modalTicket.diagnostic || modalTicket.solutionApplied) && (
+                  <div className="ti-portal-solution" style={{ marginTop: '12px' }}>
+                    {modalTicket.diagnostic ? <div><strong>Diagnóstico:</strong> {modalTicket.diagnostic}</div> : null}
+                    {modalTicket.solutionApplied ? <div style={{ marginTop: modalTicket.diagnostic ? '4px' : 0 }}><strong>Solução:</strong> {modalTicket.solutionApplied}</div> : null}
+                  </div>
+                )}
+
+                {modalTicket.status === 'Aguardando Usuário' && (
+                  <div className="ti-portal-waiting-banner">
+                    A equipe de T.I. aguarda sua resposta ou novas informações abaixo.
+                  </div>
+                )}
+
+                <div style={{ marginTop: '16px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <MessageSquare size={14} color="#2563eb" /> Histórico ({(modalTicket.timelineLogs || []).length})
+                  </div>
+
+                  {(() => {
+                    const reopenInfo = dbService.canReopenITTicket ? dbService.canReopenITTicket(modalTicket) : { canReopen: false, hoursRemaining: 0 };
+                    if (!reopenInfo.canReopen) return null;
+                    return (
+                      <div className="ti-portal-reopen-card">
+                        <div className="ti-portal-reopen-top">
+                          <span>O problema voltou? Reabertura disponível por mais <strong>{reopenInfo.hoursRemaining}h</strong>.</span>
+                          {!reopenBoxOpen && (
+                            <button
+                              type="button"
+                              className="ti-portal-reopen-btn"
+                              onClick={() => setReopenBoxOpen(true)}
+                            >
+                              <RotateCcw size={13} /> Reabrir
+                            </button>
+                          )}
+                        </div>
+                        {reopenBoxOpen && (
+                          <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <input
+                              type="text"
+                              className="ti-portal-input"
+                              placeholder="Motivo da reabertura (opcional)..."
+                              value={reopenReason}
+                              onChange={(e) => setReopenReason(e.target.value)}
+                            />
+                            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                              <button type="button" className="ti-portal-btn-ghost" onClick={() => setReopenBoxOpen(false)}>Cancelar</button>
+                              <button
+                                type="button"
+                                disabled={reopening}
+                                className="ti-portal-btn-primary"
+                                style={{ minHeight: '36px', padding: '0 14px', fontSize: '13px' }}
+                                onClick={() => handleReopenPublicTicket(modalTicket)}
+                              >
+                                <RotateCcw size={13} /> {reopening ? 'Reabrindo...' : 'Confirmar'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {canReply && (
+                    <div className="ti-portal-reply-box">
+                      <textarea
+                        rows="3"
+                        className="ti-portal-textarea"
+                        placeholder="Responder às atualizações da T.I. ou adicionar informações... (cole um print com Ctrl+V)"
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        onPaste={(e) => {
+                          const file = extractPastedImageFile(e);
+                          if (file) {
+                            e.preventDefault();
+                            handleAttachPortalFile(file, 'reply');
+                          }
+                        }}
+                      />
+                      {replyAttachment?.dataUrl && (
+                        <div className="ti-portal-attach-preview" style={{ marginTop: '8px' }}>
+                          <img src={replyAttachment.dataUrl} alt="Prévia" />
+                          <span>{replyAttachment.name}</span>
+                          <button type="button" onClick={() => setReplyAttachment(null)}>Remover</button>
+                        </div>
+                      )}
+                      {replyFeedback && (
+                        <div className={`ti-portal-alert ${replyFeedback.type === 'success' ? 'ti-portal-alert-success' : 'ti-portal-alert-error'}`} style={{ marginTop: '8px' }}>
+                          {replyFeedback.text}
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '8px', gap: '8px', flexWrap: 'wrap' }}>
+                        <label className="ti-portal-attach-btn">
+                          <Paperclip size={13} /> Anexar
+                          <input
+                            type="file"
+                            accept="image/*"
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleAttachPortalFile(file, 'reply');
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          disabled={replySending || (!replyText.trim() && !replyAttachment?.dataUrl)}
+                          onClick={() => handleSendPublicReply(modalTicket)}
+                          className="ti-portal-btn-primary"
+                          style={{ minHeight: '38px', padding: '0 16px', fontSize: '13px' }}
+                        >
+                          <Send size={14} /> {replySending ? 'Enviando...' : 'Enviar'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="ti-portal-modal-timeline">
+                    {(!Array.isArray(modalTicket.timelineLogs) || modalTicket.timelineLogs.length === 0) ? (
+                      <div style={{ fontSize: '12.5px', color: '#94a3b8', padding: '12px 0' }}>
+                        Nenhuma atualização registrada ainda.
+                      </div>
+                    ) : (
+                      modalTicket.timelineLogs.map((log, i) => {
+                        const isReq = log.senderRole === 'requester' || (
+                          !log.senderRole &&
+                          String(log.author || '').trim().toLowerCase() === String(modalTicket.requesterName || '').trim().toLowerCase()
+                        );
+                        return (
+                          <div key={log.id || i} className={`ti-portal-modal-log ${isReq ? 'is-requester' : 'is-ti'}`}>
+                            <div className="ti-portal-modal-log-head">
+                              <strong>{log.author || (isReq ? 'Solicitante' : 'T.I.')}</strong>
+                              <span className={`ti-portal-modal-role ${isReq ? 'is-requester' : 'is-ti'}`}>
+                                {isReq ? 'Solicitante' : 'T.I.'}
+                              </span>
+                              <span style={{ fontSize: '11px', color: '#64748b', marginLeft: 'auto' }}>
+                                {new Date(log.date).toLocaleString('pt-BR')}
+                              </span>
+                            </div>
+                            <div className="ti-portal-modal-log-note">{log.note}</div>
+                            {log.attachmentDataUrl && (
+                              <a href={log.attachmentDataUrl} target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: '8px' }}>
+                                <img
+                                  src={log.attachmentDataUrl}
+                                  alt={log.attachmentName || 'Anexo'}
+                                  style={{ maxWidth: '240px', maxHeight: '160px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                                />
+                              </a>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

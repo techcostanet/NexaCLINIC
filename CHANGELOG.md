@@ -1,3 +1,15 @@
+## [v5.0.150] - 30 de Dezembro, 2026
+### Nex-Ai CLINIC (.SERVICE > T.I. & Portal `/ti`) — Card T.I., SMTP Completo, Prints `Ctrl+V`, Alertas SLA & Reabertura 48h
+- **Identidade T.I. (`ModuleSelector.jsx`, `MaintenancePanel.jsx`):**
+  - Card atualizado para **`Manutenção, Engenharia & T.I.`** (`Nex-Ai.SERVICE — Engenharia & T.I.`) e cabeçalho destacando `Engenharia Clínica, Predial e T.I.`.
+- **Cobertura Total de E-mails SMTP (`maintenanceService.js`, `ITServiceOrdersTab.jsx`):**
+  - Todo chamado não-interno aberto (sistema ou `/ti`) notifica solicitante, gestor (CC) e equipe de T.I.
+  - Edição completa, atendimento, respostas rápidas, respostas do solicitante e cobranças disparam e-mail via fila `mail` / SMTP (`settings/email`), resolvendo `notificationEmail` real para contas `@nexa.com` e embutindo prints como anexos CID.
+- **Chamados Clicáveis, Prints `Ctrl+V` & Reabertura 48h (`itImageAttachment.js`, `ITServiceOrdersTab.jsx`, `ITPublicTicketPortal.jsx`, `ITPublicTicketPortal.css`, `moduleGuidesData.js`):**
+  - Tabela, Cards, Kanban e Portal `/ti` totalmente clicáveis com histórico diferenciado (`T.I.` vs `Solicitante`), abertura automática via link `?protocolo=`, retorno automático de `Aguardando Usuário` para `Em Atendimento`, colagem de print (`Ctrl+V`) / anexo compactado em JPEG e botão **`Reabrir`** disponível em até 48h após a resolução.
+- **Alertas Automáticos de SLA (`functions/index.js`):**
+  - Novas Cloud Functions `scheduledItSlaAlerts` (execução a cada 30 min) e `sendItSlaAlertsNow` disparando alerta SMTP único para equipe de T.I. e gestores ao atingir 75% do prazo SLA ou vencer.
+
 ## [v5.0.149] - 29 de Dezembro, 2026
 ### Nex-Ai CLINIC (.SERVICE > T.I. / Portal `/ti`) — Redesign Corporativo Responsivo, Login por E-mail & 9 Categorias
 - **Redesign Responsivo PC & Celular (`ITPublicTicketPortal.css`, `ITPublicTicketPortal.jsx`):**

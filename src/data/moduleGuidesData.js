@@ -1285,10 +1285,14 @@ export const MODULE_GUIDES = {
 
   maintenance: {
     id: 'maintenance',
-    name: 'Manutenção & Engenharia Clínica',
-    subtitle: 'Nex-Ai.SERVICE — Ativos, T.I. & SLA',
+    name: 'Manutenção, Engenharia & T.I.',
+    subtitle: 'Nex-Ai.SERVICE — Engenharia, T.I. & SLA',
     color: '#0891b2',
     recursos: [
+      {
+        title: 'Notificações SMTP Automáticas & Conversa no Chamado',
+        desc: 'Disparo real via SMTP configurado no .CONFIG em toda abertura, edição, mudança de status, resposta da T.I., resposta do solicitante e alerta automático de SLA (75% do prazo e vencido). Todos os chamados (em tabela, cards, Kanban e portal /ti) são clicáveis para acompanhar o histórico completo, colar prints com Ctrl+V, anexar imagens e reabrir em até 48h após a resolução.'
+      },
       {
         title: 'Chamados vs. Tarefas Internas de T.I.',
         desc: 'Separação estrutural entre chamados abertos por colaboradores/setores da clínica e tarefas internas proativas da equipe de T.I. (manutenções de servidores, atualizações de antivírus, organização de cabos e backups), sem disparar e-mails de notificação a terceiros.'

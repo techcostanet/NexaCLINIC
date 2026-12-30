@@ -3327,7 +3327,7 @@ export const enqueueITEmailNotification = async ({
   }
 };
 
-export const buildITTicketEmailHtml = (orderData, { isNew = false, updateNote = '', isResolved = false, isManagerCopy = false } = {}) => {
+export const buildITTicketEmailHtml = (orderData, { isNew = false, updateNote = '', isResolved = false, isManagerCopy = false, attachmentDataUrl = '' } = {}) => {
   const code = orderData.code || 'TI';
   const trackUrl = `${IT_PORTAL_BASE_URL}/ti?protocolo=${encodeURIComponent(code)}`;
   const evalUrl = `${IT_PORTAL_BASE_URL}/ti?avaliar=${encodeURIComponent(code)}`;
@@ -3386,6 +3386,16 @@ export const buildITTicketEmailHtml = (orderData, { isNew = false, updateNote = 
     </div>
   ` : '';
 
+  const effectiveImg = (attachmentDataUrl && String(attachmentDataUrl).startsWith('data:image/'))
+    ? attachmentDataUrl
+    : (isNew && orderData.attachmentDataUrl && String(orderData.attachmentDataUrl).startsWith('data:image/') ? orderData.attachmentDataUrl : '');
+  const attachmentBlock = effectiveImg ? `
+    <div style="margin-top:14px;padding:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;text-align:center;">
+      <div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:6px;text-transform:uppercase;">Print / Anexo</div>
+      <img src="${effectiveImg}" alt="Anexo do chamado" style="max-width:100%;max-height:360px;border-radius:6px;border:1px solid #cbd5e1;" />
+    </div>
+  ` : '';
+
   return `
     <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
       <div style="background:linear-gradient(135deg,#312e81,#4f46e5);padding:18px 22px;color:#ffffff;">
@@ -3411,6 +3421,7 @@ export const buildITTicketEmailHtml = (orderData, { isNew = false, updateNote = 
           </tbody>
         </table>
         ${solutionBlock}
+        ${attachmentBlock}
         ${csatBlock}
         <div style="margin-top:18px;text-align:center;">
           <a href="${trackUrl}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:10px 20px;border-radius:8px;font-weight:600;font-size:13px;">Acompanhar Chamado</a>
@@ -3447,9 +3458,36 @@ const getITTeamAlertRecipients = async () => {
   }
 };
 
-export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail = true) => {
+const resolveRequesterNotificationEmail = async (orderData) => {
+  const isValid = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+  const directEmail = String(orderData?.requesterEmail || '').trim().toLowerCase();
+
+  if (directEmail && isValid(directEmail) && !directEmail.endsWith('@nexa.com')) {
+    return directEmail;
+  }
+
+  if (!USE_MOCK && orderData?.requesterId) {
+    try {
+      const { getFirestore, doc, getDoc } = await import('firebase/firestore');
+      const db = getFirestore(app);
+      const uSnap = await getDoc(doc(db, 'users', orderData.requesterId));
+      if (uSnap.exists()) {
+        const uData = uSnap.data() || {};
+        const notif = String(uData.notificationEmail || '').trim().toLowerCase();
+        if (notif && isValid(notif)) return notif;
+        const loginEmail = String(uData.email || '').trim().toLowerCase();
+        if (loginEmail && isValid(loginEmail)) return loginEmail;
+      }
+    } catch (_) {}
+  }
+
+  return (directEmail && isValid(directEmail)) ? directEmail : '';
+};
+
+export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail = true, options = {}) => {
   const isNew = !orderData.id;
   const now = new Date().toISOString();
+  const { isRequesterReply = false, notifyTeam = false, attachmentDataUrl = '' } = options || {};
 
   orderData.managerEmail = String(orderData.managerEmail || '').trim().toLowerCase() || '';
 
@@ -3539,9 +3577,9 @@ export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail
     }
   }
 
-  // Handle Automatic Real Email Notification (via Firestore 'mail' -> processMailQueue)
+  // Handle Automatic Real Email Notification (via Firestore 'mail' -> processMailQueue SMTP)
   const isResolved = ['Resolvida', 'Concluída'].includes(orderData.status);
-  const reqEmailNorm = String(orderData.requesterEmail || '').trim().toLowerCase();
+  const reqEmailNorm = await resolveRequesterNotificationEmail(orderData);
   const mgrEmailNorm = String(orderData.managerEmail || '').trim().toLowerCase();
   const isValidEmailIT = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
@@ -3550,7 +3588,40 @@ export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail
       ? 'Seu chamado de T.I. foi aberto e está na fila de atendimento.'
       : `Status atualizado para: ${orderData.status}`);
 
-    if (reqEmailNorm && isValidEmailIT(reqEmailNorm)) {
+    // Requester replied / added info / followed up -> notify T.I. team + Manager (not echo back to requester)
+    if (!isNew && isRequesterReply) {
+      getITTeamAlertRecipients().then((teamEmails) => {
+        const targets = teamEmails.filter(e => e !== reqEmailNorm);
+        if (targets.length === 0) return;
+        const subject = `[Nex-Ai T.I.] 💬 Nova interação no chamado ${orderData.code} — ${orderData.title}`;
+        const html = buildITTicketEmailHtml(orderData, {
+          isNew: false,
+          updateNote: noteForEmail,
+          isResolved: false,
+          attachmentDataUrl
+        });
+        enqueueITEmailNotification({
+          to: targets,
+          subject,
+          html,
+          text: `${subject}\n${noteForEmail}\nAcompanhe no módulo Manutenção > T.I.`,
+          ticketCode: orderData.code,
+          eventType: 'requester_reply'
+        }).catch(() => {});
+      }).catch(() => {});
+
+      orderData.emailNotifications = orderData.emailNotifications || [];
+      orderData.emailNotifications.unshift({
+        date: now,
+        recipientEmail: 'Equipe T.I.',
+        subject: `[Nex-Ai T.I.] Nova interação no chamado ${orderData.code}`,
+        status: orderData.status,
+        title: orderData.title,
+        note: noteForEmail,
+        role: 'team',
+        sent: true
+      });
+    } else if (reqEmailNorm && isValidEmailIT(reqEmailNorm)) {
       const subject = isResolved
         ? `[Nex-Ai T.I.] Chamado ${orderData.code} Resolvido — Avalie o Atendimento`
         : isNew
@@ -3568,7 +3639,7 @@ export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail
       orderData.emailNotifications = orderData.emailNotifications || [];
       orderData.emailNotifications.unshift(notification);
 
-      const html = buildITTicketEmailHtml(orderData, { isNew, updateNote: noteForEmail, isResolved });
+      const html = buildITTicketEmailHtml(orderData, { isNew, updateNote: noteForEmail, isResolved, attachmentDataUrl });
       enqueueITEmailNotification({
         to: reqEmailNorm,
         subject,
@@ -3576,6 +3647,24 @@ export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail
         text: `${subject}\n${noteForEmail}\nAcompanhe em: ${IT_PORTAL_BASE_URL}/ti?protocolo=${encodeURIComponent(orderData.code)}`,
         ticketCode: orderData.code,
         eventType: isNew ? 'created' : isResolved ? 'resolved' : 'updated'
+      }).catch(() => {});
+    }
+
+    // Optional explicit T.I. team notification on non-new updates
+    if (!isNew && !isRequesterReply && notifyTeam) {
+      getITTeamAlertRecipients().then((teamEmails) => {
+        const targets = teamEmails.filter(e => e !== reqEmailNorm);
+        if (targets.length === 0) return;
+        const subject = `[Nex-Ai T.I.] Atualização no chamado ${orderData.code} — ${orderData.status}`;
+        const html = buildITTicketEmailHtml(orderData, { isNew: false, updateNote: noteForEmail, isResolved, attachmentDataUrl });
+        enqueueITEmailNotification({
+          to: targets,
+          subject,
+          html,
+          text: `${subject}\n${noteForEmail}`,
+          ticketCode: orderData.code,
+          eventType: 'team_update'
+        }).catch(() => {});
       }).catch(() => {});
     }
 
@@ -3602,7 +3691,8 @@ export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail
         isNew,
         updateNote: mgrNote,
         isResolved,
-        isManagerCopy: true
+        isManagerCopy: true,
+        attachmentDataUrl
       });
       enqueueITEmailNotification({
         to: mgrEmailNorm,
@@ -3615,24 +3705,24 @@ export const saveITServiceOrder = async (orderData, updateNote = '', notifyEmail
     }
   }
 
-  // Notify T.I. team email on new public or critical tickets
-  if (isNew && (orderData.origin === 'public' || orderData.priority === 'Crítico')) {
+  // Always notify T.I. team email on EVERY new non-internal ticket (system or /ti portal)
+  if (isNew && orderData.origin !== 'internal') {
     getITTeamAlertRecipients().then((teamEmails) => {
-      const reqEmailLower = String(orderData.requesterEmail || '').trim().toLowerCase();
-      const targets = teamEmails.filter(e => e !== reqEmailLower);
+      const targets = teamEmails.filter(e => e !== reqEmailNorm);
       if (targets.length === 0) return;
       const prefix = orderData.priority === 'Crítico' ? '🚨 CRÍTICO' : '📩 Novo';
+      const originLabel = orderData.origin === 'public' ? 'Portal /ti' : 'Sistema';
       const subject = `[Nex-Ai T.I.] ${prefix}: ${orderData.code} — ${orderData.title}`;
       const html = buildITTicketEmailHtml(orderData, {
         isNew: true,
-        updateNote: `Novo chamado (${orderData.origin === 'public' ? 'Portal /ti' : orderData.origin}) aberto por ${orderData.requesterName} (${orderData.sector}).`,
+        updateNote: `Novo chamado (${originLabel}) aberto por ${orderData.requesterName || 'Colaborador'} (${orderData.sector || 'Geral'}).`,
         isResolved: false
       });
       enqueueITEmailNotification({
         to: targets,
         subject,
         html,
-        text: `${subject}\nSetor: ${orderData.sector}\nPrioridade: ${orderData.priority}`,
+        text: `${subject}\nOrigem: ${originLabel}\nSetor: ${orderData.sector}\nPrioridade: ${orderData.priority}`,
         ticketCode: orderData.code,
         eventType: 'team_alert'
       }).catch(() => {});
@@ -4134,6 +4224,143 @@ export const submitITTicketCsat = async (orderId, { rating, comment = '' }) => {
   };
   await setDoc(ref, patch, { merge: true });
   return { id: orderId, ...currentData, ...patch };
+};
+
+export const canReopenITTicket = (ticket) => {
+  if (!ticket || !['Resolvida', 'Concluída'].includes(ticket.status)) {
+    return { canReopen: false, hoursRemaining: 0 };
+  }
+  const refStr = ticket.completionDate || ticket.updatedAt || '';
+  const refMs = Date.parse(refStr);
+  if (!Number.isFinite(refMs)) {
+    return { canReopen: false, hoursRemaining: 0 };
+  }
+  const elapsedHours = (Date.now() - refMs) / (1000 * 60 * 60);
+  if (elapsedHours <= 48 && elapsedHours >= -1) {
+    return {
+      canReopen: true,
+      hoursRemaining: Math.max(1, Math.ceil(48 - Math.max(0, elapsedHours)))
+    };
+  }
+  return { canReopen: false, hoursRemaining: 0 };
+};
+
+export const reopenITTicket = async (ticketId, { authorName = '', authorEmail = '', reason = '' } = {}) => {
+  if (!ticketId) throw new Error('Chamado inválido.');
+  const cleanReason = String(reason || '').trim();
+
+  let currentData = null;
+  if (USE_MOCK) {
+    currentData = getStoredITOrders().find(o => o.id === ticketId) || null;
+  } else {
+    const { getFirestore, doc, getDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const snap = await getDoc(doc(db, 'it_service_orders', ticketId));
+    if (snap.exists()) {
+      currentData = { id: snap.id, ...snap.data() };
+    }
+  }
+  if (!currentData) throw new Error('Chamado não encontrado.');
+
+  const check = canReopenITTicket(currentData);
+  if (!check.canReopen) {
+    throw new Error('O prazo de 48h para reabertura deste chamado já expirou.');
+  }
+
+  const now = new Date().toISOString();
+  const displayAuthor = String(authorName || currentData.requesterName || authorEmail || 'Solicitante').trim();
+  const reopenCount = (Number(currentData.reopenCount) || 0) + 1;
+  const noteText = cleanReason
+    ? `🔄 Chamado reaberto (${reopenCount}ª vez) por ${displayAuthor}: ${cleanReason}`
+    : `🔄 Chamado reaberto (${reopenCount}ª vez) por ${displayAuthor}.`;
+
+  const reopenLog = {
+    id: `reopen-${Date.now()}`,
+    date: now,
+    author: displayAuthor,
+    senderRole: 'requester',
+    type: 'reopen',
+    status: 'Em Atendimento',
+    note: noteText
+  };
+
+  const updatedOrder = {
+    ...currentData,
+    id: ticketId,
+    status: 'Em Atendimento',
+    completionDate: null,
+    slaDeadline: calculateSlaDeadline(currentData.priority, now),
+    slaWarning75SentAt: null,
+    slaOverdueSentAt: null,
+    reopenCount,
+    reopenedAt: now,
+    reopenedBy: displayAuthor,
+    lastUpdatedBy: displayAuthor,
+    timelineLogs: [reopenLog, ...(currentData.timelineLogs || [])]
+  };
+
+  return saveITServiceOrder(updatedOrder, noteText, true, {
+    isRequesterReply: true,
+    notifyTeam: true
+  });
+};
+
+export const addPublicITTicketReply = async (ticketId, { authorName = '', authorEmail = '', message = '', attachmentDataUrl = '', attachmentName = '' } = {}) => {
+  const cleanMsg = String(message || '').trim();
+  const cleanAtt = String(attachmentDataUrl || '');
+  if (!ticketId || (!cleanMsg && !cleanAtt)) {
+    throw new Error('Informe uma mensagem ou anexe uma imagem para enviar.');
+  }
+
+  const now = new Date().toISOString();
+  let currentData = null;
+
+  if (USE_MOCK) {
+    const list = getStoredITOrders();
+    currentData = list.find(o => o.id === ticketId) || null;
+  } else {
+    const { getFirestore, doc, getDoc } = await import('firebase/firestore');
+    const db = getFirestore(app);
+    const snap = await getDoc(doc(db, 'it_service_orders', ticketId));
+    if (snap.exists()) {
+      currentData = { id: snap.id, ...snap.data() };
+    }
+  }
+
+  if (!currentData) {
+    throw new Error('Chamado não encontrado.');
+  }
+
+  const displayAuthor = String(authorName || currentData.requesterName || authorEmail || 'Solicitante').trim();
+  const nextStatus = currentData.status === 'Aguardando Usuário' ? 'Em Atendimento' : currentData.status;
+  const replyLog = {
+    id: `reply-req-${Date.now()}`,
+    date: now,
+    author: displayAuthor,
+    senderRole: 'requester',
+    status: nextStatus,
+    note: cleanMsg || 'Imagem/print anexado.',
+    ...(cleanAtt ? { attachmentDataUrl: cleanAtt, attachmentName: attachmentName || 'anexo.jpg' } : {})
+  };
+
+  const updatedOrder = {
+    ...currentData,
+    id: ticketId,
+    status: nextStatus,
+    lastUpdatedBy: displayAuthor,
+    timelineLogs: [replyLog, ...(currentData.timelineLogs || [])]
+  };
+
+  const statusTransitionNote = currentData.status === 'Aguardando Usuário'
+    ? ' (status retornado para Em Atendimento)'
+    : '';
+  const updateNote = `Resposta do solicitante (${displayAuthor})${statusTransitionNote}: ${cleanMsg || 'Imagem/print anexado.'}`;
+
+  return saveITServiceOrder(updatedOrder, updateNote, true, {
+    isRequesterReply: true,
+    notifyTeam: true,
+    attachmentDataUrl: cleanAtt
+  });
 };
 
 export const sendITDailyRoundFailureAlert = async ({ roundData, openedTickets = [] }) => {

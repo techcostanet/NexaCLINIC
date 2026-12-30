@@ -8,7 +8,7 @@ import {
   List, LayoutGrid, User, Eye, Printer, ShieldCheck, HelpCircle,
   MessageSquare, Send, ArrowRight, Gauge, CheckSquare, Zap, Tag,
   ArrowUpDown, ArrowUp, ArrowDown, Wrench, BookOpen, Kanban, Play,
-  Pause, RotateCcw, ArrowRightCircle, KeyRound, Share2, Star, ExternalLink, Copy
+  Pause, RotateCcw, ArrowRightCircle, KeyRound, Share2, Star, ExternalLink, Copy, Paperclip
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import ITNewTaskModal from './ITNewTaskModal';
@@ -20,6 +20,8 @@ import ITUrgencyModal from './ITUrgencyModal';
 import ITLicensesModal from './ITLicensesModal';
 import ITReportsModal from './ITReportsModal';
 import { CLINIC_SECTOR_NAMES } from '../../data/hrConstants';
+import { getUserNotificationEmail } from '../../services/firebase/authService';
+import { compressImageFileToDataUrl, extractPastedImageFile } from '../../utils/itImageAttachment';
 
 const IT_CATEGORIES = [
   { id: 'Hardware', name: 'Hardware', subcategories: ['Desktop', 'Notebook', 'Monitor', 'Nobreak', 'Periféricos', 'Cabos', 'Outro'] },
@@ -108,6 +110,10 @@ export default function ITServiceOrdersTab({
   const [orderToDelete, setOrderToDelete] = useState(null);
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [newComment, setNewComment] = useState('');
+  const [commentAttachment, setCommentAttachment] = useState(null);
+  const [showReopenBox, setShowReopenBox] = useState(false);
+  const [reopenReason, setReopenReason] = useState('');
+  const [reopening, setReopening] = useState(false);
 
   const KANBAN_COLUMNS = [
     { id: 'pendente', title: 'Pendente', color: '#6366f1', statuses: ['Aberta', 'Em Triagem'] },
@@ -126,10 +132,12 @@ export default function ITServiceOrdersTab({
     assetId: '',
     description: '',
     requesterName: currentUser?.name || currentUser?.displayName || currentUser?.username || 'Colaborador',
-    requesterEmail: currentUser?.email || '',
+    requesterEmail: getUserNotificationEmail(currentUser) || currentUser?.email || '',
     managerEmail: '',
     requesterSector: currentUser?.allowedSectors?.[0] || 'Geral',
-    notifyEmail: true
+    notifyEmail: true,
+    attachmentDataUrl: '',
+    attachmentName: ''
   });
 
   // Form State - Management (T.I. / Admin)
@@ -582,10 +590,12 @@ export default function ITServiceOrdersTab({
       assetId: '',
       description: '',
       requesterName: currentUser?.name || currentUser?.displayName || currentUser?.username || 'Colaborador',
-      requesterEmail: currentUser?.email || '',
+      requesterEmail: getUserNotificationEmail(currentUser) || currentUser?.email || '',
       managerEmail: '',
       requesterSector: currentUser?.allowedSectors?.[0] || 'Geral',
-      notifyEmail: true
+      notifyEmail: true,
+      attachmentDataUrl: '',
+      attachmentName: ''
     });
     setShowNewModal(true);
   };
@@ -648,6 +658,9 @@ export default function ITServiceOrdersTab({
       updateNote: ''
     });
     setNewComment('');
+    setCommentAttachment(null);
+    setShowReopenBox(false);
+    setReopenReason('');
     setShowManageModal(true);
   };
 
@@ -668,8 +681,17 @@ export default function ITServiceOrdersTab({
         lastUpdatedBy: currentUser?.name || 'Técnico T.I.'
       };
 
-      const noteText = manageForm.updateNote || `Atualizado por ${currentUser?.name || 'Técnico'}. Status: ${manageForm.status}`;
-      await dbService.saveITServiceOrder(payload, noteText, true);
+      const changes = [];
+      if (manageForm.status !== selectedOrder.status) changes.push(`Status: ${selectedOrder.status} → ${manageForm.status}`);
+      if (manageForm.priority !== selectedOrder.priority) changes.push(`Prioridade: ${selectedOrder.priority} → ${manageForm.priority}`);
+      if ((manageForm.assignedTechnician || '') !== (selectedOrder.assignedTechnician || '')) changes.push(`Técnico: ${manageForm.assignedTechnician || 'Pendente'}`);
+      if ((manageForm.diagnostic || '').trim() && (manageForm.diagnostic || '').trim() !== (selectedOrder.diagnostic || '').trim()) changes.push(`Diagnóstico atualizado`);
+      if ((manageForm.solutionApplied || '').trim() && (manageForm.solutionApplied || '').trim() !== (selectedOrder.solutionApplied || '').trim()) changes.push(`Solução atualizada`);
+      const noteText = manageForm.updateNote
+        || (changes.length > 0
+          ? `Atualizado por ${currentUser?.name || 'Técnico T.I.'}: ${changes.join(' • ')}.`
+          : `Atualizado por ${currentUser?.name || 'Técnico T.I.'}. Status: ${manageForm.status}`);
+      await dbService.saveITServiceOrder(payload, noteText, selectedOrder.origin !== 'internal');
 
       showAlert(`Ordem de Serviço ${selectedOrder.code} atualizada!`, 'success');
       setShowManageModal(false);
@@ -728,35 +750,100 @@ export default function ITServiceOrdersTab({
     }
   };
 
+  const handleAttachNewTicketImage = async (file) => {
+    if (!file) return;
+    try {
+      const { dataUrl, name } = await compressImageFileToDataUrl(file);
+      setForm(prev => ({ ...prev, attachmentDataUrl: dataUrl, attachmentName: name }));
+      showAlert('Print/imagem anexado ao chamado!', 'success');
+    } catch (err) {
+      showAlert(err?.message || 'Erro ao anexar imagem.', 'danger');
+    }
+  };
+
+  const handleAttachCommentImage = async (file) => {
+    if (!file) return;
+    try {
+      const compressed = await compressImageFileToDataUrl(file);
+      setCommentAttachment(compressed);
+      showAlert('Print/imagem anexado à mensagem!', 'success');
+    } catch (err) {
+      showAlert(err?.message || 'Erro ao anexar imagem.', 'danger');
+    }
+  };
+
+  const handleReopenOrder = async () => {
+    if (!selectedOrder) return;
+    setReopening(true);
+    try {
+      const updated = await dbService.reopenITTicket(selectedOrder.id, {
+        authorName: currentUser?.name || 'Solicitante',
+        authorEmail: getUserNotificationEmail(currentUser) || currentUser?.email || '',
+        reason: reopenReason.trim()
+      });
+      setSelectedOrder(updated);
+      setShowReopenBox(false);
+      setReopenReason('');
+      showAlert(`Chamado ${selectedOrder.code} reaberto e equipe T.I. notificada por e-mail!`, 'success');
+      fetchOrders();
+    } catch (err) {
+      showAlert(err?.message || 'Não foi possível reabrir o chamado.', 'danger');
+    } finally {
+      setReopening(false);
+    }
+  };
+
   // Handle Add Timeline Comment
   const handleAddComment = async () => {
-    if (!newComment.trim() || !selectedOrder) return;
+    if ((!newComment.trim() && !commentAttachment?.dataUrl) || !selectedOrder) return;
     try {
       const now = new Date().toISOString();
+      const senderRole = isTechOrAdmin ? 'ti' : 'requester';
+      const authorLabel = currentUser?.name || (isTechOrAdmin ? 'Técnico T.I.' : 'Solicitante');
+      const nextStatus = (!isTechOrAdmin && selectedOrder.status === 'Aguardando Usuário')
+        ? 'Em Atendimento'
+        : selectedOrder.status;
+      const msgText = newComment.trim() || 'Imagem/print anexado.';
       const updatedLogs = [
         {
           id: `log-${Date.now()}`,
           date: now,
-          author: currentUser?.name || 'Usuário',
-          status: selectedOrder.status,
-          note: newComment.trim()
+          author: authorLabel,
+          senderRole,
+          status: nextStatus,
+          note: msgText,
+          ...(commentAttachment?.dataUrl
+            ? { attachmentDataUrl: commentAttachment.dataUrl, attachmentName: commentAttachment.name || 'print.jpg' }
+            : {})
         },
         ...(selectedOrder.timelineLogs || [])
       ];
 
       const payload = {
         ...selectedOrder,
+        status: nextStatus,
+        lastUpdatedBy: authorLabel,
         timelineLogs: updatedLogs
       };
 
+      const noteForEmail = isTechOrAdmin
+        ? `Nova atualização da T.I. (${authorLabel}): ${msgText}`
+        : `Resposta do solicitante (${authorLabel})${nextStatus !== selectedOrder.status ? ' (retornado para Em Atendimento)' : ''}: ${msgText}`;
+
       await dbService.saveITServiceOrder(
         payload,
-        `Comentário adicionado: ${newComment.trim()}`,
-        Boolean(isTechOrAdmin && selectedOrder.origin !== 'internal')
+        noteForEmail,
+        selectedOrder.origin !== 'internal',
+        {
+          isRequesterReply: !isTechOrAdmin,
+          notifyTeam: !isTechOrAdmin,
+          attachmentDataUrl: commentAttachment?.dataUrl || ''
+        }
       );
       setSelectedOrder(payload);
       setNewComment('');
-      showAlert('Mensagem enviada com sucesso!', 'success');
+      setCommentAttachment(null);
+      showAlert('Mensagem enviada e notificação SMTP disparada!', 'success');
       fetchOrders();
     } catch (err) {
       console.error('Erro ao enviar mensagem:', err);
@@ -785,13 +872,27 @@ export default function ITServiceOrdersTab({
   const handleSaveEdit = async (updatedOrder) => {
     try {
       const now = new Date().toISOString();
+      const orig = orders.find(o => o.id === updatedOrder.id) || {};
+      const diffParts = [];
+      if (updatedOrder.status !== orig.status) diffParts.push(`Status: ${orig.status || '-'} → ${updatedOrder.status}`);
+      if (updatedOrder.priority !== orig.priority) diffParts.push(`Prioridade: ${orig.priority || '-'} → ${updatedOrder.priority}`);
+      if ((updatedOrder.assignedTechnician || '') !== (orig.assignedTechnician || '')) diffParts.push(`Técnico: ${updatedOrder.assignedTechnician || 'Pendente'}`);
+      if (updatedOrder.category !== orig.category) diffParts.push(`Categoria: ${updatedOrder.category}`);
+      if (updatedOrder.sector !== orig.sector) diffParts.push(`Setor: ${updatedOrder.sector}`);
+      if (updatedOrder.title !== orig.title) diffParts.push(`Assunto alterado`);
+      if (updatedOrder.description !== orig.description) diffParts.push(`Descrição alterada`);
+      const editSummary = diffParts.length > 0
+        ? `Edição por ${currentUser?.name || 'Técnico T.I.'}: ${diffParts.join(' • ')}.`
+        : `Alterações salvas por ${currentUser?.name || 'Técnico T.I.'}.`;
+
       const updatedLogs = [
         {
           id: `log-${Date.now()}`,
           date: now,
           author: currentUser?.name || 'Técnico T.I.',
+          senderRole: isTechOrAdmin ? 'ti' : 'requester',
           status: updatedOrder.status,
-          note: `Alterações salvas na edição completa da demanda.`
+          note: editSummary
         },
         ...(updatedOrder.timelineLogs || [])
       ];
@@ -802,7 +903,12 @@ export default function ITServiceOrdersTab({
         lastUpdatedBy: currentUser?.name || 'Técnico T.I.'
       };
 
-      await dbService.saveITServiceOrder(payload, 'Alterações salvas via edição completa.', false);
+      await dbService.saveITServiceOrder(
+        payload,
+        editSummary,
+        payload.origin !== 'internal',
+        { isRequesterReply: !isTechOrAdmin, notifyTeam: !isTechOrAdmin }
+      );
       showAlert(`Demanda ${payload.code} atualizada com sucesso!`, 'success');
       setShowEditModal(false);
       setOrderToEdit(null);
@@ -872,7 +978,10 @@ export default function ITServiceOrdersTab({
         timelineLogs: updatedLogs
       };
 
-      await dbService.saveITServiceOrder(payload, `Cobrança de agilidade registrada: ${reason}`, true);
+      await dbService.saveITServiceOrder(payload, `Cobrança de agilidade registrada: ${reason}`, true, {
+        isRequesterReply: true,
+        notifyTeam: true
+      });
       showAlert(`⚡ Cobrança de agilidade enviada para a equipe de T.I.!`, 'success');
       setShowUrgencyModal(false);
       setOrderToCobrar(null);
@@ -895,6 +1004,7 @@ export default function ITServiceOrdersTab({
         id: `reply-${Date.now()}`,
         date: now,
         author: currentUser?.name || 'Técnico T.I.',
+        senderRole: 'ti',
         status: selectedOrder.status,
         note: `💬 Resposta da T.I.: ${replyText}`
       };
@@ -1396,7 +1506,12 @@ export default function ITServiceOrdersTab({
                   const sStyle = getStatusBadgeStyle(order.status);
 
                   return (
-                    <tr key={order.id} style={styles.tr}>
+                    <tr
+                      key={order.id}
+                      onClick={() => handleOpenManage(order)}
+                      style={{ ...styles.tr, cursor: 'pointer' }}
+                      title="Clique para ver atualizações e responder"
+                    >
                       <td style={styles.tdBold}>
                         <div>{order.code}</div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '2px' }}>
@@ -1427,6 +1542,11 @@ export default function ITServiceOrdersTab({
                           {order.csatRating && (
                             <span style={{ fontSize: '10px', fontWeight: 700, background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', borderRadius: '4px', padding: '0 4px' }} title={order.csatComment || 'Avaliação do solicitante'}>
                               ⭐ {order.csatRating}
+                            </span>
+                          )}
+                          {(order.timelineLogs || []).length > 0 && (
+                            <span style={{ fontSize: '10px', fontWeight: 700, background: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1', borderRadius: '4px', padding: '0 4px', display: 'inline-flex', alignItems: 'center', gap: '2px' }} title="Interações no histórico">
+                              <MessageSquare size={9} /> {(order.timelineLogs || []).length}
                             </span>
                           )}
                         </div>
@@ -1464,7 +1584,7 @@ export default function ITServiceOrdersTab({
                           {order.assignedTechnician || 'Pendente'}
                         </span>
                       </td>
-                      <td style={{ ...styles.td, textAlign: 'center' }}>
+                      <td style={{ ...styles.td, textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
                         <div style={{ display: 'flex', gap: '4px', justifyContent: 'center', alignItems: 'center' }}>
                           <button 
                             onClick={() => handleOpenManage(order)}
@@ -1530,7 +1650,12 @@ export default function ITServiceOrdersTab({
               const sStyle = getStatusBadgeStyle(order.status);
 
               return (
-                <div key={order.id} style={styles.card}>
+                <div
+                  key={order.id}
+                  onClick={() => handleOpenManage(order)}
+                  style={{ ...styles.card, cursor: 'pointer' }}
+                  title="Clique para ver atualizações e responder"
+                >
                   <div style={styles.cardTop}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       <span style={styles.cardCode}>{order.code}</span>
@@ -1577,7 +1702,7 @@ export default function ITServiceOrdersTab({
                     <div style={styles.metaItem}><span style={styles.metaLabel}>Técnico:</span> <span style={styles.metaVal}>{order.assignedTechnician || 'Não atribuído'}</span></div>
                   </div>
 
-                  <div style={styles.cardBottom}>
+                  <div style={styles.cardBottom} onClick={(e) => e.stopPropagation()}>
                     <span style={{ ...styles.badge, backgroundColor: sStyle.bg, color: sStyle.text, borderColor: sStyle.border }}>
                       {order.status}
                     </span>
@@ -1637,7 +1762,12 @@ export default function ITServiceOrdersTab({
                       const isInternal = order.origin === 'internal';
 
                       return (
-                        <div key={order.id} style={styles.kanbanCard}>
+                        <div
+                          key={order.id}
+                          onClick={() => handleOpenManage(order)}
+                          style={{ ...styles.kanbanCard, cursor: 'pointer' }}
+                          title="Clique para ver atualizações e responder"
+                        >
                           {/* Card top */}
                           <div style={styles.kanbanCardTop}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
@@ -1677,7 +1807,7 @@ export default function ITServiceOrdersTab({
                           </div>
 
                           {/* Card Actions & Moves */}
-                          <div style={styles.kanbanCardActions}>
+                          <div style={styles.kanbanCardActions} onClick={(e) => e.stopPropagation()}>
                             <div style={{ display: 'flex', gap: '3px', alignItems: 'center' }}>
                               <button 
                                 type="button"
@@ -1998,12 +2128,60 @@ export default function ITServiceOrdersTab({
                 <label style={styles.label}>Descrição</label>
                 <textarea 
                   rows="4"
-                  placeholder="Descreva detalhadamente o problema ocorrido, mensagem de erro na tela ou comportamento anormal..."
+                  placeholder="Descreva detalhadamente o problema... (dica: cole um print direto com Ctrl+V)"
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  onPaste={(e) => {
+                    const file = extractPastedImageFile(e);
+                    if (file) {
+                      e.preventDefault();
+                      handleAttachNewTicketImage(file);
+                    }
+                  }}
                   required
                   style={styles.textarea}
                 ></textarea>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', flexWrap: 'wrap' }}>
+                  <label style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#334155',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}>
+                    <Paperclip size={13} /> Anexar
+                    <input
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleAttachNewTicketImage(file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <span style={{ fontSize: '11px', color: '#64748b' }}>Cole um print direto com Ctrl+V</span>
+                </div>
+                {form.attachmentDataUrl && (
+                  <div style={{ marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px', border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc' }}>
+                    <img src={form.attachmentDataUrl} alt="Prévia" style={{ width: '56px', height: '42px', objectFit: 'cover', borderRadius: '4px' }} />
+                    <span style={{ fontSize: '11px', color: '#334155', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{form.attachmentName || 'print.jpg'}</span>
+                    <button
+                      type="button"
+                      onClick={() => setForm(prev => ({ ...prev, attachmentDataUrl: '', attachmentName: '' }))}
+                      style={{ border: 'none', background: '#fee2e2', color: '#b91c1c', borderRadius: '4px', padding: '3px 6px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Remover
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div style={styles.modalFooter}>
@@ -2274,32 +2452,160 @@ export default function ITServiceOrdersTab({
                 </div>
               )}
 
-              <div style={styles.commentInputRow}>
-                <input 
-                  type="text" 
-                  placeholder="Escreva uma mensagem ou atualização..."
+              {!isTechOrAdmin && selectedOrder.status === 'Aguardando Usuário' && (
+                <div style={{
+                  marginBottom: '10px',
+                  padding: '8px 12px',
+                  background: '#fffbeb',
+                  border: '1px solid #fcd34d',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  color: '#92400e',
+                  fontWeight: 600
+                }}>
+                  A equipe de T.I. aguarda sua resposta ou novas informações abaixo.
+                </div>
+              )}
+
+              {(() => {
+                const reopenInfo = dbService.canReopenITTicket ? dbService.canReopenITTicket(selectedOrder) : { canReopen: false, hoursRemaining: 0 };
+                if (!reopenInfo.canReopen) return null;
+                return (
+                  <div style={{ marginBottom: '12px', padding: '10px 12px', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: '12px', color: '#1e3a8a', fontWeight: 600 }}>
+                        O problema voltou? Reabra em até <strong>{reopenInfo.hoursRemaining}h</strong>.
+                      </div>
+                      {!showReopenBox && (
+                        <button
+                          type="button"
+                          onClick={() => setShowReopenBox(true)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '6px', border: '1px solid #3b82f6', background: '#ffffff', color: '#1d4ed8', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          <RotateCcw size={13} /> Reabrir
+                        </button>
+                      )}
+                    </div>
+                    {showReopenBox && (
+                      <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <input
+                          type="text"
+                          placeholder="Motivo da reabertura (opcional)..."
+                          value={reopenReason}
+                          onChange={(e) => setReopenReason(e.target.value)}
+                          style={styles.input}
+                        />
+                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                          <button type="button" onClick={() => setShowReopenBox(false)} style={styles.btnSecondary}>Cancelar</button>
+                          <button type="button" disabled={reopening} onClick={handleReopenOrder} style={styles.btnPrimary}>
+                            <RotateCcw size={13} /> {reopening ? 'Reabrindo...' : 'Confirmar'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              <div style={{ ...styles.commentInputRow, alignItems: 'flex-end', marginBottom: commentAttachment ? '6px' : '14px' }}>
+                <textarea
+                  rows="2"
+                  placeholder={isTechOrAdmin
+                    ? 'Escreva uma atualização ou resposta... (Ctrl+V cola print)'
+                    : 'Responder às atualizações da T.I. ou adicionar informações... (Ctrl+V cola print)'}
                   value={newComment}
                   onChange={(e) => setNewComment(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleAddComment()}
-                  style={styles.commentInput}
+                  onPaste={(e) => {
+                    const file = extractPastedImageFile(e);
+                    if (file) {
+                      e.preventDefault();
+                      handleAttachCommentImage(file);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddComment();
+                    }
+                  }}
+                  style={{ ...styles.commentInput, resize: 'vertical', minHeight: '46px', fontFamily: 'inherit' }}
                 />
-                <button onClick={handleAddComment} style={styles.btnPrimary}>
+                <label
+                  title="Anexar imagem"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    height: '38px',
+                    width: '38px',
+                    borderRadius: '6px',
+                    border: '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                    color: '#334155',
+                    cursor: 'pointer',
+                    flexShrink: 0
+                  }}
+                >
+                  <Paperclip size={15} />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleAttachCommentImage(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                <button type="button" onClick={handleAddComment} style={{ ...styles.btnPrimary, whiteSpace: 'nowrap' }}>
                   <Send size={15} /> Enviar
                 </button>
               </div>
+              {commentAttachment?.dataUrl && (
+                <div style={{ marginBottom: '12px', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '5px 8px', border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc' }}>
+                  <img src={commentAttachment.dataUrl} alt="Print" style={{ width: '48px', height: '36px', objectFit: 'cover', borderRadius: '4px' }} />
+                  <span style={{ fontSize: '11px', color: '#334155', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{commentAttachment.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => setCommentAttachment(null)}
+                    style={{ border: 'none', background: '#fee2e2', color: '#b91c1c', borderRadius: '4px', padding: '2px 6px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Remover
+                  </button>
+                </div>
+              )}
 
               <div style={styles.timelineList}>
                 {(selectedOrder.timelineLogs || []).map((log, idx) => {
                   const isUrgency = log.type === 'urgency' || (log.note && log.note.includes('COBRANÇA DE AGILIDADE'));
+                  const inferredRole = log.senderRole || (
+                    String(log.author || '').trim().toLowerCase() === String(selectedOrder.requesterName || '').trim().toLowerCase()
+                      ? 'requester'
+                      : 'ti'
+                  );
+                  const isRequesterMsg = inferredRole === 'requester';
                   return (
                     <div 
                       key={log.id || idx} 
                       style={{
                         ...styles.timelineItem,
-                        ...(isUrgency ? styles.timelineItemUrgent : {})
+                        ...(isUrgency
+                          ? styles.timelineItemUrgent
+                          : {
+                              background: isRequesterMsg ? '#f0fdf4' : '#f8fafc',
+                              border: `1px solid ${isRequesterMsg ? '#bbf7d0' : '#e2e8f0'}`,
+                              borderRadius: '8px',
+                              padding: '7px 10px'
+                            })
                       }}
                     >
-                      <div style={{ ...styles.timelineBullet, ...(isUrgency ? styles.timelineBulletUrgent : {}) }}>
+                      <div style={{
+                        ...styles.timelineBullet,
+                        ...(isUrgency
+                          ? styles.timelineBulletUrgent
+                          : { background: isRequesterMsg ? '#10b981' : '#4f46e5' })
+                      }}>
                         {isUrgency ? <Zap size={10} color="#ffffff" /> : null}
                       </div>
                       <div style={styles.timelineBody}>
@@ -2307,6 +2613,18 @@ export default function ITServiceOrdersTab({
                           <span style={{ ...styles.timelineAuthor, ...(isUrgency ? { color: '#92400e', fontWeight: 700 } : {}) }}>
                             {log.author}
                           </span>
+                          {!isUrgency && (
+                            <span style={{
+                              fontSize: '9px',
+                              fontWeight: 700,
+                              padding: '1px 5px',
+                              borderRadius: '4px',
+                              background: isRequesterMsg ? '#dcfce7' : '#e0e7ff',
+                              color: isRequesterMsg ? '#166534' : '#3730a3'
+                            }}>
+                              {isRequesterMsg ? 'Solicitante' : 'T.I.'}
+                            </span>
+                          )}
                           <span style={styles.timelineDate}>{new Date(log.date).toLocaleString('pt-BR')}</span>
                           {log.status && <span style={styles.timelineStatus}>{log.status}</span>}
                           {isUrgency && <span style={styles.timelineUrgentTag}>⚡ Cobrança</span>}
@@ -2314,6 +2632,15 @@ export default function ITServiceOrdersTab({
                         <div style={{ ...styles.timelineNote, ...(isUrgency ? { color: '#78350f', fontWeight: 500 } : {}) }}>
                           {log.note}
                         </div>
+                        {log.attachmentDataUrl && (
+                          <a href={log.attachmentDataUrl} target="_blank" rel="noreferrer" style={{ display: 'inline-block', marginTop: '6px' }}>
+                            <img
+                              src={log.attachmentDataUrl}
+                              alt={log.attachmentName || 'Anexo'}
+                              style={{ maxWidth: '220px', maxHeight: '150px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                            />
+                          </a>
+                        )}
                       </div>
                     </div>
                   );

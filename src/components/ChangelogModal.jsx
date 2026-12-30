@@ -6,6 +6,18 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.150',
+      date: '30/12/2026',
+      title: 'Nex-Ai CLINIC (.SERVICE / T.I. & Portal /ti) — Card T.I., SMTP Completo, Prints Ctrl+V, SLA & Reabertura 48h',
+      description: 'Identidade T.I. destacada no módulo Manutenção, notificações SMTP reais em todas as ações, chamados clicáveis com conversa bilateral, colagem direta de prints (Ctrl+V), alertas automáticos de SLA (75%/vencido) e reabertura em até 48h.',
+      changes: [
+        { type: 'Card & Identidade', text: 'Card e cabeçalho atualizados para Manutenção, Engenharia & T.I. (Nex-Ai.SERVICE — Engenharia & T.I.).' },
+        { type: 'SMTP em Todo Evento', text: 'Abertura, edição, mudança de status, resposta da T.I. e resposta/cobrança do solicitante disparam e-mail SMTP real (com resolução do e-mail de notificação em contas @nexa.com e anexo CID de prints).' },
+        { type: 'Prints (Ctrl+V) & Reabertura', text: 'Todos os chamados em Tabela, Cards, Kanban e /ti são clicáveis para responder com Ctrl+V ou anexo de imagem, e chamados resolvidos podem ser reabertos pelo solicitante em até 48h.' },
+        { type: 'Alertas SLA (Cloud Functions)', text: 'Agendador scheduledItSlaAlerts (a cada 30 min) envia alerta SMTP automático para T.I. e gestores quando um chamado atinge 75% do prazo ou vence.' }
+      ]
+    },
+    {
       version: 'v5.0.149',
       date: '29/12/2026',
       title: 'Nex-Ai CLINIC (.SERVICE > T.I.) — Redesign Responsivo do Portal /ti & Login por E-mail',

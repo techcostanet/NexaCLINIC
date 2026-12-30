@@ -1342,7 +1342,7 @@ export default function MaintenancePanel({ currentUser, isReportsOpen, setIsRepo
       <ModuleHeader
         icon={Wrench}
         title=".SERVICE"
-        subtitle="Gestão de ativos biomédicos, ordens de serviço, chamados de T.I. e calibração preventiva."
+        subtitle="Engenharia Clínica, Predial e T.I. — ativos, ordens de serviço, chamados e calibração preventiva."
         gradient="linear-gradient(135deg, #0891b2, #0e7490)"
         dotColor="#0891b2"
         actions={

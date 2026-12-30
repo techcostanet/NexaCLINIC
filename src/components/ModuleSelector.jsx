@@ -104,9 +104,9 @@ export default function ModuleSelector({ user, onSelectModule }) {
     },
     {
       id: 'maintenance',
-      title: 'Manutenção & Engenharia Clínica',
-      subtitle: 'Nex-Ai.SERVICE — Engenharia',
-      description: 'Gestão de ativos biomédicos e prediais com histórico técnico por equipamento e chamados de ordem de serviço.',
+      title: 'Manutenção, Engenharia & T.I.',
+      subtitle: 'Nex-Ai.SERVICE — Engenharia & T.I.',
+      description: 'Gestão de ativos biomédicos, prediais e de T.I., histórico técnico por equipamento e chamados de manutenção e suporte.',
       icon: Wrench,
       color: '#0891b2', // cyan-600
       allowedRoles: ['admin', 'professional', 'technician', 'rh', 'doctor']
