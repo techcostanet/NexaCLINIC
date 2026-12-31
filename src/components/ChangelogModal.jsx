@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.163',
+      date: '31/12/2026',
+      title: 'Nex-Ai CLINIC (.HR Taguatinga) — Importação de 52 Funcionários & 16 Médicos PJ',
+      description: 'Importação completa da planilha de colaboradores de Taguatinga para o Firestore com padronização de cargos, departamentos, CPFs, endereços, CNS e vínculo PJ confirmado para toda a equipe médica.',
+      changes: [
+        { type: 'Importação Taguatinga', text: '52 colaboradores cadastrados na unidade Taguatinga (33 CLT, 3 Equipe Multi PJ e 16 Médicos PJ), com IDs determinísticos por CPF e zero duplicidades.' },
+        { type: 'Equipe Médica PJ', text: 'Todos os 16 médicos estão confirmados com contractType: PJ no Firestore (15 com CNS/susCard preenchido).' }
+      ]
+    },
+    {
       version: 'v5.0.162',
       date: '30/12/2026',
       title: 'Nex-Ai CLINIC (.FINANCE) — Leitura Nativa de TRCT (Rescisões) & Suporte a Chave PIX',

@@ -1,3 +1,10 @@
+## [v5.0.163] - 31 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR Taguatinga) — Importação de 52 Funcionários (33 CLT, 3 Multi PJ & 16 Médicos PJ)
+- **Importação no Firestore (`employees`):**
+  - Importados **52 registros** da planilha `FUNCIONÁRIOS-CARGOS-ENDEREÇO` para a unidade **`Taguatinga`** (`unitId: "taguatinga"`, IDs determinísticos `tag-emp-<cpf>`, zero duplicidades).
+  - Distribuição por vínculo: **33 CLT** (22 com matrícula eSocial), **3 Equipe Multi (PJ)** e **16 Médicos (PJ)** com `contractType: "PJ"` confirmado em 100% dos registros médicos (15 com CNS/`susCard`).
+  - Nenhum registro de Betim foi alterado (`266` registros totais em `employees`).
+
 ## [v5.0.162] - 30 de Dezembro, 2026
 ### Nex-Ai CLINIC (.FINANCE) — Leitura Nativa de TRCT (Rescisões) & Suporte a Chave PIX
 - **Modelo oficial `builtin-trct-rescisao` (`documentModelsEngine.js`, `boletoParser.js`):**
