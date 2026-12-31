@@ -50,8 +50,14 @@ import {
   getTodayDateStr,
   getTomorrowDateStr,
   getEmployeeBankUpdate,
-  saveEmployeeBankUpdate
+  saveEmployeeBankUpdate,
+  getPortalUpdateFieldsConfig
 } from '../../../services/firebase/mealService';
+import {
+  DEFAULT_PORTAL_UPDATE_FIELDS,
+  resolvePortalFieldsForUnit,
+  formatMultiUnitBrandName
+} from '../../../utils/portalUpdateFieldsConfig';
 import { getTenantSettings } from '../../../services/firebase/systemService';
 import { formatCurrency, formatDateBR } from '../../../services/firebase/foodWasteService';
 import {
@@ -84,16 +90,24 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     }
   });
 
-  // Dados da Empresa (Logomarca, Nome e Modo do Portal do .CONFIG)
+  // Dados da Empresa (Logomarca, Nome Multi-Unidade e Modo do Portal do .CONFIG)
   const [tenantSettings, setTenantSettings] = useState({ name: '', logo: '' });
   const [portalMode, setPortalMode] = useState('bank_data'); // 'bank_data' | 'meals'
+  const [portalFieldsConfig, setPortalFieldsConfig] = useState({
+    defaultFields: DEFAULT_PORTAL_UPDATE_FIELDS,
+    byUnit: {}
+  });
 
-  // Dados Bancários & Conta Salário Sicoob (Modo 'bank_data')
+  // Dados Cadastrais & Bancários (Modo 'bank_data' — campos dinâmicos controlados pelo RH)
   const [bankForm, setBankForm] = useState({
+    birthDate: '',
+    gender: '',
+    motherName: '',
+    cns: '',
     docType: '1-CARTEIRA DE IDENTIDADE',
     rg: '',
     rgIssuer: '',
-    rgUf: 'MG',
+    rgUf: '',
     rgIssueDate: '',
     addressType: '0-RESIDENCIAL',
     cep: '',
@@ -102,6 +116,8 @@ export default function EmployeeMealPortal({ onExitPortal }) {
     addressNumber: '',
     addressComplement: '',
     neighborhood: '',
+    city: '',
+    state: '',
     phoneDdd: '',
     phoneMobile: '',
     email: '',
@@ -162,16 +178,22 @@ export default function EmployeeMealPortal({ onExitPortal }) {
   useEffect(() => {
     document.title = 'Portal da Empresa';
 
-    // Carrega logomarca, nome da empresa e modo do Portal do módulo .CONFIG
+    // Carrega logomarca, nome multi-unidade, modo do Portal e campos configurados pelo RH
     getTenantSettings()
       .then((ts) => {
         if (ts) {
           setTenantSettings({
-            name: ts.name || '',
+            name: formatMultiUnitBrandName(ts.name || ''),
             logo: ts.logo || ''
           });
           setPortalMode(ts.portalMode === 'meals' ? 'meals' : 'bank_data');
         }
+      })
+      .catch(() => {});
+
+    getPortalUpdateFieldsConfig()
+      .then((cfg) => {
+        if (cfg) setPortalFieldsConfig(cfg);
       })
       .catch(() => {});
 
@@ -331,11 +353,16 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         const resolvedDocType = upd?.docType || session.docType || (session.cnhNumber && !session.rg ? '5-CARTEIRA NACIONAL DE HABILITAÇÃO CNH' : '1-CARTEIRA DE IDENTIDADE');
         const resolvedCep = formatCepDigits(upd?.cep || session.cep || '');
 
+        const defaultUnitUf = String(session.unitId || '').toLowerCase() === 'taguatinga' ? 'DF' : (String(session.unitId || '').toLowerCase() === 'betim' ? 'MG' : '');
         const nextForm = {
+          birthDate: upd?.birthDate || session.birthDate || '',
+          gender: upd?.gender || session.gender || '',
+          motherName: upd?.motherName || session.motherName || '',
+          cns: upd?.cns || session.cns || '',
           docType: resolvedDocType,
           rg: resolvedRg,
           rgIssuer: upd?.rgIssuer || session.rgIssuer || '',
-          rgUf: upd?.rgUf || session.rgUf || session.state || 'MG',
+          rgUf: upd?.rgUf || session.rgUf || session.state || defaultUnitUf,
           rgIssueDate: upd?.rgIssueDate || session.rgIssueDate || '',
           addressType: upd?.addressType || session.addressType || '0-RESIDENCIAL',
           cep: resolvedCep.replace(/\D/g, ''),
@@ -344,6 +371,8 @@ export default function EmployeeMealPortal({ onExitPortal }) {
           addressNumber: upd?.addressNumber || session.addressNumber || parsedAddr.number || '',
           addressComplement: upd?.addressComplement ?? session.addressComplement ?? parsedAddr.complement ?? '',
           neighborhood: upd?.neighborhood || session.neighborhood || parsedAddr.neighborhood || '',
+          city: upd?.city || session.city || '',
+          state: upd?.state || session.state || defaultUnitUf,
           phoneDdd: upd?.phoneDdd || phoneSplit.ddd || '',
           phoneMobile: upd?.phoneMobile || phoneSplit.mobile || '',
           email: upd?.email || session.email || '',
@@ -404,7 +433,9 @@ export default function EmployeeMealPortal({ onExitPortal }) {
               ...prev,
               streetType: parsed.streetType || prev.streetType || '33-RUA',
               address: parsed.street || data.logradouro || prev.address,
-              neighborhood: data.bairro || prev.neighborhood
+              neighborhood: data.bairro || prev.neighborhood,
+              city: data.localidade || prev.city,
+              state: data.uf || prev.state
             }));
           }
         }
@@ -415,6 +446,10 @@ export default function EmployeeMealPortal({ onExitPortal }) {
       }
     }
   };
+
+  const activeUpdateFields = resolvePortalFieldsForUnit(portalFieldsConfig, session?.unitId);
+  const showField = (id) => activeUpdateFields.includes(id);
+  const showGroup = (ids) => ids.some(id => activeUpdateFields.includes(id));
 
   const handleSaveBankData = async (e) => {
     e.preventDefault();
@@ -427,6 +462,13 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         employeeName: session.name,
         cpf: session.cpf,
         sector: session.sector,
+        unitId: session.unitId,
+        unit: session.unit,
+        enabledFields: activeUpdateFields,
+        birthDate: bankForm.birthDate,
+        gender: bankForm.gender,
+        motherName: bankForm.motherName,
+        cns: bankForm.cns,
         docType: bankForm.docType,
         rg: bankForm.rg,
         rgIssuer: bankForm.rgIssuer,
@@ -439,6 +481,8 @@ export default function EmployeeMealPortal({ onExitPortal }) {
         addressNumber: bankForm.addressNumber,
         addressComplement: bankForm.addressComplement,
         neighborhood: bankForm.neighborhood,
+        city: bankForm.city,
+        state: bankForm.state,
         phoneDdd: bankForm.phoneDdd,
         phoneMobile: bankForm.phoneMobile,
         email: bankForm.email,
@@ -452,25 +496,31 @@ export default function EmployeeMealPortal({ onExitPortal }) {
       const d = result.data;
       const updatedSession = {
         ...session,
-        docType: d.docType,
-        rg: d.rg,
-        rgIssuer: d.rgIssuer,
-        rgUf: d.rgUf,
-        rgIssueDate: d.rgIssueDate,
-        addressType: d.addressType,
-        cep: d.cep,
-        streetType: d.streetType,
-        address: d.address,
-        addressNumber: d.addressNumber,
-        addressComplement: d.addressComplement,
-        neighborhood: d.neighborhood,
-        phone: d.phone,
-        email: d.email,
-        bankAccountType: d.bankAccountType,
-        bankName: d.bankName,
-        bankAgency: d.bankAgency,
-        bankAccount: d.bankAccount,
-        pixKey: d.pixKey,
+        ...(d.birthDate !== undefined ? { birthDate: d.birthDate } : {}),
+        ...(d.gender !== undefined ? { gender: d.gender } : {}),
+        ...(d.motherName !== undefined ? { motherName: d.motherName } : {}),
+        ...(d.cns !== undefined ? { cns: d.cns } : {}),
+        ...(d.docType !== undefined ? { docType: d.docType } : {}),
+        ...(d.rg !== undefined ? { rg: d.rg } : {}),
+        ...(d.rgIssuer !== undefined ? { rgIssuer: d.rgIssuer } : {}),
+        ...(d.rgUf !== undefined ? { rgUf: d.rgUf } : {}),
+        ...(d.rgIssueDate !== undefined ? { rgIssueDate: d.rgIssueDate } : {}),
+        ...(d.addressType !== undefined ? { addressType: d.addressType } : {}),
+        ...(d.cep !== undefined ? { cep: d.cep } : {}),
+        ...(d.streetType !== undefined ? { streetType: d.streetType } : {}),
+        ...(d.address !== undefined ? { address: d.address } : {}),
+        ...(d.addressNumber !== undefined ? { addressNumber: d.addressNumber } : {}),
+        ...(d.addressComplement !== undefined ? { addressComplement: d.addressComplement } : {}),
+        ...(d.neighborhood !== undefined ? { neighborhood: d.neighborhood } : {}),
+        ...(d.city !== undefined ? { city: d.city } : {}),
+        ...(d.state !== undefined ? { state: d.state } : {}),
+        ...(d.phone !== undefined ? { phone: d.phone } : {}),
+        ...(d.email !== undefined ? { email: d.email } : {}),
+        ...(d.bankAccountType !== undefined ? { bankAccountType: d.bankAccountType } : {}),
+        ...(d.bankName !== undefined ? { bankName: d.bankName } : {}),
+        ...(d.bankAgency !== undefined ? { bankAgency: d.bankAgency } : {}),
+        ...(d.bankAccount !== undefined ? { bankAccount: d.bankAccount } : {}),
+        ...(d.pixKey !== undefined ? { pixKey: d.pixKey } : {}),
         bankUpdatedAt: d.updatedAt,
         salaryAccountConfirmed: true,
         salaryAccountUpdatedAt: d.salaryAccountUpdatedAt || d.updatedAt
@@ -484,7 +534,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
 
       setFeedbackMsg({
         type: 'success',
-        text: 'Dados cadastrais e bancários salvos com sucesso! O RH já recebeu sua atualização.'
+        text: 'Dados atualizados com sucesso! O RH já recebeu sua atualização.'
       });
     } catch (err) {
       setFeedbackMsg({
@@ -689,7 +739,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
             <p style={styles.brandSubtitle}>
               {tenantSettings.name
                 ? tenantSettings.name
-                : (portalMode === 'bank_data' ? 'Atualização de Dados Bancários' : 'Acesso para Colaboradores e Terceirizados')}
+                : (portalMode === 'bank_data' ? 'Atualização Cadastral' : 'Acesso para Colaboradores e Terceirizados')}
             </p>
           </div>
 
@@ -996,6 +1046,9 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                 }}>
                   {session.isOutsourced ? 'Terceirizado' : session.sector}
                 </span>
+                {session.unit ? (
+                  <span style={{ color: '#64748b', fontWeight: 600 }}> • {session.unit}</span>
+                ) : null}
               </div>
             </div>
           </div>
@@ -1056,7 +1109,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                   Cadastro
                 </h3>
                 <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: '#64748b' }}>
-                  Confira e complete seus dados para abertura da conta salário e pagamento.
+                  Confira e atualize os dados solicitados pelo RH.
                 </p>
               </div>
             </div>
@@ -1077,7 +1130,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                 {session.name}
               </strong>
               <span style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 600 }}>
-                CPF: {session.cpf}
+                CPF: {session.cpf}{session.unit ? ` • ${session.unit}` : ''}
               </span>
               {isSalaryComplete ? (
                 <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#059669', marginTop: '2px' }}>
@@ -1085,13 +1138,108 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                 </span>
               ) : (
                 <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#b45309', marginTop: '2px' }}>
-                  ⚠ Confira seus dados, preencha todos os campos obrigatórios (*) e clique em Salvar para confirmar.
+                  ⚠ Confira seus dados, preencha os campos obrigatórios (*) e clique em Salvar.
                 </span>
               )}
             </div>
 
+            {activeUpdateFields.length === 0 ? (
+              <div style={{
+                backgroundColor: '#f8fafc',
+                border: '1px dashed #cbd5e1',
+                borderRadius: '12px',
+                padding: '24px 16px',
+                textAlign: 'center',
+                color: '#475569',
+                fontSize: '0.9rem',
+                fontWeight: 600
+              }}>
+                Nenhum campo de atualização está habilitado no momento. Procure o RH.
+              </div>
+            ) : (
             <form onSubmit={handleSaveBankData} style={styles.form}>
+              {/* 0. PESSOAIS */}
+              {showGroup(['birthDate', 'gender', 'motherName', 'cns']) && (
+              <div style={{
+                border: '1px solid #e2e8f0',
+                borderRadius: '12px',
+                padding: '14px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+                backgroundColor: '#f8fafc'
+              }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: 800, textTransform: 'uppercase', color: '#0369a1', letterSpacing: '0.03em' }}>
+                  Pessoais
+                </div>
+
+                {(showField('birthDate') || showField('gender')) && (
+                <div style={{ display: 'grid', gridTemplateColumns: showField('birthDate') && showField('gender') ? '1fr 1fr' : '1fr', gap: '12px' }}>
+                  {showField('birthDate') && (
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Nascimento *</label>
+                    <input
+                      type="date"
+                      value={bankForm.birthDate}
+                      onChange={e => setBankForm(prev => ({ ...prev, birthDate: e.target.value }))}
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                  )}
+                  {showField('gender') && (
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Gênero *</label>
+                    <select
+                      value={bankForm.gender}
+                      onChange={e => setBankForm(prev => ({ ...prev, gender: e.target.value }))}
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    >
+                      <option value="">Selecione</option>
+                      <option value="Feminino">Feminino</option>
+                      <option value="Masculino">Masculino</option>
+                      <option value="Outro">Outro</option>
+                    </select>
+                  </div>
+                  )}
+                </div>
+                )}
+
+                {showField('motherName') && (
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>Mãe *</label>
+                  <input
+                    type="text"
+                    value={bankForm.motherName}
+                    onChange={e => setBankForm(prev => ({ ...prev, motherName: e.target.value }))}
+                    placeholder="Nome completo da mãe"
+                    required
+                    style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                  />
+                </div>
+                )}
+
+                {showField('cns') && (
+                <div style={styles.formGroup}>
+                  <label style={styles.label}>CNS *</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={bankForm.cns}
+                    onChange={e => setBankForm(prev => ({ ...prev, cns: e.target.value.replace(/\D/g, '').slice(0, 15) }))}
+                    placeholder="Número do Cartão SUS"
+                    maxLength={15}
+                    required
+                    style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                  />
+                </div>
+                )}
+              </div>
+              )}
+
               {/* 1. DOCUMENTO */}
+              {showGroup(['docType', 'rg', 'rgIssuer', 'rgUf', 'rgIssueDate']) && (
               <div style={{
                 border: '1px solid #e2e8f0',
                 borderRadius: '12px',
@@ -1105,6 +1253,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                   Documento
                 </div>
 
+                {showField('docType') && (
                 <div style={styles.formGroup}>
                   <label style={styles.label}>Documento *</label>
                   <select
@@ -1118,19 +1267,24 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     ))}
                   </select>
                 </div>
+                )}
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                {(showField('rg') || showField('rgIssuer')) && (
+                <div style={{ display: 'grid', gridTemplateColumns: showField('rg') && showField('rgIssuer') ? '1fr 1fr' : '1fr', gap: '12px' }}>
+                  {showField('rg') && (
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Número *</label>
                     <input
                       type="text"
                       value={bankForm.rg}
                       onChange={e => setBankForm(prev => ({ ...prev, rg: e.target.value }))}
-                      placeholder="Ex: MG-12345678"
+                      placeholder="Ex: 12345678"
                       required
                       style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                     />
                   </div>
+                  )}
+                  {showField('rgIssuer') && (
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Órgão *</label>
                     <input
@@ -1142,9 +1296,13 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                       style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                     />
                   </div>
+                  )}
                 </div>
+                )}
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                {(showField('rgUf') || showField('rgIssueDate')) && (
+                <div style={{ display: 'grid', gridTemplateColumns: showField('rgUf') && showField('rgIssueDate') ? '1fr 1fr' : '1fr', gap: '12px' }}>
+                  {showField('rgUf') && (
                   <div style={styles.formGroup}>
                     <label style={styles.label}>UF *</label>
                     <select
@@ -1153,11 +1311,14 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                       required
                       style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                     >
+                      <option value="">UF</option>
                       {SICOOB_UFS.map(uf => (
                         <option key={uf} value={uf}>{uf}</option>
                       ))}
                     </select>
                   </div>
+                  )}
+                  {showField('rgIssueDate') && (
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Emissão *</label>
                     <input
@@ -1168,10 +1329,14 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                       style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                     />
                   </div>
+                  )}
                 </div>
+                )}
               </div>
+              )}
 
               {/* 2. ENDEREÇO */}
+              {showGroup(['addressType', 'cep', 'streetType', 'address', 'addressNumber', 'addressComplement', 'neighborhood', 'city', 'state']) && (
               <div style={{
                 border: '1px solid #e2e8f0',
                 borderRadius: '12px',
@@ -1185,7 +1350,9 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                   Endereço
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                {(showField('addressType') || showField('cep')) && (
+                <div style={{ display: 'grid', gridTemplateColumns: showField('addressType') && showField('cep') ? '1fr 1fr' : '1fr', gap: '12px' }}>
+                  {showField('addressType') && (
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Tipo *</label>
                     <select
@@ -1199,6 +1366,8 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                       ))}
                     </select>
                   </div>
+                  )}
+                  {showField('cep') && (
                   <div style={styles.formGroup}>
                     <label style={styles.label}>CEP * {cepLoading ? '(...)' : ''}</label>
                     <input
@@ -1206,14 +1375,17 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                       inputMode="numeric"
                       value={bankForm.cep}
                       onChange={e => handlePortalCepChange(e.target.value)}
-                      placeholder="32600000"
+                      placeholder="00000000"
                       maxLength={8}
                       required
                       style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                     />
                   </div>
+                  )}
                 </div>
+                )}
 
+                {showField('streetType') && (
                 <div style={styles.formGroup}>
                   <label style={styles.label}>Logradouro *</label>
                   <select
@@ -1227,20 +1399,25 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     ))}
                   </select>
                 </div>
+                )}
 
+                {showField('address') && (
                 <div style={styles.formGroup}>
                   <label style={styles.label}>Endereço *</label>
                   <input
                     type="text"
                     value={bankForm.address}
                     onChange={e => setBankForm(prev => ({ ...prev, address: e.target.value }))}
-                    placeholder="Nome da rua, avenida..."
+                    placeholder="Nome da rua, avenida, quadra..."
                     required
                     style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                   />
                 </div>
+                )}
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                {(showField('addressNumber') || showField('addressComplement')) && (
+                <div style={{ display: 'grid', gridTemplateColumns: showField('addressNumber') && showField('addressComplement') ? '1fr 1fr' : '1fr', gap: '12px' }}>
+                  {showField('addressNumber') && (
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Número *</label>
                     <input
@@ -1252,19 +1429,24 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                       style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                     />
                   </div>
+                  )}
+                  {showField('addressComplement') && (
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Complemento *</label>
                     <input
                       type="text"
                       value={bankForm.addressComplement}
                       onChange={e => setBankForm(prev => ({ ...prev, addressComplement: e.target.value }))}
-                      placeholder="Ex: Casa, Apto 101 ou Sem complemento"
+                      placeholder="Ex: Casa, Apto ou Sem complemento"
                       required
                       style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                     />
                   </div>
+                  )}
                 </div>
+                )}
 
+                {showField('neighborhood') && (
                 <div style={styles.formGroup}>
                   <label style={styles.label}>Bairro *</label>
                   <input
@@ -1276,9 +1458,46 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                   />
                 </div>
+                )}
+
+                {(showField('city') || showField('state')) && (
+                <div style={{ display: 'grid', gridTemplateColumns: showField('city') && showField('state') ? '1.6fr 0.8fr' : '1fr', gap: '12px' }}>
+                  {showField('city') && (
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Cidade *</label>
+                    <input
+                      type="text"
+                      value={bankForm.city}
+                      onChange={e => setBankForm(prev => ({ ...prev, city: e.target.value }))}
+                      placeholder="Nome da cidade"
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    />
+                  </div>
+                  )}
+                  {showField('state') && (
+                  <div style={styles.formGroup}>
+                    <label style={styles.label}>Estado *</label>
+                    <select
+                      value={bankForm.state}
+                      onChange={e => setBankForm(prev => ({ ...prev, state: e.target.value }))}
+                      required
+                      style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
+                    >
+                      <option value="">UF</option>
+                      {SICOOB_UFS.map(uf => (
+                        <option key={uf} value={uf}>{uf}</option>
+                      ))}
+                    </select>
+                  </div>
+                  )}
+                </div>
+                )}
               </div>
+              )}
 
               {/* 3. CONTATO */}
+              {showGroup(['phone', 'email']) && (
               <div style={{
                 border: '1px solid #e2e8f0',
                 borderRadius: '12px',
@@ -1292,6 +1511,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                   Contato
                 </div>
 
+                {showField('phone') && (
                 <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: '12px' }}>
                   <div style={styles.formGroup}>
                     <label style={styles.label}>DDD *</label>
@@ -1300,7 +1520,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                       inputMode="numeric"
                       value={bankForm.phoneDdd}
                       onChange={e => setBankForm(prev => ({ ...prev, phoneDdd: e.target.value.replace(/\D/g, '').slice(0, 2) }))}
-                      placeholder="31"
+                      placeholder="DDD"
                       maxLength={2}
                       required
                       style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
@@ -1320,9 +1540,11 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     />
                   </div>
                 </div>
+                )}
 
+                {showField('email') && (
                 <div style={styles.formGroup}>
-                  <label style={styles.label}>Email *</label>
+                  <label style={styles.label}>E-mail *</label>
                   <input
                     type="email"
                     value={bankForm.email}
@@ -1332,9 +1554,12 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     style={{ ...styles.input, paddingLeft: '12px', backgroundColor: '#ffffff' }}
                   />
                 </div>
+                )}
               </div>
+              )}
 
               {/* 4. DADOS BANCÁRIOS */}
+              {showGroup(['bankAccountType', 'bankName', 'bankAgency', 'bankAccount', 'pixKey']) && (
               <div style={{
                 border: '1px solid #e2e8f0',
                 borderRadius: '12px',
@@ -1348,6 +1573,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                   Bancários
                 </div>
 
+                {showField('bankAccountType') && (
                 <div style={styles.formGroup}>
                   <label style={styles.label}>Tipo *</label>
                   <div style={{
@@ -1395,7 +1621,9 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     })}
                   </div>
                 </div>
+                )}
 
+                {showField('bankName') && (
                 <div style={styles.formGroup}>
                   <label style={styles.label}>Banco *</label>
                   <input
@@ -1423,8 +1651,11 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     <option value="Mercado Pago" />
                   </datalist>
                 </div>
+                )}
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                {(showField('bankAgency') || showField('bankAccount')) && (
+                <div style={{ display: 'grid', gridTemplateColumns: showField('bankAgency') && showField('bankAccount') ? '1fr 1fr' : '1fr', gap: '12px' }}>
+                  {showField('bankAgency') && (
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Agência *</label>
                     <input
@@ -1436,7 +1667,9 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                       style={{ ...styles.input, paddingLeft: '14px', backgroundColor: '#ffffff' }}
                     />
                   </div>
+                  )}
 
+                  {showField('bankAccount') && (
                   <div style={styles.formGroup}>
                     <label style={styles.label}>Conta *</label>
                     <input
@@ -1448,8 +1681,11 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                       style={{ ...styles.input, paddingLeft: '14px', backgroundColor: '#ffffff' }}
                     />
                   </div>
+                  )}
                 </div>
+                )}
 
+                {showField('pixKey') && (
                 <div style={styles.formGroup}>
                   <label style={styles.label}>PIX *</label>
                   <input
@@ -1461,7 +1697,9 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                     style={{ ...styles.input, paddingLeft: '14px', backgroundColor: '#ffffff' }}
                   />
                 </div>
+                )}
               </div>
+              )}
 
               <button
                 type="submit"
@@ -1486,6 +1724,7 @@ export default function EmployeeMealPortal({ onExitPortal }) {
                 )}
               </button>
             </form>
+            )}
           </section>
         )}
 

@@ -13,6 +13,11 @@ import {
   onSnapshot
 } from 'firebase/firestore';
 
+import {
+  DEFAULT_PORTAL_UPDATE_FIELDS,
+  sanitizePortalFieldIds
+} from '../../utils/portalUpdateFieldsConfig';
+
 const db = getFirestore(app);
 
 const SETTINGS_DOC_ID = 'default';
@@ -22,6 +27,7 @@ const PACKAGES_COL = 'meal_packages';
 const EMPLOYEES_COL = 'employees';
 const OUTSOURCED_COL = 'meal_outsourced';
 const BANK_UPDATES_COL = 'employee_bank_updates';
+const PORTAL_FIELDS_DOC = 'portal_update_fields';
 
 export const MEAL_PACKAGE_SIZES = [15, 22, 26];
 
@@ -166,10 +172,11 @@ export async function deleteOutsourcedWorker(workerId) {
 // ---------------------------------------------------------------------------
 export async function employeeMealLogin(rawCpf, password, options = {}) {
   const allowOutsourced = options?.allowOutsourced !== false;
-  const cleanCpf = String(rawCpf || '').replace(/\D/g, '');
-  if (!cleanCpf || cleanCpf.length !== 11) {
+  const rawDigits = String(rawCpf || '').replace(/\D/g, '');
+  if (!rawDigits || rawDigits.length < 9 || rawDigits.length > 11) {
     return { success: false, error: 'CPF inválido. Digite os 11 números do documento.' };
   }
+  const cleanCpf = rawDigits.padStart(11, '0');
 
   const cleanPass = String(password || '').trim();
   if (!cleanPass) {
@@ -183,9 +190,16 @@ export async function employeeMealLogin(rawCpf, password, options = {}) {
 
     snap.forEach((d) => {
       const data = d.data();
-      const empCpfClean = String(data.cpf || '').replace(/\D/g, '');
+      const empDigits = String(data.cpf || '').replace(/\D/g, '');
+      if (!empDigits) return;
+      const empCpfClean = empDigits.length >= 9 && empDigits.length <= 11 ? empDigits.padStart(11, '0') : empDigits;
       if (empCpfClean === cleanCpf) {
-        matchedUser = { id: d.id, ...data };
+        const candidate = { id: d.id, ...data };
+        const candActive = candidate.status !== 'Inativo' && candidate.status !== 'inactive';
+        const curActive = matchedUser && matchedUser.status !== 'Inativo' && matchedUser.status !== 'inactive';
+        if (!matchedUser || (candActive && !curActive)) {
+          matchedUser = candidate;
+        }
       }
     });
 
@@ -229,20 +243,29 @@ export async function employeeMealLogin(rawCpf, password, options = {}) {
       };
     }
 
+    const resolvedUnitId = String(matchedUser.unitId || '').trim().toLowerCase() || 'all';
+    const resolvedUnit = matchedUser.unit || (resolvedUnitId === 'taguatinga' ? 'Taguatinga' : resolvedUnitId === 'betim' ? 'Betim' : '');
+    const defaultUf = resolvedUnitId === 'taguatinga' ? 'DF' : (resolvedUnitId === 'betim' ? 'MG' : '');
+
     return {
       success: true,
       employee: {
         id: matchedUser.id,
         name: matchedUser.name,
         cpf: matchedUser.cpf || cleanCpf,
-        sector: matchedUser.sector || (isOutsourced ? 'Terceirizado' : matchedUser.role || 'Geral'),
+        sector: matchedUser.department || matchedUser.sector || (isOutsourced ? 'Terceirizado' : matchedUser.role || 'Geral'),
         role: matchedUser.role || (isOutsourced ? 'Terceirizado' : 'Colaborador'),
-        unitId: matchedUser.unitId || 'all',
+        unitId: resolvedUnitId,
+        unit: resolvedUnit,
         isOutsourced,
+        birthDate: matchedUser.birthDate || '',
+        gender: matchedUser.gender || '',
+        motherName: matchedUser.motherName || '',
+        cns: matchedUser.cns || matchedUser.susCard || '',
         docType: matchedUser.docType || '',
         rg: matchedUser.rg || '',
         rgIssuer: matchedUser.rgIssuer || '',
-        rgUf: matchedUser.rgUf || matchedUser.state || 'MG',
+        rgUf: matchedUser.rgUf || matchedUser.state || defaultUf,
         rgIssueDate: matchedUser.rgIssueDate || '',
         addressType: matchedUser.addressType || '0-RESIDENCIAL',
         cep: matchedUser.cep || '',
@@ -252,8 +275,8 @@ export async function employeeMealLogin(rawCpf, password, options = {}) {
         addressNumber: matchedUser.addressNumber || '',
         addressComplement: matchedUser.addressComplement || '',
         neighborhood: matchedUser.neighborhood || '',
-        city: matchedUser.city || 'Betim',
-        state: matchedUser.state || 'MG',
+        city: matchedUser.city || '',
+        state: matchedUser.state || defaultUf,
         phone: matchedUser.phone || '',
         email: matchedUser.email || '',
         cnhNumber: matchedUser.cnhNumber || '',
@@ -831,11 +854,65 @@ export async function getEmployeeBankUpdate(employeeId) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// CONFIGURAÇÃO DE CAMPOS DE ATUALIZAÇÃO DO PORTAL (MULTI-UNIDADE)
+// ---------------------------------------------------------------------------
+export async function getPortalUpdateFieldsConfig() {
+  try {
+    const snap = await getDoc(doc(db, 'settings', PORTAL_FIELDS_DOC));
+    if (!snap.exists()) {
+      return { defaultFields: [...DEFAULT_PORTAL_UPDATE_FIELDS], byUnit: {} };
+    }
+    const data = snap.data() || {};
+    const byUnit = {};
+    if (data.byUnit && typeof data.byUnit === 'object') {
+      Object.entries(data.byUnit).forEach(([k, v]) => {
+        if (Array.isArray(v)) byUnit[String(k).toLowerCase()] = sanitizePortalFieldIds(v);
+      });
+    }
+    return {
+      defaultFields: Array.isArray(data.defaultFields)
+        ? sanitizePortalFieldIds(data.defaultFields)
+        : [...DEFAULT_PORTAL_UPDATE_FIELDS],
+      byUnit,
+      updatedAt: data.updatedAt || '',
+      updatedBy: data.updatedBy || ''
+    };
+  } catch (err) {
+    console.warn('Erro ao buscar configuração de campos do portal:', err);
+    return { defaultFields: [...DEFAULT_PORTAL_UPDATE_FIELDS], byUnit: {} };
+  }
+}
+
+export async function savePortalUpdateFieldsConfig({ defaultFields, byUnit = {}, updatedBy = 'RH' }) {
+  const cleanByUnit = {};
+  if (byUnit && typeof byUnit === 'object') {
+    Object.entries(byUnit).forEach(([k, v]) => {
+      if (Array.isArray(v)) cleanByUnit[String(k).toLowerCase()] = sanitizePortalFieldIds(v);
+    });
+  }
+  const payload = {
+    defaultFields: sanitizePortalFieldIds(defaultFields),
+    byUnit: cleanByUnit,
+    updatedBy: String(updatedBy || 'RH').trim(),
+    updatedAt: new Date().toISOString()
+  };
+  await setDoc(doc(db, 'settings', PORTAL_FIELDS_DOC), payload);
+  return payload;
+}
+
 export async function saveEmployeeBankUpdate({
   employeeId,
   employeeName,
   cpf,
   sector,
+  unitId,
+  unit,
+  enabledFields,
+  birthDate,
+  gender,
+  motherName,
+  cns,
   docType,
   rg,
   rgIssuer,
@@ -848,6 +925,8 @@ export async function saveEmployeeBankUpdate({
   addressNumber,
   addressComplement,
   neighborhood,
+  city,
+  state,
   phoneDdd,
   phoneMobile,
   email,
@@ -861,91 +940,165 @@ export async function saveEmployeeBankUpdate({
     throw new Error('Colaborador não identificado.');
   }
 
-  // Documento
-  const cleanDocType = String(docType || '1-CARTEIRA DE IDENTIDADE').trim();
-  const cleanRg = String(rg || '').trim();
-  const cleanRgIssuer = String(rgIssuer || '').toUpperCase().trim();
-  const cleanRgUf = String(rgUf || '').toUpperCase().trim().slice(0, 2);
-  const cleanRgIssueDate = String(rgIssueDate || '').trim();
+  const activeList = Array.isArray(enabledFields)
+    ? sanitizePortalFieldIds(enabledFields)
+    : [...DEFAULT_PORTAL_UPDATE_FIELDS];
+  const has = (fieldId) => activeList.includes(fieldId);
 
-  if (!cleanRg) throw new Error('Informe o número do documento.');
-  if (!cleanRgIssuer) throw new Error('Informe o órgão expedidor.');
-  if (cleanRgUf.length !== 2) throw new Error('Selecione a UF de expedição do documento.');
-  if (!cleanRgIssueDate) throw new Error('Informe a data de emissão do documento.');
-
-  // Endereço
-  const cleanAddressType = String(addressType || '0-RESIDENCIAL').trim();
-  const cleanCep = String(cep || '').replace(/\D/g, '').slice(0, 8);
-  const cleanStreetType = String(streetType || '').trim();
-  const cleanAddress = String(address || '').trim();
-  const cleanNeighborhood = String(neighborhood || '').trim();
-  const cleanAddressNumber = String(addressNumber || '').trim();
-  const cleanAddressComplement = String(addressComplement || '').trim();
-
-  if (cleanCep.length !== 8) throw new Error('Informe um CEP válido com 8 dígitos.');
-  if (!cleanStreetType) throw new Error('Selecione o tipo de logradouro.');
-  if (!cleanAddress) throw new Error('Informe o endereço.');
-  if (!cleanNeighborhood) throw new Error('Informe o bairro.');
-  if (!cleanAddressNumber) throw new Error('Informe o número do endereço.');
-  if (!cleanAddressComplement) throw new Error('Informe o complemento (ex: Casa, Apto ou Sem complemento).');
-
-  // Contato
-  const cleanDdd = String(phoneDdd || '').replace(/\D/g, '').slice(0, 2);
-  const cleanMobile = String(phoneMobile || '').replace(/\D/g, '').slice(0, 9);
-  const cleanEmail = String(email || '').trim().toLowerCase();
-
-  if (cleanDdd.length !== 2) throw new Error('Informe o DDD com 2 dígitos.');
-  if (cleanMobile.length < 8 || cleanMobile.length > 9) throw new Error('Informe o celular com 8 ou 9 dígitos.');
-  if (!cleanEmail || !cleanEmail.includes('@')) throw new Error('Informe um e-mail válido.');
-
-  // Bancários
-  if (bankAccountType !== 'Corrente' && bankAccountType !== 'Poupança') {
-    throw new Error('Selecione o tipo de conta (Corrente ou Poupança).');
+  if (activeList.length === 0) {
+    throw new Error('Nenhum campo de atualização está habilitado no momento.');
   }
-  const normalizedType = bankAccountType;
-  const cleanBank = String(bankName || '').trim();
-  const cleanAgency = String(bankAgency || '').trim();
-  const cleanAccount = String(bankAccount || '').trim();
-  const cleanPix = String(pixKey || '').trim();
 
-  if (!cleanBank) throw new Error('Informe o banco.');
-  if (!cleanAgency) throw new Error('Informe a agência.');
-  if (!cleanAccount) throw new Error('Informe o número da conta.');
-  if (!cleanPix) throw new Error('Informe a chave PIX.');
-
-  const formattedPhone = `(${cleanDdd}) ${cleanMobile}`;
   const nowIso = new Date().toISOString();
   const payload = {
     employeeId,
     employeeName: String(employeeName || '').trim(),
     cpf: String(cpf || '').trim(),
     sector: String(sector || '').trim(),
-    docType: cleanDocType,
-    rg: cleanRg,
-    rgIssuer: cleanRgIssuer,
-    rgUf: cleanRgUf,
-    rgIssueDate: cleanRgIssueDate,
-    addressType: cleanAddressType,
-    cep: cleanCep,
-    streetType: cleanStreetType,
-    address: cleanAddress,
-    addressNumber: cleanAddressNumber,
-    addressComplement: cleanAddressComplement,
-    neighborhood: cleanNeighborhood,
-    phoneDdd: cleanDdd,
-    phoneMobile: cleanMobile,
-    phone: formattedPhone,
-    email: cleanEmail,
-    bankAccountType: normalizedType,
-    bankName: cleanBank,
-    bankAgency: cleanAgency,
-    bankAccount: cleanAccount,
-    pixKey: cleanPix,
+    ...(unitId ? { unitId: String(unitId).trim().toLowerCase() } : {}),
+    ...(unit ? { unit: String(unit).trim() } : {}),
+    updatedFields: activeList,
     salaryAccountComplete: true,
     salaryAccountConfirmed: true,
     salaryAccountUpdatedAt: nowIso,
     updatedAt: nowIso
   };
+
+  // Pessoais
+  if (has('birthDate')) {
+    const cleanBirth = String(birthDate || '').trim();
+    if (!cleanBirth) throw new Error('Informe a data de nascimento.');
+    payload.birthDate = cleanBirth;
+  }
+  if (has('gender')) {
+    const cleanGender = String(gender || '').trim();
+    if (!cleanGender) throw new Error('Selecione o gênero.');
+    payload.gender = cleanGender;
+  }
+  if (has('motherName')) {
+    const cleanMother = String(motherName || '').trim();
+    if (!cleanMother) throw new Error('Informe o nome da mãe.');
+    payload.motherName = cleanMother;
+  }
+  if (has('cns')) {
+    const cleanCns = String(cns || '').replace(/\D/g, '').slice(0, 15);
+    if (!cleanCns) throw new Error('Informe o número do CNS.');
+    payload.cns = cleanCns;
+  }
+
+  // Documento
+  if (has('docType')) {
+    payload.docType = String(docType || '1-CARTEIRA DE IDENTIDADE').trim();
+  }
+  if (has('rg')) {
+    const cleanRg = String(rg || '').trim();
+    if (!cleanRg) throw new Error('Informe o número do documento.');
+    payload.rg = cleanRg;
+  }
+  if (has('rgIssuer')) {
+    const cleanRgIssuer = String(rgIssuer || '').toUpperCase().trim();
+    if (!cleanRgIssuer) throw new Error('Informe o órgão expedidor.');
+    payload.rgIssuer = cleanRgIssuer;
+  }
+  if (has('rgUf')) {
+    const cleanRgUf = String(rgUf || '').toUpperCase().trim().slice(0, 2);
+    if (cleanRgUf.length !== 2) throw new Error('Selecione a UF de expedição do documento.');
+    payload.rgUf = cleanRgUf;
+  }
+  if (has('rgIssueDate')) {
+    const cleanRgIssueDate = String(rgIssueDate || '').trim();
+    if (!cleanRgIssueDate) throw new Error('Informe a data de emissão do documento.');
+    payload.rgIssueDate = cleanRgIssueDate;
+  }
+
+  // Endereço
+  if (has('addressType')) {
+    payload.addressType = String(addressType || '0-RESIDENCIAL').trim();
+  }
+  if (has('cep')) {
+    const cleanCep = String(cep || '').replace(/\D/g, '').slice(0, 8);
+    if (cleanCep.length !== 8) throw new Error('Informe um CEP válido com 8 dígitos.');
+    payload.cep = cleanCep;
+  }
+  if (has('streetType')) {
+    const cleanStreetType = String(streetType || '').trim();
+    if (!cleanStreetType) throw new Error('Selecione o tipo de logradouro.');
+    payload.streetType = cleanStreetType;
+  }
+  if (has('address')) {
+    const cleanAddress = String(address || '').trim();
+    if (!cleanAddress) throw new Error('Informe o endereço.');
+    payload.address = cleanAddress;
+  }
+  if (has('addressNumber')) {
+    const cleanAddressNumber = String(addressNumber || '').trim();
+    if (!cleanAddressNumber) throw new Error('Informe o número do endereço.');
+    payload.addressNumber = cleanAddressNumber;
+  }
+  if (has('addressComplement')) {
+    const cleanAddressComplement = String(addressComplement || '').trim();
+    if (!cleanAddressComplement) throw new Error('Informe o complemento (ex: Casa, Apto ou Sem complemento).');
+    payload.addressComplement = cleanAddressComplement;
+  }
+  if (has('neighborhood')) {
+    const cleanNeighborhood = String(neighborhood || '').trim();
+    if (!cleanNeighborhood) throw new Error('Informe o bairro.');
+    payload.neighborhood = cleanNeighborhood;
+  }
+  if (has('city')) {
+    const cleanCity = String(city || '').trim();
+    if (!cleanCity) throw new Error('Informe a cidade.');
+    payload.city = cleanCity;
+  }
+  if (has('state')) {
+    const cleanState = String(state || '').toUpperCase().trim().slice(0, 2);
+    if (cleanState.length !== 2) throw new Error('Selecione o estado.');
+    payload.state = cleanState;
+  }
+
+  // Contato
+  if (has('phone')) {
+    const cleanDdd = String(phoneDdd || '').replace(/\D/g, '').slice(0, 2);
+    const cleanMobile = String(phoneMobile || '').replace(/\D/g, '').slice(0, 9);
+    if (cleanDdd.length !== 2) throw new Error('Informe o DDD com 2 dígitos.');
+    if (cleanMobile.length < 8 || cleanMobile.length > 9) throw new Error('Informe o celular com 8 ou 9 dígitos.');
+    payload.phoneDdd = cleanDdd;
+    payload.phoneMobile = cleanMobile;
+    payload.phone = `(${cleanDdd}) ${cleanMobile}`;
+  }
+  if (has('email')) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) throw new Error('Informe um e-mail válido.');
+    payload.email = cleanEmail;
+  }
+
+  // Bancários
+  if (has('bankAccountType')) {
+    if (bankAccountType !== 'Corrente' && bankAccountType !== 'Poupança') {
+      throw new Error('Selecione o tipo de conta (Corrente ou Poupança).');
+    }
+    payload.bankAccountType = bankAccountType;
+  }
+  if (has('bankName')) {
+    const cleanBank = String(bankName || '').trim();
+    if (!cleanBank) throw new Error('Informe o banco.');
+    payload.bankName = cleanBank;
+  }
+  if (has('bankAgency')) {
+    const cleanAgency = String(bankAgency || '').trim();
+    if (!cleanAgency) throw new Error('Informe a agência.');
+    payload.bankAgency = cleanAgency;
+  }
+  if (has('bankAccount')) {
+    const cleanAccount = String(bankAccount || '').trim();
+    if (!cleanAccount) throw new Error('Informe o número da conta.');
+    payload.bankAccount = cleanAccount;
+  }
+  if (has('pixKey')) {
+    const cleanPix = String(pixKey || '').trim();
+    if (!cleanPix) throw new Error('Informe a chave PIX.');
+    payload.pixKey = cleanPix;
+  }
 
   await setDoc(doc(db, BANK_UPDATES_COL, employeeId), payload, { merge: true });
   return { success: true, data: payload };

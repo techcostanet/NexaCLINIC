@@ -7,7 +7,7 @@ import {
   Gift, Bus, ArrowUp, ArrowDown, ArrowUpDown, Move, Settings, Save, 
   RotateCcw, ChevronLeft, ChevronRight, Maximize2, Minimize2, Trophy, Printer, Clock,
   AlignJustify, Table, LayoutGrid, Phone, Mail, ExternalLink, Stethoscope, Activity, FileCheck,
-  GraduationCap, Car, Sparkles, MessageCircle, FileSpreadsheet, Utensils
+  GraduationCap, Car, Sparkles, MessageCircle, FileSpreadsheet, Utensils, SlidersHorizontal
 } from 'lucide-react';
 
 import { useHRLogic, DEFAULT_DASHBOARD_LAYOUT } from './HR/hooks/useHRLogic';
@@ -17,9 +17,12 @@ import PayslipsTab from './HR/PayslipsTab';
 import HRReportsModal from './HRReportsModal';
 import TrainingsTab from './HR/TrainingsTab';
 import MealDeductionsTab from './HR/MealDeductionsTab';
+import PortalFieldsSelectorModal from './HR/PortalFieldsSelectorModal';
 import OccupationalExamsTab from './common/OccupationalExamsTab';
 import { STANDARD_ROLES, STANDARD_SECTORS, normalizeSingleWord, normalizeSectorName } from '../data/hrConstants';
 import { getEmployeeTrainingHistory } from '../services/firebase/hrService';
+import { getPortalUpdateFieldsConfig } from '../services/firebase/mealService';
+import { DEFAULT_PORTAL_UPDATE_FIELDS, resolvePortalFieldsForUnit } from '../utils/portalUpdateFieldsConfig';
 import CertificateView from './training/CertificateView';
 import ModuleHeader from './common/ModuleHeader';
 import {
@@ -225,10 +228,25 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
   const [employeeViewMode, setEmployeeViewMode] = useState('compact');
   const [showBirthdayMuralModal, setShowBirthdayMuralModal] = useState(false);
   const [showPendingBankModal, setShowPendingBankModal] = useState(false);
+  const [showPortalFieldsModal, setShowPortalFieldsModal] = useState(false);
+  const [portalFieldsConfig, setPortalFieldsConfig] = useState({
+    defaultFields: DEFAULT_PORTAL_UPDATE_FIELDS,
+    byUnit: {}
+  });
   const [pendingBankSearch, setPendingBankSearch] = useState('');
   const [pendingBankSector, setPendingBankSector] = useState('');
   const [copiedPendingList, setCopiedPendingList] = useState(false);
   const [pendingExamAdd, setPendingExamAdd] = useState(null);
+
+  useEffect(() => {
+    getPortalUpdateFieldsConfig()
+      .then((cfg) => {
+        if (cfg) setPortalFieldsConfig(cfg);
+      })
+      .catch(() => {});
+  }, []);
+
+  const activePortalFieldsCount = resolvePortalFieldsForUnit(portalFieldsConfig, activeUnitId).length;
   const triggerOpenExamAdd = (target = null) => {
     setActiveTab('exams');
     setPendingExamAdd({ employee: target, nonce: Date.now() });
@@ -1728,8 +1746,26 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
                     >
                       <FileSpreadsheet size={16} /> Bancários ({bankDataSummary.updated}/{bankDataSummary.total})
                     </button>
-                    <button onClick={handleOpenEmpAdd} style={styles.addBtn}>
-                      <Plus size={16} /> Colaborador
+                    <button
+                      type="button"
+                      onClick={() => setShowPortalFieldsModal(true)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        padding: '0.55rem 0.9rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+                        color: '#ffffff',
+                        fontWeight: '700',
+                        fontSize: '0.82rem',
+                        cursor: 'pointer',
+                        boxShadow: '0 2px 6px rgba(79, 70, 229, 0.22)'
+                      }}
+                      title="Escolher quais campos serão solicitados para atualização no Portal da Empresa"
+                    >
+                      <SlidersHorizontal size={15} /> Campos ({activePortalFieldsCount})
                     </button>
                   </div>
                 </div>
@@ -3599,6 +3635,19 @@ export default function HRPanel({ currentUser, isReportsOpen, setIsReportsOpen }
           </div>
         );
       })()}
+
+      {/* Modal Seletor de Campos do Portal da Empresa */}
+      <PortalFieldsSelectorModal
+        isOpen={showPortalFieldsModal}
+        onClose={() => setShowPortalFieldsModal(false)}
+        config={portalFieldsConfig}
+        initialUnitId={activeUnitId}
+        currentUser={currentUser}
+        onSaved={(saved) => {
+          setPortalFieldsConfig(saved);
+          showAlert('Campos do Portal da Empresa atualizados!', 'success');
+        }}
+      />
 
       {/* 15 HR Reports Modal */}
       {isReportsOpen && (

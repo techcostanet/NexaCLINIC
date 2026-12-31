@@ -6,6 +6,16 @@ export default function ChangelogModal({ isOpen, onClose }) {
 
   const updates = [
     {
+      version: 'v5.0.164',
+      date: '31/12/2026',
+      title: 'Nex-Ai CLINIC (.HR / Portal) — Portal Multi-Unidade & Seletor de Campos',
+      description: 'Portal da Empresa adaptado para Betim e Taguatinga (sem exibir Betim), login por qualquer CPF ativo e novo seletor Campos no .HR substituindo o botão duplicado Colaborador.',
+      changes: [
+        { type: 'Portal Multi-Unidade', text: 'Marca limpa sem menção a Betim, UF/placeholders neutros e login por CPF funcionando para qualquer colaborador ativo de Betim e Taguatinga (CLT ou PJ).' },
+        { type: 'Seletor de Campos', text: 'Novo botão Campos (no lugar do + Colaborador duplicado) com 25 campos em 5 grupos (Pessoais, Documento, Endereço, Contato e Bancários) e configuração por unidade (Todas, Betim ou Taguatinga).' }
+      ]
+    },
+    {
       version: 'v5.0.163',
       date: '31/12/2026',
       title: 'Nex-Ai CLINIC (.HR Taguatinga) — Importação de 52 Funcionários & 16 Médicos PJ',

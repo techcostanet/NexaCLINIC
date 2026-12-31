@@ -1,3 +1,14 @@
+## [v5.0.164] - 31 de Dezembro, 2026
+### Nex-Ai CLINIC (.HR / Portal `/portal`) — Portal Multi-Unidade & Seletor de Campos de Atualização
+- **Portal da Empresa Multi-Unidade (`EmployeeMealPortal.jsx`, `mealService.js`, `portalUpdateFieldsConfig.js`):**
+  - Removida a palavra **`Betim`** da marca exibida no Portal da Empresa (`formatMultiUnitBrandName`, exibindo **`Dialize`** para todas as unidades) e neutralizados placeholders/UF padrão (`DF` para Taguatinga, `MG` para Betim).
+  - Login por CPF adaptado para aceitar qualquer colaborador ativo de **Betim** ou **Taguatinga** (CLT ou PJ), com normalização de zeros à esquerda e prioridade para cadastro ativo em caso de duplicidade.
+  - ViaCEP agora preenche também `Cidade` e `Estado` automaticamente.
+- **Seletor de Campos do Portal (`PortalFieldsSelectorModal.jsx`, `HRPanel.jsx`, `useHRLogic.jsx`):**
+  - Removido o botão duplicado **`+ Colaborador`** da barra intermediária da aba Funcionários (mantido o botão do topo).
+  - Adicionado no lugar o botão **`Campos (N)`**, abrindo o modal seletor com 25 campos em 5 grupos (`Pessoais`, `Documento`, `Endereço`, `Contato`, `Bancários`), escopo **`Todas`**, **`Betim`** e **`Taguatinga`**, atalhos rápidos e validação/exibição dinâmica no `/portal`.
+  - Config persistida em `settings/portal_update_fields` e sincronização automática de `birthDate`, `gender`, `motherName`, `cns`, `city` e `state` para a ficha oficial no `.HR`.
+
 ## [v5.0.163] - 31 de Dezembro, 2026
 ### Nex-Ai CLINIC (.HR Taguatinga) — Importação de 52 Funcionários (33 CLT, 3 Multi PJ & 16 Médicos PJ)
 - **Importação no Firestore (`employees`):**

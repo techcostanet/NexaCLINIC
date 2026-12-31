@@ -287,10 +287,14 @@ export function useHRLogic(currentUser) {
         const applyUpd = isNewer || needsSalarySync;
         const merged = {
           ...emp,
+          birthDate: applyUpd ? (upd.birthDate || emp.birthDate || '') : (emp.birthDate || upd.birthDate || ''),
+          gender: applyUpd ? (upd.gender || emp.gender || '') : (emp.gender || upd.gender || ''),
+          motherName: applyUpd ? (upd.motherName || emp.motherName || '') : (emp.motherName || upd.motherName || ''),
+          cns: applyUpd ? (upd.cns || emp.cns || '') : (emp.cns || upd.cns || ''),
           docType: applyUpd ? (upd.docType || emp.docType || '1-CARTEIRA DE IDENTIDADE') : (emp.docType || upd.docType || '1-CARTEIRA DE IDENTIDADE'),
           rg: applyUpd ? (upd.rg || emp.rg || '') : (emp.rg || upd.rg || ''),
           rgIssuer: applyUpd ? (upd.rgIssuer || emp.rgIssuer || '') : (emp.rgIssuer || upd.rgIssuer || ''),
-          rgUf: applyUpd ? (upd.rgUf || emp.rgUf || emp.state || 'MG') : (emp.rgUf || upd.rgUf || emp.state || 'MG'),
+          rgUf: applyUpd ? (upd.rgUf || emp.rgUf || emp.state || '') : (emp.rgUf || upd.rgUf || emp.state || ''),
           rgIssueDate: applyUpd ? (upd.rgIssueDate || emp.rgIssueDate || '') : (emp.rgIssueDate || upd.rgIssueDate || ''),
           addressType: applyUpd ? (upd.addressType || emp.addressType || '0-RESIDENCIAL') : (emp.addressType || upd.addressType || '0-RESIDENCIAL'),
           cep: applyUpd ? (upd.cep || emp.cep || '') : (emp.cep || upd.cep || ''),
@@ -299,6 +303,8 @@ export function useHRLogic(currentUser) {
           addressNumber: applyUpd ? (upd.addressNumber || emp.addressNumber || '') : (emp.addressNumber || upd.addressNumber || ''),
           addressComplement: applyUpd ? (upd.addressComplement ?? emp.addressComplement ?? '') : (emp.addressComplement ?? upd.addressComplement ?? ''),
           neighborhood: applyUpd ? (upd.neighborhood || emp.neighborhood || '') : (emp.neighborhood || upd.neighborhood || ''),
+          city: applyUpd ? (upd.city || emp.city || '') : (emp.city || upd.city || ''),
+          state: applyUpd ? (upd.state || emp.state || '') : (emp.state || upd.state || ''),
           phone: applyUpd ? (upd.phone || emp.phone || '') : (emp.phone || upd.phone || ''),
           email: applyUpd ? (upd.email || emp.email || '') : (emp.email || upd.email || ''),
           bankAccountType: isNewer ? (upd.bankAccountType || emp.bankAccountType || 'Corrente') : (emp.bankAccountType || upd.bankAccountType || 'Corrente'),
@@ -314,6 +320,10 @@ export function useHRLogic(currentUser) {
         // Sincroniza silenciosamente atualizações vindas do Portal do Colaborador para a ficha oficial
         if (applyUpd && upd.updatedAt) {
           dbService.updateEmployee(emp.id, {
+            birthDate: merged.birthDate,
+            gender: merged.gender,
+            motherName: merged.motherName,
+            cns: merged.cns,
             docType: merged.docType,
             rg: merged.rg,
             rgIssuer: merged.rgIssuer,
@@ -326,6 +336,8 @@ export function useHRLogic(currentUser) {
             addressNumber: merged.addressNumber,
             addressComplement: merged.addressComplement,
             neighborhood: merged.neighborhood,
+            city: merged.city,
+            state: merged.state,
             phone: merged.phone,
             email: merged.email,
             bankAccountType: merged.bankAccountType,

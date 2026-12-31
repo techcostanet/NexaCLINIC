@@ -335,6 +335,10 @@ export const MODULE_GUIDES = {
         desc: 'O RH escolhe em 1 clique quais treinamentos ficam visíveis no Portal da Empresa (/portal), com segmentação por setor, prazo limite e liberação opcional para terceirizados. O colaborador logado acessa Pendentes e Concluídos sem redigitar CPF, visualiza suas notas e baixa o Certificado em PDF, enquanto tudo é gravado na aba Treinamentos de sua ficha.'
       },
       {
+        title: 'Portal Multi-Unidade & Seletor de Campos de Atualização',
+        desc: 'O Portal da Empresa (/portal) atende Betim e Taguatinga sem fixar unidade na marca e aceita qualquer CPF de colaborador ativo (CLT ou PJ). Na aba Funcionários, o botão Campos permite escolher os campos exigidos para atualização (Pessoais, Documento, Endereço, Contato e Bancários) para Todas as unidades ou separadamente por unidade.'
+      },
+      {
         title: 'Portal do Colaborador (Link Direto & QR Code)',
         desc: 'Acesso público e responsivo onde o funcionário digita seu CPF no celular, responde ao pré-teste, estuda o conteúdo com tempo mínimo, realiza o pós-teste e recebe seu certificado.'
       },
